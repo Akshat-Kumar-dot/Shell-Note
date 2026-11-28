@@ -993,10 +993,11 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
               </span>
               <h2>Your library is empty</h2>
               <p>Start a note of the kind you need, or open a .shellnote file.</p>
-              <div className="lib-starts">
+              <div className="lib-starts" role="group" aria-label="Start a note">
                 {start('text', FileText, 'Text note', 'Writing, no page breaks')}
                 {start('sketch', PenLine, 'Sketch', 'A sheet for the pen')}
                 {start('mixed', Layers, 'Mixed', 'Pages with both')}
+                {start('board', Workflow, 'Board', 'Steps joined by arrows')}
               </div>
             </div>
           ) : bin && items.length === 0 ? (

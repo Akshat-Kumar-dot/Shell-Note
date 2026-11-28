@@ -717,14 +717,9 @@ a {
   color: var(--sh-text-3);
   font-size: 12px;
 }
-/* A kind still to come: greyed, as in the New menu. */
-.lib-start:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.lib-start:disabled:hover {
-  border-color: var(--sh-line);
-  background: var(--sh-surface);
+/* In an empty library, the four kinds two by two, never three and one; one under another where two do not fit. */
+.empty .lib-starts {
+  grid-template-columns: repeat(auto-fit, minmax(max(190px, calc((100% - 12px) / 2)), 1fr));
 }
 
 /* ----- Home, the library's top as a home: a wide search, the starts, the notes to go on with, the folders, then

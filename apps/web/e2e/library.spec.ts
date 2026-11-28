@@ -3,7 +3,8 @@
 // Recently deleted with Undo, restore and delete for good, search, sort, a
 // reload keeping everything, the note storage version 1 kept moved in exactly,
 // two tabs on one note never overwriting each other, and a board started from
-// New and from Home, its card's picture and the Boards filter.
+// an empty library, from New and from Home, its card's picture and the Boards
+// filter.
 import { readFile } from 'node:fs/promises'
 import { expect, inApp, test, type Locator, type Page } from './fixtures.js'
 import { toLibrary } from './shell.js'
@@ -72,6 +73,8 @@ async function newNoteHere(page: Page, title: string): Promise<void> {
 test('a new library is friendly and empty; New note opens a note, and back home it is a card with a thumbnail of its first page', async ({ page }) => {
   await home(page)
   await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
+  // A note of each kind to start, a board's among them.
+  await expect(page.getByRole('group', { name: 'Start a note' }).getByRole('button')).toHaveText([/^Text note/u, /^Sketch/u, /^Mixed/u, /^Board/u])
   await newNoteHere(page, 'Waves')
   await expect(card(page, 'Waves').locator('.card-meta')).toContainText('just now')
   // Changes not yet in a file: a dot.
@@ -290,12 +293,12 @@ test('Home: the top as a home, its starts, the three notes to go on with, the fo
   await expect(set.getByRole('radiogroup', { name: 'The library opens as' }).getByRole('radio', { name: 'Home' })).toHaveAttribute('aria-checked', 'true')
 })
 
-test('a board is started from New and from Home; its card is a picture of the whole board, and Boards shows the boards alone', async ({ page }) => {
+test('a board is started from an empty library, from New and from Home; its card is a picture of the whole board, and Boards shows the boards alone', async ({ page }) => {
   await home(page)
-  await newNoteHere(page, 'Waves')
 
-  // From New: a board, its endless page and its row; named, and a flowchart drawn on it from the terminal.
-  await newFrom(page, 'Board')
+  // From the empty library's starts: a board, its endless page and its row; named, and a flowchart drawn on it from the
+  // terminal.
+  await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
   await expect(page.locator('div.nw-board')).toBeVisible()
   await expect(page.getByRole('toolbar', { name: 'Board' })).toBeVisible()
   const title = page.getByRole('textbox', { name: 'Title' })
@@ -331,24 +334,33 @@ test('a board is started from New and from Home; its card is a picture of the wh
     })
   await expect.poll(dark).toBeGreaterThan(100)
 
-  // From Home's start, another board.
-  const look = page.getByRole('group', { name: 'Show as' })
-  await look.getByRole('button', { name: 'Home', exact: true }).click()
-  await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  // From New, another board; and a note of pages.
+  await newFrom(page, 'Board')
   await expect(page.locator('div.nw-board')).toBeVisible()
   await title.fill('Plan')
   await title.press('Enter')
   await toLibrary(page)
   await expect(card(page, 'Plan')).toHaveAttribute('data-note', 'board')
+  await newNoteHere(page, 'Waves')
+
+  // From Home's start, a third board.
+  const look = page.getByRole('group', { name: 'Show as' })
+  await look.getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  await expect(page.locator('div.nw-board')).toBeVisible()
+  await title.fill('Ideas')
+  await title.press('Enter')
+  await toLibrary(page)
+  await expect(card(page, 'Ideas')).toHaveAttribute('data-note', 'board')
 
   // Boards: the boards alone, and every note again with All.
   await look.getByRole('button', { name: 'Cards', exact: true }).click()
   const kinds = page.getByRole('group', { name: 'Which notes show' })
   await kinds.getByRole('button', { name: 'Boards' }).click()
   await expect(kinds.getByRole('button', { name: 'Boards' })).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(async () => (await names(page)).sort()).toEqual(['Plan', 'Release'])
+  await expect.poll(async () => (await names(page)).sort()).toEqual(['Ideas', 'Plan', 'Release'])
   await kinds.getByRole('button', { name: 'All' }).click()
-  await expect.poll(async () => (await names(page)).sort()).toEqual(['Plan', 'Release', 'Waves'])
+  await expect.poll(async () => (await names(page)).sort()).toEqual(['Ideas', 'Plan', 'Release', 'Waves'])
 })
 
 test('cards are reached with Tab and the arrows; Enter opens; a right-click opens the menu', async ({ page }) => {
