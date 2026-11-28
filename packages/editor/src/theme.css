@@ -1246,6 +1246,18 @@ div.nw-board[data-bg='ruled'] {
 .nw-step-words a {
   pointer-events: auto;
 }
+/* Far out, too small to read: each line of words a thin grey bar as long as the line, where the line is. */
+.nw-step-words[data-far] {
+  flex-direction: column;
+}
+.nw-step-bar {
+  display: block;
+  flex: none;
+  height: 1.8mm;
+  margin: calc((1.45em - 1.8mm) / 2) 0;
+  border-radius: 0.9mm;
+  background: color-mix(in srgb, var(--nw-step-line) 40%, transparent);
+}
 /* The links, under the steps: a thin line, dotted or thick when it says so, its words on a patch of paper. */
 .nw-links {
   position: absolute;
@@ -1284,6 +1296,10 @@ div.nw-board[data-bg='ruled'] {
   text-anchor: middle;
   dominant-baseline: central;
   font-family: var(--nw-sans);
+  pointer-events: none;
+}
+.nw-link-words .nw-link-bar {
+  fill: color-mix(in srgb, var(--nw-gray) 45%, transparent);
   pointer-events: none;
 }
 .nw-link[data-chosen] .nw-link-line {

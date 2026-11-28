@@ -2,7 +2,8 @@
 // whole board in view, from the board's row and from the Zoom menu; a step chosen and moved, its middle on a dot of the
 // paper and its links coming with it, placed freely with Alt held, sized from a corner and moved by the arrow keys,
 // each undone, and let go with Escape; a link and a step taken out, each undone; zoom about the pointer with Ctrl and
-// the wheel; the board moved with Space held and by the wheel; and the view found again where it was left. Made with
+// the wheel; the board moved with Space held and by the wheel; the view found again where it was left; and far out,
+// words too small to read drawn as grey bars. Made with
 // the mouse and the keys: steps drawn with the Step tool and their words typed in place, Tab, links drawn by a drag (to
 // a step, and to the bare board, where a step of the shape it left is made), the chosen step's and link's buttons (the
 // link's way, line and arrow), the points where links join and their switch, and text boxes typed, moved and sized.
@@ -246,6 +247,25 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   await page.reload()
   await expect(board.locator('.nw-step')).toHaveCount(5)
   await expect(zoomShown(page)).toHaveText(left2!)
+})
+
+test('far out, the words of steps and links too small to read are thin grey bars, and closer in words again', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, 'note.new type=board name="Far out"', CHART)
+  const board = page.locator('div.nw-board')
+  await expect(board.locator('.nw-step')).toHaveCount(5)
+  // At 30 % a step's letters would be under 5 pixels: each step's one line of words a bar, each link's words one too.
+  await terminal(page, 'screen.zoom percent=30')
+  await expect(board.locator('.nw-step-bar')).toHaveCount(5)
+  await expect(board.locator('.nw-step-words span')).toHaveCount(0)
+  await expect(board.locator('.nw-link-words .nw-link-bar')).toHaveCount(2)
+  await expect(board.locator('.nw-link-words text')).toHaveCount(0)
+  // At 50 %, words again.
+  await terminal(page, 'screen.zoom percent=50')
+  await expect(board.locator('.nw-step-bar')).toHaveCount(0)
+  await expect(board.locator('.nw-step', { hasText: 'Write the draft' })).toHaveCount(1)
+  await expect(board.locator('.nw-link-words text')).toHaveText(['yes', 'no'])
 })
 
 test('a board’s commands work from the terminal, and the note menu has no pages for a board', async ({ page }) => {

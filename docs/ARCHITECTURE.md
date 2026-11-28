@@ -133,7 +133,7 @@ companion's small file), and what it reads is data, never instructions.
 | Add a kind of change to a note | `core/src/schema/ops.ts`, then `apply.ts` |
 | See what a saved file holds | [the file format](file-format.md), `core/src/schema/doc.ts`, `core/src/io/container.ts` |
 | Change what a pen stroke does | `PenLayer.tsx`, `core/src/ink/` |
-| Change a board on the screen, or what a press on it does | `editor/src/board/BoardView.tsx` (its view in `camera.ts`), `core/src/board/` (shapes, links and their words, layout, what the hand and the pen make) |
+| Change a board on the screen, or what a press on it does | `editor/src/board/BoardView.tsx` (its view in `camera.ts`, what it draws near the view in `near.ts`), `core/src/board/` (shapes, links and their words, kept from change to change in `drawing.ts`, layout, what the hand and the pen make); `pnpm perf:board` measures a board of 50,000 steps |
 | Add a command | `core/src/command/app.ts` (what it takes and how it is said), `editor/src/commands/` (what it does) |
 | Change the panels | `editor/src/layout/tree.ts` (the layout, no React), `layout/DockArea.tsx` |
 | Change where a menu opens, or how a bar fits down a side | `editor/src/popover.ts`, `layout/stripFit.ts` |
