@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ALL_TIDY_RULES, bandOf, baselineOf, changes, createDoc, finish, isWriting, letterShifts, levelShifts, spacingShifts, tidyBoxOps, tidyStroke, penPoints, placeStroke, Recording, samePoints, tidied, tidyNoteOps, tidyOps, tidyWord, rowsOf, writingOn, type Doc, type Id, type LastStroke, type Stroke } from '../../src/index.js'
+import { ALL_TIDY_RULES, bandOf, baselineOf, changes, createDoc, finish, isWriting, letterShifts, levelShifts, newStepOp, spacingShifts, tidyBoxOps, tidyStroke, penPoints, placeStroke, Recording, samePoints, tidied, tidyNoteOps, tidyOps, tidyWord, rowsOf, writingOn, type Doc, type Id, type LastStroke, type Stroke } from '../../src/index.js'
 import { dist, MM, pointsOf, triplesOf, type Pt } from '../../src/ink/geometry.js'
 import { step } from '../helpers.js'
 
@@ -437,6 +437,27 @@ describe('tidying ink in a note', () => {
     expect(Math.abs(middle(before.slice(0, 2)) - middle(before.slice(2)))).toBeGreaterThan(90)
     expect(Math.abs(middle(now.slice(0, 2)) - middle(now.slice(2)))).toBeLessThan(10)
     expect(tidyNoteOps(after)).toEqual([])
+  })
+
+  it('on a board, levels the words written on a step apart from the words beside it', () => {
+    let doc = createDoc({ board: true })
+    const page = doc.pages[0]!
+    doc = step(doc, [newStepOp(page, { x: 1000, y: 2500, w: 2000, h: 1600 }, 'box', 'st1')]).doc
+    // The first word written on the step, the second on the bare board beside it, 1 mm lower: on a page, one line.
+    let last: LastStroke | undefined
+    strokes.forEach((s, k) => {
+      const placed = placeStroke(doc, page, s, { now: 1000 + k * 500, last, newId: ids, on: k < 2 ? 'st1' : null })
+      doc = step(doc, placed.ops).doc
+      last = { block: placed.block, at: 1200 + k * 500 }
+    })
+    const before = writingOn(doc, page)
+    expect(before.map((ref) => (doc.block[ref.block] as { on?: string }).on)).toEqual(['st1', 'st1', undefined, undefined])
+    const now = writingOn(step(doc, tidyNoteOps(doc)).doc, page)
+    const middle = (refs: typeof now) => bandOf(refs.map((r) => r.page))!.middle
+    expect(Math.abs(middle(now.slice(0, 2)) - middle(now.slice(2)))).toBeGreaterThan(90)
+    // The wand's box over both: the same.
+    const boxed = writingOn(step(doc, tidyBoxOps(doc, page, { x: 0, y: 0, w: 10000, h: 10000 })).doc, page)
+    expect(Math.abs(middle(boxed.slice(0, 2)) - middle(boxed.slice(2)))).toBeGreaterThan(90)
   })
 
   it('tidies the words it is given, by their points on the page, and leaves a stroke changed since', () => {

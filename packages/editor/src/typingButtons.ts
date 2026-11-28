@@ -94,20 +94,20 @@ export const PEN_LOOK: Readonly<Record<PenButton, { label: string; icon: LucideI
 export type BoardGroup = 'move' | 'make' | 'ink' | 'history' | 'end'
 
 /**
- * A board's row's buttons. Select is kept: a board opens with it. The pen, the eraser, the highlighter and a picture
- * come to a board later: until then their buttons show greyed, saying so.
+ * A board's row's buttons. Select is kept: a board opens with it. A picture comes to a board later: until then its
+ * button shows greyed, saying so.
  */
 export const BOARD_LOOK: Readonly<Record<BoardButton, { label: string; icon: LucideIcon; group: BoardGroup; kept?: true; later?: true }>> = {
   select: { label: 'Select', icon: MousePointer2, group: 'move', kept: true },
   hand: { label: 'Move the board', icon: Hand, group: 'move' },
   step: { label: 'Step', icon: RectangleHorizontal, group: 'make' },
   text: { label: 'Text', icon: Type, group: 'make' },
-  pen: { label: 'Pen', icon: PenLine, group: 'ink', later: true },
-  eraser: { label: 'Eraser', icon: Eraser, group: 'ink', later: true },
+  pen: { label: 'Pen', icon: PenLine, group: 'ink' },
+  eraser: { label: 'Eraser', icon: Eraser, group: 'ink' },
   undo: { label: 'Undo', icon: Undo2, group: 'history' },
   redo: { label: 'Redo', icon: Redo2, group: 'history' },
   tidy: { label: 'Tidy the flowchart', icon: Workflow, group: 'end' },
   fit: { label: 'The whole board', icon: Maximize, group: 'end' },
-  highlighter: { label: 'Highlighter', icon: Highlighter, group: 'ink', later: true },
+  highlighter: { label: 'Highlighter', icon: Highlighter, group: 'ink' },
   picture: { label: 'Picture', icon: Image, group: 'end', later: true },
 }

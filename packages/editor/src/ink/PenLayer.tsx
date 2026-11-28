@@ -18,6 +18,12 @@
 // Pressure is this person's own: the app learns how hard they usually press,
 // and keeps each point's width relative to that (core's pens.ts). A mouse and
 // a finger draw at an even width.
+//
+// On a board (board/BoardView.tsx) the pen writes on its one endless page
+// through the camera, and fingers move and zoom the camera. As the pen lifts
+// there, after a scratch-out, a shape held still for becomes a step and a stroke
+// from a step to another a link (core's board/pen.ts), each as a second undo
+// step after the stroke as drawn; a stroke written on a step is that step's ink.
 import {
   arrowOfTwo,
   arrowOnLift,
@@ -34,9 +40,11 @@ import {
   idTaken,
   isWriting,
   newId,
+  newStepOp,
   NORMAL_PRESSURE,
   onScreen,
   pagePoints,
+  penOnBoard,
   placeStroke,
   PointFilter,
   pointsOf,
@@ -59,6 +67,7 @@ import {
   tidyOps,
   tidyStrokeOps,
   triplesOf,
+  writtenOn,
   type Box,
   type Doc,
   type Id,
@@ -143,13 +152,29 @@ const THINNING_PER_UNIT = 0.2
 const PRESSURE_EASE = { units: 150, ms: 30 }
 
 /** A page under the pen: its id and where it is on the screen. */
-interface Sheet {
+export interface Sheet {
   id: Id
   /** Document units per CSS pixel, and the page's top-left on the screen. */
   scale: number
   left: number
   top: number
 }
+
+/** A board's one endless page under its camera, which the pen writes on in place of pages (board/BoardView.tsx). */
+export interface PenBoard {
+  /** The board's page as the pen's sheet now: its units to a CSS pixel, and where its 0, 0 lies on the screen. */
+  sheet(): Sheet | undefined
+  /** Whether a press moves the board now (Space held, with any tool): the pen leaves it to the board. */
+  moving(): boolean
+  /** One finger that does not draw, moved by some screen pixels: the board goes with it. */
+  pan(dx: number, dy: number): void
+  /** Two fingers that do not draw, where they are on the screen: as a pinch begins, then as they move. */
+  pinchStart(a: { x: number; y: number }, b: { x: number; y: number }): void
+  pinch(a: { x: number; y: number }, b: { x: number; y: number }): void
+}
+
+/** How near a step, on the screen, a stroke's end may come outside it and still be on it, for a link: 8 pixels. */
+const REACH = 8
 
 function sheetAt(doc: Doc, target: EventTarget | null): Sheet | undefined {
   // Under the last page of the seamless view, its room to write in stands for that page, past its foot.
@@ -383,9 +408,11 @@ export interface PenLayerProps {
   desk: RefObject<HTMLDivElement | null>
   zoom: number
   onZoom?: ((zoom: number) => void) | undefined
+  /** A board, written on through its camera, in place of the desk's pages. */
+  board?: PenBoard | undefined
 }
 
-export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
+export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
   const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
   const choice = useSyncExternalStore(penChoice.subscribe, penChoice.snapshot)
   const boxing = useSyncExternalStore(tidyBox.subscribe, tidyBox.snapshot)
@@ -477,9 +504,15 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
      * being written, and one just finished until it is levelled. Its rows and
      * words (rowsOf) give the word a stroke is tidied with as it lifts, and the
      * line levelled when the pen rests or the next line starts (tc1,
-     * la1, lc1).
+     * la1, lc1). On a board, the writing on one step, or on the bare board:
+     * a step's words are never levelled with words beside it (`writingOf`).
      */
-    let writing: { sheet: Id; refs: InkRef[] } | undefined
+    let writing: { sheet: string; refs: InkRef[] } | undefined
+    /** Whose writing an ink block's is: its page's; on a board, the step it is written on, or the bare board's. */
+    const writingOf = (page: Id, block: Id): string => {
+      const ink = store.doc.block[block]
+      return board && ink?.type === 'ink' && ink.on !== undefined ? `${page} ${ink.on}` : page
+    }
     /** The timer that levels the line being written after a rest (REST). */
     let rest = 0
     let dirty = false
@@ -685,7 +718,8 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
       const b = store.doc.block[block]
       const stroke = b?.type === 'ink' ? b.strokes[index] : undefined
       if (b?.type !== 'ink' || !stroke || !isWriting(stroke)) return
-      if (!writing || writing.sheet !== d.sheet.id) writing = { sheet: d.sheet.id, refs: [] }
+      const whose = writingOf(d.sheet.id, block)
+      if (!writing || writing.sheet !== whose) writing = { sheet: whose, refs: [] }
       const w = writing
       w.refs.push({ block, index, page: pagePoints(b, stroke) })
       const level = d.settings.neaten === 'line'
@@ -719,7 +753,7 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
       const ref: InkRef = { block: blockId, index, page: pagePoints(block, stroke) }
       let earlier: InkRef[] = []
       let size = bandOf([ref.page])?.size
-      const w = writing && writing.sheet === d.sheet.id ? writing : undefined
+      const w = writing && writing.sheet === writingOf(d.sheet.id, blockId) ? writing : undefined
       if (w && w.refs.length > 0) {
         // This stroke is not in `writing` yet (`wrote` comes after): it is looked at as the last of the list, at `me`.
         const me = w.refs.length
@@ -979,7 +1013,8 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
         if (onWords(at.x, at.y)) {
           clear()
           ;(document.activeElement as HTMLElement | null)?.blur?.()
-          store.setTool('type')
+          // On a board, which has no Type, the Text tool types in its boxes.
+          store.setTool(board ? 'free' : 'type')
           caretAt(store, at.x, at.y)
           return
         }
@@ -1008,13 +1043,21 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
           return
         }
       }
+      // On a board: a shape held still for becomes a step, a stroke from a step to another a link; else the stroke is the
+      // ink of the step it is written on, or of the board.
+      let on: Id | null | undefined
+      if (board) {
+        const lifted = liftOnBoard(d, event, stroke)
+        if (lifted === true) return
+        on = lifted
+      }
       // Forgotten from here: only a stroke this lift goes on to keep may be joined by the next.
       const before = previous
       previous = undefined
       // The program beside the note: its first line adds it to the note, in the stroke's own undo step.
       const beside = d.moment && kept(doc, d.moment)
       if (beside) stroke.pm = beside.pm
-      const placed = placeStroke(doc, d.sheet.id, stroke, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)) })
+      const placed = placeStroke(doc, d.sheet.id, stroke, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)), on })
       if (!apply([...(beside?.ops ?? []), ...placed.ops])) return clear()
       if (beside?.pm.place && d.moment) keepWords(store, beside.pm.m, d.moment.window, beside.pm.place)
       last.current = { block: placed.block, at: event.timeStamp }
@@ -1042,6 +1085,52 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
         wrote(d, now.id, now.strokes.length - 1)
       }
       clearSoon()
+    }
+
+    /**
+     * A stroke lifted on a board, after a scratch-out, in core's order (board/pen.ts): a shape held still for becomes a
+     * step of that shape, in the pen's colour unless it is the usual ink; a stroke from a step to another, a link, none
+     * new between two steps joined that way already. Each goes in first as the stroke as drawn, then the step or the
+     * link in its place, a second undo step, so one undo gives the stroke back; nothing of the stroke is kept by what it
+     * becomes, and the live layer is cleared at once, so the stroke and what it became never show together. True then;
+     * else where the stroke goes as ink: the step it is written on, or null for the board. The highlighter only marks:
+     * it makes no step and no link.
+     */
+    const liftOnBoard = (d: Drawing, event: PointerEvent, stroke: Stroke): Id | null | true => {
+      const doc = store.doc
+      const page = d.sheet.id
+      if (d.look.tool === 'highlighter') return writtenOn(doc, page, d.points) ?? null
+      const shaped = d.snapped ? correction(d, event.timeStamp, []) : undefined
+      const taught = taughtOn(d.sheet)
+      const result = penOnBoard(
+        doc,
+        page,
+        {
+          points: shaped ? pointsOf(shaped.pts) : d.points,
+          held: shaped?.shape,
+          // Where its head points, when it is an arrow: held into one, or one as the pen lifted.
+          head: () => {
+            const arrow = shaped ? shaped.shape : arrowOnLift(d.points, taught)
+            return arrow?.kind === 'arrow' ? { x: arrow.key[2]!, y: arrow.key[3]! } : undefined
+          },
+        },
+        { reach: REACH * d.sheet.scale, free: event.altKey },
+      )
+      if (result.kind === 'on') return result.step
+      if (result.kind === 'ink') return null
+      const fresh = (): Id => newId((id) => idTaken(store.doc, id))
+      const placed = placeStroke(doc, page, stroke, { now: d.started, last: last.current, newId: fresh, on: writtenOn(doc, page, d.points) ?? null })
+      if (apply(placed.ops)) {
+        const ink = store.doc.block[placed.block]
+        const gone = ink?.type === 'ink' ? editInk(store.doc, ink.id, { replace: new Map([[ink.strokes.length - 1, []]]) }) : []
+        const colour = d.look.color === 'ink' ? undefined : d.look.color
+        apply([...gone, ...(result.kind === 'step' ? [newStepOp(page, result.box, result.shape, fresh(), colour)] : result.ops)])
+      }
+      // Nothing of it is left to join the next stroke.
+      last.current = undefined
+      previous = undefined
+      clear()
+      return true
     }
 
     /**
@@ -1186,6 +1275,14 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
       const before = f.at.get(event.pointerId)
       if (!before) return
       const now = { x: event.clientX, y: event.clientY }
+      if (board) {
+        // A board's camera: one finger moves it, two zoom it about their middle as it moves.
+        f.at.set(event.pointerId, now)
+        const [a, b] = [...f.at.values()]
+        if (f.at.size === 1) board.pan(now.x - before.x, now.y - before.y)
+        else if (f.pinch && a && b) board.pinch(a, b)
+        return
+      }
       if (f.at.size === 1) {
         el.scrollLeft -= now.x - before.x
         el.scrollTop -= now.y - before.y
@@ -1202,7 +1299,9 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
 
     const startPinch = (f: Fingers): void => {
       const [a, b] = [...f.at.values()]
-      if (a && b) f.pinch = { zoom: zoomNow.current, distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }
+      if (!a || !b) return
+      f.pinch = { zoom: zoomNow.current, distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }
+      board?.pinchStart(a, b)
     }
 
     // ----- the events -----
@@ -1260,8 +1359,10 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
       if (gesture) return
       // A ⏱ beside a line is pressed, not written on.
       if (event.target instanceof Element && event.target.closest('.nw-video-mark')) return
+      // On a board, Space held: the press moves the board, as with any tool.
+      if (board?.moving()) return
       fit()
-      const sheet = sheetAt(store.doc, event.target)
+      const sheet = board ? board.sheet() : sheetAt(store.doc, event.target)
       if (!sheet) return
       event.preventDefault()
       event.stopPropagation()
@@ -1393,7 +1494,7 @@ export function PenLayer({ store, desk, zoom, onZoom }: PenLayerProps) {
       window.clearTimeout(rest)
       clear()
     }
-  }, [store, desk, tool])
+  }, [store, desk, tool, board])
 
   /**
    * The pen's own touch with typing in hand: a stroke takes the pen up and is written, from where the pen came down

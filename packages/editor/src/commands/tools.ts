@@ -19,13 +19,11 @@ export function chooseTool(store: EditorStore, tool: Tool): void {
 
 /**
  * Why a tool cannot be taken up on a board, or undefined when it can: a board has no Type (Select chooses, free puts
- * a text box where it clicks), and the pen, the highlighter and the eraser come to boards later.
+ * a text box where it clicks).
  */
 function notOnBoard(store: EditorStore, tool: Tool): string | undefined {
-  if (store.doc.kind !== 'board') return undefined
-  if (tool === 'type') return 'A board has no Type tool: select chooses and moves what is on it, free puts a text box where it clicks, step draws steps and links.'
-  if (tool === 'pen' || tool === 'highlighter' || tool === 'eraser') return `The ${tool} on a board comes later: for now draw steps with the Step tool (tool.choose tool=step), and words in a text box with free.`
-  return undefined
+  if (store.doc.kind !== 'board' || tool !== 'type') return undefined
+  return 'A board has no Type tool: select chooses and moves what is on it, free puts a text box where it clicks, step draws steps and links, and the pen writes, a shape held still becoming a step.'
 }
 
 /** A choice of the pen's, with only what was given. */
@@ -46,25 +44,17 @@ export function defineTools(commands: Commands): void {
     if (tool === 'step') return `tool: step, drawing ${note.store.stepShape === 'box' ? 'boxes' : `${note.store.stepShape} steps`}`
     return `tool: ${String(tool)}${board && tool === 'free' ? ' (a text box where it clicks)' : ''}`
   })
-  /** Refused on a board, for now, before anything changes. */
-  const inkHere = (store: EditorStore, tool: Tool): void => {
-    const refused = notOnBoard(store, tool)
-    if (refused) throw new Error(refused)
-  }
   commands.define('pen.set', ['note'], ({ kind, colour, width }, { note }) => {
-    inkHere(note.store, 'pen')
     choosePen(change({ kind: kind as PenChoice['kind'] | undefined, color: colour as AnyColor | undefined, width: width === undefined ? undefined : WIDTHS[width as string] }))
     chooseTool(note.store, 'pen')
     return `pen: ${penLine()}`
   })
   commands.define('highlighter.set', ['note'], ({ colour, width }, { note }) => {
-    inkHere(note.store, 'highlighter')
     choosePen(change({ highlighterColor: colour as AnyColor | undefined, highlighterWidth: width === undefined ? undefined : WIDTHS[width as string] }))
     chooseTool(note.store, 'highlighter')
     return `highlighter: ${highlighterLine()}`
   })
   commands.define('eraser.set', ['note'], ({ erase, size }, { note }) => {
-    inkHere(note.store, 'eraser')
     choosePen(change({ eraser: erase === undefined ? undefined : erase === 'whole' ? 'stroke' : 'part', eraserSize: size === undefined ? undefined : ERASER_SIZES[size as string] }))
     chooseTool(note.store, 'eraser')
     return `eraser: ${eraserLine()}`

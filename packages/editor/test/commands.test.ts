@@ -33,7 +33,7 @@ describe('the tools as commands', () => {
     }
   })
 
-  it('take up the Step tool on a board with the shape it draws, and refuse it, and the pen, where they have no place', async () => {
+  it('take up the Step tool on a board with the shape it draws, the pen there too, and refuse the Step tool and Type where they have no place', async () => {
     const board = new EditorStore(BOARD)
     const stop = commands.provide('note', { store: board })
     try {
@@ -47,8 +47,15 @@ describe('the tools as commands', () => {
       expect(commands.state()).toContain('tool step (diamond)')
       expect(await commands.run('tool.choose', { tool: 'select', shape: 'box' }, yes)).toMatchObject({ ok: false, why: expect.stringContaining("shape= is the Step tool's") })
       expect(await commands.run('tool.choose', { tool: 'type' }, yes)).toMatchObject({ ok: false, why: expect.stringContaining('A board has no Type tool') })
-      expect(await commands.run('pen.set', { colour: 'red' }, yes)).toMatchObject({ ok: false, why: expect.stringContaining('The pen on a board comes later') })
       expect(board.tool).toBe('step')
+      // The pen, the highlighter and the eraser write and erase on a board as on a page.
+      expect(await commands.run('pen.set', { colour: 'red' }, yes)).toMatchObject({ ok: true, done: 'pen: pen, fine, red' })
+      expect(board.tool).toBe('pen')
+      commands.do('tool.choose', { tool: 'highlighter' })
+      expect(board.tool).toBe('highlighter')
+      commands.do('eraser.set', { erase: 'whole' })
+      expect(board.tool).toBe('eraser')
+      commands.do('tool.choose', { tool: 'step' })
     } finally {
       stop()
     }

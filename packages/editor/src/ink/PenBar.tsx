@@ -4,8 +4,10 @@
 // button; undo and redo; the wand that tidies handwriting; Type, back to the row for words; and a picture), and More,
 // which holds the rest, one click away. The pen and Type never leave it. The Pen switches are for this person or for
 // this note, with what the pen has learned of this person's hand. Like every button in the rows, none takes the focus.
+// On a board the same row, with the board's own Select, the way back to the board's row, and its Hand; a board has no
+// Type, and a picture comes to a board later.
 import { StrokeWidth, type AnyColor, type Color, type Doc, type PenButton, type PenSettings, type SymbolKind, type TidyRules } from '@shellnote/core'
-import { Brush, ChevronDown, Ellipsis, Eraser, Hand, Highlighter, Image, Lasso, Pen, Pencil, PenLine, PenTool, Redo2, SlidersHorizontal, Type, Undo2, WandSparkles, type LucideIcon } from 'lucide-react'
+import { Brush, ChevronDown, Ellipsis, Eraser, Hand, Highlighter, Image, Lasso, MousePointer2, Pen, Pencil, PenLine, PenTool, Redo2, SlidersHorizontal, Type, Undo2, WandSparkles, type LucideIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { BarMenu, keepFocus, MenuItem } from '../BarMenu.js'
 import { RedoButton, UndoButton, usePictures } from '../BarParts.js'
@@ -56,7 +58,7 @@ const NAMED: [Color, string][] = [
   ['purple', 'Purple'],
 ]
 
-export function PenBar({ store }: { store: EditorStore }) {
+export function PenBar({ store, onBoard = false }: { store: EditorStore; onBoard?: boolean }) {
   const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
   const choice = useSyncExternalStore(penChoice.subscribe, penChoice.snapshot)
   const doc = useSyncExternalStore(store.subscribe, store.snapshot)
@@ -73,8 +75,13 @@ export function PenBar({ store }: { store: EditorStore }) {
   const choose = (next: Tool): void => void commands.do('tool.choose', { tool: next })
   const KindNow = KINDS.find(([kind]) => kind === choice.kind)?.[2] ?? PenLine
   const tidyOff = penSettingsFor(doc).neaten === 'off'
-  // What applies now: no colours and no width while erasing; no wand with the highlighter or the eraser.
-  const applies = (button: PenButton): boolean => !(eraser && PEN_LOOK[button].group === 'colour') && !((highlighter || eraser) && button === 'tidy')
+  // What applies now: no colours and no width while erasing; no wand with the highlighter or the eraser; on a board, no
+  // Type, which a board has not.
+  const applies = (button: PenButton): boolean => !(eraser && PEN_LOOK[button].group === 'colour') && !((highlighter || eraser) && button === 'tidy') && !(onBoard && button === 'type')
+  // On a board, Select is the board's own pointer, and the Hand moves the board.
+  const SelectIcon = onBoard ? MousePointer2 : Lasso
+  const selectTitle = onBoard ? "Select: back to the board's row, to choose, move and size what is on the board" : 'Select: draw a box to take only what is inside it'
+  const handLabel = onBoard ? 'Move the board' : 'Move the sheet'
   // The buttons the person keeps in the row, in their order; More holds the rest.
   const inTheRow = row.filter(applies)
   const inTheMore = underPenMore(row).filter(applies)
@@ -171,13 +178,13 @@ export function PenBar({ store }: { store: EditorStore }) {
     switch (button) {
       case 'select':
         return (
-          <button type="button" className="sh-b" aria-label="Select" aria-pressed={tool === 'select'} title="Select: draw a box to take only what is inside it" data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('select')}>
-            <Lasso size={ICON} aria-hidden />
+          <button type="button" className="sh-b" aria-label="Select" aria-pressed={tool === 'select'} title={selectTitle} data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('select')}>
+            <SelectIcon size={ICON} aria-hidden />
           </button>
         )
       case 'hand':
         return (
-          <button type="button" className="sh-b" aria-label="Move the sheet" aria-pressed={tool === 'hand'} title="Move the sheet: drag it to look along it, writing nothing" data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('hand')}>
+          <button type="button" className="sh-b" aria-label={handLabel} aria-pressed={tool === 'hand'} title={onBoard ? 'Move the board: drag it to look round it, writing nothing' : 'Move the sheet: drag it to look along it, writing nothing'} data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('hand')}>
             <Hand size={ICON} aria-hidden />
           </button>
         )
@@ -262,7 +269,11 @@ export function PenBar({ store }: { store: EditorStore }) {
           </button>
         )
       case 'picture':
-        return (
+        return onBoard ? (
+          <button type="button" className="sh-b" aria-label="Picture" title="Picture on a board: later" disabled onMouseDown={keepFocus}>
+            <Image size={ICON} aria-hidden />
+          </button>
+        ) : (
           <button type="button" className="sh-b" aria-label="Picture" title="Add a picture: at the caret, or on the page" onMouseDown={keepFocus} onClick={pictures.choose}>
             <Image size={ICON} aria-hidden />
           </button>
@@ -286,14 +297,14 @@ export function PenBar({ store }: { store: EditorStore }) {
               close()
             }}
           >
-            <Lasso size={ICON} aria-hidden />
+            <SelectIcon size={ICON} aria-hidden />
             Select
           </MenuItem>
         )
       case 'hand':
         return (
           <MenuItem
-            label="Move the sheet"
+            label={handLabel}
             checked={tool === 'hand'}
             command="tool.choose"
             onChoose={() => {
@@ -302,7 +313,7 @@ export function PenBar({ store }: { store: EditorStore }) {
             }}
           >
             <Hand size={ICON} aria-hidden />
-            Move the sheet
+            {handLabel}
           </MenuItem>
         )
       case 'highlighter':
@@ -375,7 +386,13 @@ export function PenBar({ store }: { store: EditorStore }) {
           </MenuItem>
         )
       case 'picture':
-        return (
+        return onBoard ? (
+          <MenuItem label="Picture" title="Picture on a board: later" disabled onChoose={() => undefined}>
+            <Image size={ICON} aria-hidden />
+            Picture
+            <em className="sh-later">later</em>
+          </MenuItem>
+        ) : (
           <MenuItem
             label="Picture"
             title="Add a picture: at the caret, or on the page"

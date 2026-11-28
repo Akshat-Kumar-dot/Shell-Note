@@ -48,28 +48,32 @@ function overlapArea(a: Box, b: Box): number {
 /**
  * The ink block a new stroke joins: the last stroke's, when this one starts
  * soon after and near it; otherwise the front-most ink block holding at least
- * half of it, as when adding to a drawing later. Undefined: a new block.
+ * half of it, as when adding to a drawing later. Undefined: a new block. On a
+ * board, `on` keeps ink apart: written on a step (its id), the stroke joins
+ * only ink on that step; on the bare board (null), only ink on no step.
  */
-export function joinedBlock(doc: Doc, page: Id, box: Box, now: number, last?: LastStroke): InkBlock | undefined {
+export function joinedBlock(doc: Doc, page: Id, box: Box, now: number, last?: LastStroke, on?: Id | null): InkBlock | undefined {
+  const fits = (block: InkBlock): boolean => on === undefined || (block.on ?? null) === on
   if (last && now - last.at <= JOIN_TIME) {
     const block = doc.block[last.block]
-    if (block?.type === 'ink' && block.page === page && gap(inkBox(block), box) <= JOIN_GAP) return block
+    if (block?.type === 'ink' && block.page === page && fits(block) && gap(inkBox(block), box) <= JOIN_GAP) return block
   }
   const area = Math.max(1, box.w * box.h)
-  return inkBlocks(doc, page).find((block) => overlapArea(inkBox(block), box) * 2 >= area)
+  return inkBlocks(doc, page).find((block) => fits(block) && overlapArea(inkBox(block), box) * 2 >= area)
 }
 
 /**
  * The operations that put a new stroke on a page: into the block it joins,
  * or a new ink block at the front. `stroke` is in page coordinates; `now` is
- * when it began.
+ * when it began. On a board, `on`: the step it is written on, whose ink it
+ * joins or begins; null, ink on no step.
  */
-export function placeStroke(doc: Doc, page: Id, stroke: Stroke, options: { now: number; last?: LastStroke | undefined; newId: () => Id }): { ops: Op[]; block: Id } {
+export function placeStroke(doc: Doc, page: Id, stroke: Stroke, options: { now: number; last?: LastStroke | undefined; newId: () => Id; on?: Id | null | undefined }): { ops: Op[]; block: Id } {
   const box = strokeBox(stroke)
-  const block = joinedBlock(doc, page, box, options.now, options.last)
+  const block = joinedBlock(doc, page, box, options.now, options.last, options.on)
   if (block) return { block: block.id, ops: editInk(doc, block.id, { add: [shifted(stroke, -block.x, -block.y)] }) }
   const id = options.newId()
-  const ink: InkBlock = { id, r: 0, type: 'ink', page, x: box.x, y: box.y, w: box.w, h: box.h, strokes: [shifted(stroke, -box.x, -box.y)] }
+  const ink: InkBlock = { id, r: 0, type: 'ink', page, x: box.x, y: box.y, w: box.w, h: box.h, strokes: [shifted(stroke, -box.x, -box.y)], ...(options.on ? { on: options.on } : {}) }
   return { block: id, ops: [{ op: 'add', block: ink }] }
 }
 

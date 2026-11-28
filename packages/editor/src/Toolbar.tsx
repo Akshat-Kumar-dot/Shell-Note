@@ -176,17 +176,19 @@ export function NoteBar({ store }: { store: EditorStore }) {
 }
 
 /**
- * A board's row, or, in its place while words are typed, the row for words, as everywhere: for a text box (its words
- * chosen as text, which a press on the board lets go of) all of it but what is for pages; for a step's words, their
- * marks. Typing done, the board's row is back.
+ * A board's row, or, in its place, the row for words while words are typed, and the pen's row while an ink tool is in
+ * hand, as everywhere: for a text box (its words chosen as text, which a press on the board lets go of) all of the row
+ * for words but what is for pages; for a step's words, their marks. Typing done, or the pen put down, the board's row
+ * is back.
  */
 function BoardRows({ store }: { store: EditorStore }) {
   useSyncExternalStore(store.subscribeSelection, store.selectionSnapshot)
   useSyncExternalStore(activeEditor.subscribe, activeEditor.snapshot)
+  const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
   const step = useSyncExternalStore(typingStep.subscribe, typingStep.snapshot)
   const frame = activeEditor.frame()
   const words = step !== undefined && store.doc.block[step]?.type === 'node' ? 'step' : store.selectionKind === 'text' && frame !== undefined && store.doc.block[frame]?.type === 'frame' ? 'box' : undefined
-  return <div className="sh-rows">{words ? <TextRow store={store} onBoard={words} /> : <BoardRow store={store} />}</div>
+  return <div className="sh-rows">{words ? <TextRow store={store} onBoard={words} /> : isInkTool(tool) ? <PenBar store={store} onBoard /> : <BoardRow store={store} />}</div>
 }
 
 /** What the row for words holds for a step's words, one line of words: undo, redo and the word marks. */

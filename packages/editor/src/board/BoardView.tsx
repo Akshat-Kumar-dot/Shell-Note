@@ -21,6 +21,11 @@
 //   a drag of a chosen link's end onto another step                         that end moves there, its words and look kept
 //   Text, a click on the bare board; on a step or a text box                a text box there; types in it
 //   a double-click on a step, a text box or a link                          types its words
+//   the pen, the highlighter, the eraser                                    write and erase, through the camera, as on
+//                                                                           a page (ink/PenLayer.tsx): a shape held
+//                                                                           still becomes a step, a stroke from a step
+//                                                                           to another a link, a stroke written on a
+//                                                                           step its ink (core's board/pen.ts)
 // While a link is drawn, only a straight line from where it began to the pointer shows, and the step it would join
 // shows its points, the one it will use marked: code chooses the sides (bd19a). Points show on the chosen step, on every
 // step while the Step tool is in hand, and at the ends of a chosen link; never because the pointer stays near a step,
@@ -38,9 +43,10 @@ import { DraftFrame, type DraftSpot } from '../frame/DraftFrame.js'
 import { FrameEditor } from '../frame/FrameEditor.js'
 import { mm } from '../geometry.js'
 import { boardPoints } from '../layout/custom.js'
+import { PenLayer, type PenBoard } from '../ink/PenLayer.js'
 import { heightOp } from '../overflow.js'
 import { removeChosen, toggleChosen } from '../selection.js'
-import type { EditorStore } from '../store.js'
+import { isInkTool, type EditorStore } from '../store.js'
 import { chosenLink, linkWordsAsked, onScreen, typingStep } from './active.js'
 import { centredOn, clampBoardZoom, fitting, panBy, pxPerUnit, seen, toBoard, toDot, zoomAt, type Camera } from './camera.js'
 import { LinkLayer } from './LinkLayer.js'
@@ -449,6 +455,51 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   const space = useRef(false)
   const [panning, setPanning] = useState(false)
 
+  // The pen writes on the board through the camera (ink/PenLayer.tsx): its sheet is the board's page where the view
+  // shows it now; fingers that do not draw move and zoom the camera, as they do on the bare board; Space held moves it.
+  const penPinch = useRef<{ distance: number; middle: { x: number; y: number }; camera: Camera } | undefined>(undefined)
+  const zoomToNow = useRef(zoomTo)
+  zoomToNow.current = zoomTo
+  const penBoard = useMemo<PenBoard>(() => {
+    const inView = (at: { x: number; y: number }): { x: number; y: number } => {
+      const rect = desk.current!.getBoundingClientRect()
+      return { x: at.x - rect.left, y: at.y - rect.top }
+    }
+    return {
+      sheet: () => {
+        const now = cameraRef.current
+        if (!now || !desk.current) return undefined
+        const rect = desk.current.getBoundingClientRect()
+        const k = pxPerUnit(now.zoom)
+        return { id: docRef.current.pages[0]!, scale: 1 / k, left: rect.left - now.x * k, top: rect.top - now.y * k }
+      },
+      moving: () => space.current,
+      pan: (dx, dy) => {
+        const now = cameraRef.current
+        if (now) setCamera(panBy(now, dx, dy))
+      },
+      pinchStart: (a, b) => {
+        const now = cameraRef.current
+        if (!now) return
+        const [va, vb] = [inView(a), inView(b)]
+        penPinch.current = { distance: Math.max(1, Math.hypot(va.x - vb.x, va.y - vb.y)), middle: { x: (va.x + vb.x) / 2, y: (va.y + vb.y) / 2 }, camera: now }
+      },
+      pinch: (a, b) => {
+        const p = penPinch.current
+        if (!p) return
+        const [va, vb] = [inView(a), inView(b)]
+        const middle = { x: (va.x + vb.x) / 2, y: (va.y + vb.y) / 2 }
+        const next = clampBoardZoom(p.camera.zoom * (Math.hypot(va.x - vb.x, va.y - vb.y) / p.distance))
+        zoomToNow.current(panBy(zoomAt(p.camera, next, p.middle.x, p.middle.y), middle.x - p.middle.x, middle.y - p.middle.y))
+      },
+    }
+  }, [setCamera])
+
+  // An ink tool taken up lets go of a chosen link: the pen's row shows in place of its buttons.
+  useEffect(() => {
+    if (isInkTool(tool)) chosenLink.set(undefined)
+  }, [tool])
+
   /** A point of the screen as a point of the view, and of the board. */
   const where = (event: { clientX: number; clientY: number }): { view: { x: number; y: number }; board: { x: number; y: number } } => {
     const rect = desk.current!.getBoundingClientRect()
@@ -523,7 +574,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     }
     const pan = (): void => begin({ kind: 'pan', pointer: event.pointerId, x: event.clientX, y: event.clientY, camera: cameraRef.current! })
     if (event.button === 1 || space.current || tool === 'hand') return pan()
-    if (event.button !== 0 || !store) return
+    // An ink tool's presses are the pen's layer's, which takes them on their way down.
+    if (event.button !== 0 || !store || isInkTool(tool)) return
 
     // A point where links join: from a step's, a drag draws a link; from a chosen link's end, it moves that end.
     const point = target.closest<HTMLElement>('[data-point]')
@@ -737,7 +789,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
 
   /** A double-click types: a step's words, a text box's, or a link's in the row. */
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (!store || tool === 'hand' || space.current) return
+    // With an ink tool, two quick taps are two dots of ink.
+    if (!store || tool === 'hand' || space.current || isInkTool(tool)) return
     // What lies under the pointer: the board held the pointer for the presses before, so the event is its own.
     const target = document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element)
     if (target.closest('button, input, select, textarea, a[href], .ProseMirror, [data-point], [data-corner]')) return
@@ -907,13 +960,16 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       </div>
     )
   }
-  const alone = owners.length === 1 && owners[0]!.type !== 'ink' ? owners[0]! : undefined
+  // With an ink tool in hand, every press writes or erases: no corner sizes, and no point draws a link.
+  const inking = isInkTool(tool)
+  const alone = owners.length === 1 && owners[0]!.type !== 'ink' && !inking ? owners[0]! : undefined
   const typed = typing === undefined ? undefined : doc.block[typing]
 
   // The points where links join: on the chosen steps; on every step in view while the Step tool is in hand; on the step
-  // a link being drawn would join. Never while the board is being moved, nor with the switch off.
+  // a link being drawn would join. Never while the board is being moved or an ink tool is in hand, nor with the switch
+  // off.
   const pointed: NodeBlock[] = []
-  if (store && pointsOn && !panning) {
+  if (store && pointsOn && !panning && !inking) {
     const take = (node: NodeBlock): void => {
       if (!pointed.some((one) => one.id === node.id)) pointed.push(node)
     }
@@ -999,6 +1055,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
           {store && draft ? <DraftFrame key={draft.key} store={store} spot={draft} onDone={() => setDraft((now) => (now?.key === draft.key ? undefined : now))} /> : null}
         </div>
       ) : null}
+      {store ? <PenLayer store={store} desk={desk} zoom={camera?.zoom ?? 1} board={penBoard} /> : null}
     </div>
   )
 }

@@ -59,6 +59,7 @@ export { MAX_CHART_NODES, readFlowchart, writeFlowchart, type Chart, type ChartL
 export { leanOf, portOf, shapePath, type Side } from './board/geometry.js'
 export { chartOps, emptySpot, fitOps, flowOf, GAP_ACROSS, GAP_ALONG, layoutChart, moveOps, nodesOn, nodeSize, stepOps, tidyChartOps, wordsArea, type NewStep } from './board/layout.js'
 export { DOT, drawnBox, joinNewOps, joinOps, linkRoute, moveEndOps, newStepOp, toDot } from './board/making.js'
+export { heldStep, penOnBoard, writtenOn, type PenOnBoard, type PenStroke } from './board/pen.js'
 export { routeLink, type Point, type Route } from './board/route.js'
 export { boardOrder, chartsIn } from './board/order.js'
 export { distanceToRoute, insideShape, nodeAt, pathPoints, routeBox } from './board/hit.js'

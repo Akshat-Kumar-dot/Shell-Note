@@ -3,9 +3,11 @@
 // undone; a link and a step taken out, each undone; zoom about the pointer with Ctrl and the wheel; the board moved
 // with Space held; and the view found again where it was left. Made with the mouse and the keys: steps drawn with the
 // Step tool and their words typed in place, Tab, links drawn by a drag (to a step, and to the bare board), the chosen
-// step's and link's buttons, the points where links join and their switch, and text boxes typed, moved and sized.
+// step's and link's buttons, the points where links join and their switch, and text boxes typed, moved and sized. Made
+// with the pen: its row in the board's row's place, a shape held still a step, a line from a step to another a link,
+// writing on a step moving with it, each undone.
 import { expect, test, type Locator, type Page } from './fixtures.js'
-import { zoomShown } from './shell.js'
+import { penRow, zoomShown } from './shell.js'
 
 /** Lines typed into the terminal, which is then closed, so it covers nothing. */
 async function terminal(page: Page, ...lines: string[]): Promise<void> {
@@ -46,6 +48,41 @@ const stepMiddle = (step: Locator): Promise<{ x: number; y: number }> =>
 
 /** On a dot of the paper: a whole number of 5 mm. */
 const onDot = (mm: number): boolean => Math.abs(mm / 5 - Math.round(mm / 5)) < 1e-6
+
+type At = { x: number; y: number }
+
+/** Write with the pen through points on the screen, as a hand does: pressed at the first, let go at the last; held still first, when asked. */
+async function penStroke(page: Page, points: readonly At[], hold?: () => Promise<void>): Promise<void> {
+  await page.mouse.move(points[0]!.x, points[0]!.y)
+  await page.mouse.down()
+  for (const at of points.slice(1)) await page.mouse.move(at.x, at.y)
+  if (hold) await hold()
+  await page.mouse.up()
+}
+
+/** A line between two points, a point every 8 pixels. */
+function lineOf(from: At, to: At): At[] {
+  const n = Math.max(2, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8))
+  return Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }))
+}
+
+/** Round some corners and back to the first, as a shape is drawn. */
+const roundOf = (corners: readonly At[]): At[] => corners.flatMap((at, i) => lineOf(at, corners[(i + 1) % corners.length]!).slice(i === 0 ? 0 : 1))
+
+/** The board's ink, each block as the step it is written on, or null for the bare board. */
+const inkOn = (page: Page): Promise<(string | null)[]> =>
+  page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((block) => (block.type === 'ink' ? [(block as { on?: string }).on ?? null] : [])))
+
+/** Whether the pen's live layers, over the board, show anything. */
+const liveInk = (page: Page): Promise<boolean> =>
+  page.locator('canvas.nw-live-ink').evaluateAll((canvases) =>
+    canvases.some((canvas) => {
+      const c = canvas as HTMLCanvasElement
+      const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true
+      return false
+    }),
+  )
 
 test('a board shows its flowchart, its steps are chosen, moved and taken out, and it moves and zooms', async ({ page }) => {
   await page.goto('/')
@@ -392,4 +429,83 @@ test("a board's row is set in Customise, and the board's part goes back as it st
   await terminal(page, 'layout.reset part=board')
   await expect(row.getByRole('button', { name: 'Move the board' })).toBeVisible()
   await expect(row.getByRole('button').nth(1)).toHaveAccessibleName('Move the board')
+})
+
+test('the pen on a board: a shape held still becomes a step, a line from a step to another a link, writing on a step moves with it, each undone', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, 'note.new type=board name="Drawn with the pen"')
+  const board = page.locator('div.nw-board')
+  const row = page.getByRole('toolbar', { name: 'Board' })
+  const steps = board.locator('.nw-step')
+  const links = board.locator('.nw-link')
+  const area = (await board.boundingBox())!
+  const hold = (): Promise<void> => page.clock.runFor(700)
+
+  // The pen from the board's row: the pen's row in its place, with the board's Select and Hand, no Type, and a picture
+  // greyed, as in the board's row.
+  await row.getByRole('button', { name: 'Pen', exact: true }).click()
+  const pens = penRow(page)
+  await expect(pens).toHaveAccessibleName('Pen')
+  await expect(row).toHaveCount(0)
+  await expect(board).toHaveAttribute('data-tool', 'pen')
+  await expect(pens.getByRole('button', { name: 'Move the board', exact: true })).toBeVisible()
+  await expect(pens.getByRole('button', { name: 'Type', exact: true })).toHaveCount(0)
+  await expect(pens.getByRole('button', { name: 'Picture', exact: true })).toBeDisabled()
+
+  // A rectangle held still: a box over it, and no ink; one undo gives back the stroke as drawn, redo the box.
+  const left = area.x + 220
+  await penStroke(page, roundOf([{ x: left, y: area.y + 80 }, { x: left + 200, y: area.y + 80 }, { x: left + 200, y: area.y + 160 }, { x: left, y: area.y + 160 }]), hold)
+  await expect(steps).toHaveCount(1)
+  await expect(steps.first()).toHaveAttribute('data-shape', 'box')
+  expect(await inkOn(page)).toEqual([])
+  // The shape the pen held is gone from its live layer at once: never shown with the step it became.
+  expect(await liveInk(page)).toBe(false)
+  const first = await steps.first().getAttribute('data-id')
+  await pens.getByRole('button', { name: 'Undo' }).click()
+  await expect(steps).toHaveCount(0)
+  await expect.poll(() => inkOn(page)).toEqual([null])
+  await pens.getByRole('button', { name: 'Redo' }).click()
+  await expect(steps).toHaveCount(1)
+  // A second below it.
+  await penStroke(page, roundOf([{ x: left, y: area.y + 300 }, { x: left + 200, y: area.y + 300 }, { x: left + 200, y: area.y + 380 }, { x: left, y: area.y + 380 }]), hold)
+  await expect(steps).toHaveCount(2)
+  const second = await steps.nth(1).getAttribute('data-id')
+
+  // A line from the first to the second: a link from the first, the line gone; one undo gives the line back as ink.
+  const [a, b] = [(await steps.nth(0).locator('path').boundingBox())!, (await steps.nth(1).locator('path').boundingBox())!]
+  await penStroke(page, lineOf({ x: a.x + a.width / 2, y: a.y + a.height - 8 }, { x: b.x + b.width / 2 + 6, y: b.y + 8 }))
+  await expect(board.locator(`.nw-link[data-from="${first}"][data-to="${second}"]`)).toHaveCount(1)
+  expect(await inkOn(page)).toEqual([])
+  expect(await liveInk(page)).toBe(false)
+  await pens.getByRole('button', { name: 'Undo' }).click()
+  await expect(links).toHaveCount(0)
+  await expect.poll(() => inkOn(page)).toEqual([null])
+  await pens.getByRole('button', { name: 'Redo' }).click()
+  await expect(links).toHaveCount(1)
+
+  // Words written on the first step: its ink.
+  const word = Array.from({ length: 16 }, (_, i) => ({ x: a.x + 70 + i * 4, y: a.y + a.height / 2 + (i % 2 === 0 ? -8 : 8) }))
+  await penStroke(page, word)
+  await expect.poll(() => inkOn(page)).toEqual([first])
+
+  // With Select, the first step dragged right: its writing comes with it and its link follows; one undo puts all back.
+  await pens.getByRole('button', { name: 'Select', exact: true }).click()
+  await expect(row).toBeVisible()
+  const writing = board.locator('.nw-board-ink')
+  const line = board.locator('.nw-link .nw-link-line')
+  const was = { x: (await writing.boundingBox())!.x, d: await line.getAttribute('d') }
+  await drag(page, { x: a.x + 12, y: a.y + 12 }, { x: a.x + 172, y: a.y + 12 })
+  await expect.poll(async () => (await writing.boundingBox())!.x).toBeGreaterThan(was.x + 100)
+  expect(await line.getAttribute('d')).not.toBe(was.d)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => Math.round((await writing.boundingBox())!.x - was.x)).toBe(0)
+  await expect(line).toHaveAttribute('d', was.d!)
+  // The step taken out with Delete: its writing and its link go with it.
+  await steps.first().locator('path').click({ position: { x: 10, y: 10 } })
+  await page.keyboard.press('Delete')
+  await expect(steps).toHaveCount(1)
+  await expect(links).toHaveCount(0)
+  expect(await inkOn(page)).toEqual([])
 })

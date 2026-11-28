@@ -1453,6 +1453,17 @@ div.nw-board[data-drawing] .nw-point:not([data-marked]) {
   border-style: dashed;
   background: transparent;
 }
+/* The pen, the highlighter and the eraser on a board: their cursor over all of it, and nothing on it selected as text
+   (ink/PenLayer.tsx). Space held still moves the board, its own cursor after. */
+div.nw-board[data-tool='pen'] *,
+div.nw-board[data-tool='highlighter'] *,
+div.nw-board[data-tool='eraser'] * {
+  cursor: var(--nw-pen-cursor, crosshair) !important;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
 div.nw-board[data-panning],
 div.nw-board[data-panning] * {
   cursor: grab !important;

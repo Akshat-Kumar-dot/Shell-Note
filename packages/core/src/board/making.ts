@@ -4,7 +4,7 @@
 // two steps and which way, and code runs it as it runs every link (route.ts), from the middle of a side code chooses.
 // Units are 0.01 mm.
 import type { Box } from '../ink/geometry.js'
-import { MAX_LINKS, type Block, type Doc, type Id, type NodeBlock, type NodeShape } from '../schema/doc.js'
+import { MAX_LINKS, type AnyColor, type Block, type Doc, type Id, type NodeBlock, type NodeShape } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { flowOf, nodesOn, nodeSize } from './layout.js'
 import { routeLink, type Point, type Route } from './route.js'
@@ -35,9 +35,9 @@ export function drawnBox(shape: NodeShape, from: Point, to?: Point, free = false
   return about({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, size, free)
 }
 
-/** A step made by hand, with no words yet: the caret goes into it to type them. */
-export function newStepOp(page: Id, box: Box, shape: NodeShape, id: Id): Op {
-  return { op: 'add', block: { id, r: 0, type: 'node', page, x: box.x, y: box.y, w: box.w, h: box.h, shape, md: '' } as Block }
+/** A step made by hand, with no words yet, and a colour when one is given (a step drawn with a coloured pen). */
+export function newStepOp(page: Id, box: Box, shape: NodeShape, id: Id, color?: AnyColor): Op {
+  return { op: 'add', block: { id, r: 0, type: 'node', page, x: box.x, y: box.y, w: box.w, h: box.h, shape, md: '', ...(color === undefined ? {} : { color }) } as Block }
 }
 
 /**

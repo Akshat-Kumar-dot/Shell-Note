@@ -232,6 +232,18 @@ async function walk(page: Page): Promise<void> {
   await board.locator('.nw-link-words', { hasText: 'no' }).locator('rect').click()
   await expect(boardRow.getByRole('textbox', { name: 'Words' })).toBeVisible()
   await look(page, 'board, a chosen link')
+  // The pen, the highlighter and the eraser on a board: the pen's row in the board's row's place, and back by Select.
+  await boardRow.getByRole('button', { name: 'Pen', exact: true }).click()
+  await look(page, 'board, pen')
+  await penRow(page).getByRole('button', { name: 'More', exact: true }).click()
+  await look(page, "board, the pen's row's More")
+  await page.keyboard.press('Escape')
+  for (const tool of ['Highlighter', 'Eraser'] as const) {
+    await penRow(page).getByRole('button', { name: tool, exact: true }).click()
+    await look(page, `board, ${tool.toLowerCase()}`)
+  }
+  await penRow(page).getByRole('button', { name: 'Select', exact: true }).click()
+  await expect(boardRow).toBeVisible()
   await boardRow.getByRole('button', { name: 'Text', exact: true }).click()
   const bare = (await board.boundingBox())!
   await page.mouse.click(bare.x + bare.width - 160, bare.y + 60)

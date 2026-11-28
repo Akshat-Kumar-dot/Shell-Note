@@ -1,10 +1,10 @@
 // A board's row of tools, where a note of pages has its row for words: the buttons the person keeps in it, in their
 // order (layout/custom.ts; as it starts: Select and the Hand; the Step tool, the fourteen shapes on its menu, and the
-// Text tool; the pen and the eraser, which come to a board later; undo and redo; Tidy, the flowchart laid out again;
-// the whole board in view), and More, which holds the rest. After them, what is chosen can do: a step its shape, its
-// colour, a step added after it and its removal; a link how it runs, its arrow, its line, its words and its removal.
-// They show once a click has chosen the step or the link, never by pointing (the patents check, rule 1). Each control
-// runs its command, as every control does, and none takes the focus.
+// Text tool; the pen and the eraser, each taken up with the pen's row in this row's place, as on pages; undo and redo;
+// Tidy, the flowchart laid out again; the whole board in view), and More, which holds the rest. After them, what is
+// chosen can do: a step its shape, its colour, a step added after it and its removal; a link how it runs, its arrow,
+// its line, its words and its removal. They show once a click has chosen the step or the link, never by pointing (the
+// patents check, rule 1). Each control runs its command, as every control does, and none takes the focus.
 import { shapePath, type BoardButton, type Color, type Link, type NodeBlock, type NodeShape } from '@shellnote/core'
 import { ArrowRight, ChevronDown, CornerDownRight, Ellipsis, Spline, SquarePlus, Trash2, type LucideIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
@@ -63,6 +63,13 @@ const LINES: readonly (readonly ['plain' | 'dotted' | 'thick', string])[] = [
   ['thick', 'Thick'],
 ]
 
+/** The pen, the eraser and the highlighter, each taken up with its button: the pen's row then shows in this row's place. */
+const INK: Partial<Record<BoardButton, readonly [Tool, string]>> = {
+  pen: ['pen', 'Pen: write and draw; a shape held still becomes a step, a line from a step to another a link'],
+  eraser: ['eraser', 'Eraser: takes ink, never a step or a link'],
+  highlighter: ['highlighter', 'Highlighter: marks over words and ink'],
+}
+
 /** A shape drawn small, by core's outline: the same shape a step of it takes on the board. */
 export function ShapeIcon({ shape, size = ICON }: { shape: NodeShape; size?: number }) {
   return (
@@ -119,12 +126,12 @@ export function BoardRow({ store }: { store: EditorStore }) {
       </MenuItem>
     ))
 
-  /** A tool of the pen's that comes to a board later: shown greyed, saying so. */
+  /** What comes to a board later, a picture: shown greyed, saying so. */
   const later = (button: BoardButton): ReactNode => {
     const look = BOARD_LOOK[button]
     const Icon = look.icon
     return (
-      <button type="button" className="sh-b" aria-label={look.label} title={`${look.label} on a board: later`} disabled data-command={button === 'picture' ? undefined : 'tool.choose'} onMouseDown={keepFocus}>
+      <button type="button" className="sh-b" aria-label={look.label} title={`${look.label} on a board: later`} disabled onMouseDown={keepFocus}>
         <Icon size={ICON} aria-hidden />
       </button>
     )
@@ -184,6 +191,16 @@ export function BoardRow({ store }: { store: EditorStore }) {
             {icon('fit')}
           </button>
         )
+      case 'pen':
+      case 'eraser':
+      case 'highlighter': {
+        const [ink, title] = INK[button]!
+        return (
+          <button type="button" className="sh-b" aria-label={BOARD_LOOK[button].label} title={title} data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose(ink)}>
+            {icon(button)}
+          </button>
+        )
+      }
       default:
         return later(button)
     }
@@ -237,9 +254,15 @@ export function BoardRow({ store }: { store: EditorStore }) {
         return item(undefined, 'board.tidy', () => commands.press('board.tidy'))
       case 'fit':
         return item(undefined, 'screen.zoom', () => commands.press('screen.zoom', { step: 'fit' }))
+      case 'pen':
+      case 'eraser':
+      case 'highlighter': {
+        const ink = INK[button]![0]
+        return item(tool === ink, 'tool.choose', () => choose(ink))
+      }
       default:
         return (
-          <MenuItem label={look.label} title={`${look.label} on a board: later`} disabled {...(button === 'picture' ? {} : { command: 'tool.choose' })} onChoose={() => undefined}>
+          <MenuItem label={look.label} title={`${look.label} on a board: later`} disabled onChoose={() => undefined}>
             {icon(button)}
             {look.label}
             <em className="sh-later">later</em>

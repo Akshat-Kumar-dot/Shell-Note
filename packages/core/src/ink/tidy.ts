@@ -251,9 +251,26 @@ export function writingOn(doc: Doc, page: Id): InkRef[] {
   return refs
 }
 
-/** Some handwriting, in the order written, tidied as rows of words (rowsOf; tidyInto, as finished lines), into the replacements. */
+/**
+ * Some handwriting, in the order written, tidied as rows of words (rowsOf; tidyInto, as finished lines), into the
+ * replacements. On a board, the writing on each step and on the bare board apart: a step's words are never levelled or
+ * spaced with words beside it.
+ */
 function tidyLines(doc: Doc, refs: readonly InkRef[], into: Replacements, choices: LineChoices): void {
-  for (const row of rowsOf(refs.map((ref) => ref.page))) tidyInto(doc, row.map((word) => word.map((i) => refs[i]!)), true, into, new Map(), choices)
+  for (const group of byOwner(doc, refs)) for (const row of rowsOf(group.map((ref) => ref.page))) tidyInto(doc, row.map((word) => word.map((i) => group[i]!)), true, into, new Map(), choices)
+}
+
+/** Handwriting by whose it is, each in the order written: on a board, a step's own, or the bare board's; one on a page. */
+function byOwner(doc: Doc, refs: readonly InkRef[]): InkRef[][] {
+  const groups = new Map<string, InkRef[]>()
+  for (const ref of refs) {
+    const block = doc.block[ref.block]
+    const owner = block?.type === 'ink' ? (block.on ?? '') : ''
+    const group = groups.get(owner)
+    if (group) group.push(ref)
+    else groups.set(owner, [ref])
+  }
+  return [...groups.values()]
 }
 
 /** The whole note tidied (the wand's Whole note): every page's handwriting as lines of words, each tidied as a finished line. One set of operations. */
