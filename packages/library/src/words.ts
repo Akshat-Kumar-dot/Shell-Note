@@ -1,7 +1,7 @@
 // The words of a note, for the library's search of the words inside notes: its title and what its blocks say, in
 // lower case, at most 200,000 characters. Kept on the device beside the library, and made again as a note is saved.
 // And its first words, as the library's list shows them under its name.
-import { linearise, parseInline, plainText, type Doc } from '@shellnote/core'
+import { parseInline, plainText, readingOrder, type Block, type Doc } from '@shellnote/core'
 
 /** The most of a note's words kept for the search. */
 export const MOST_WORDS = 200_000
@@ -14,7 +14,8 @@ const words = (md: string): string => plainText(parseInline(md))
 /** A note's first words: what its blocks say in reading order, on one line, without its title. */
 export function noteSnip(doc: Doc): string {
   let snip = ''
-  for (const { block } of linearise(doc)) {
+  // Read only as far as the first words go: a big board's every flowchart is not put in order for 140 letters.
+  for (const { block } of readingOrder(doc)) {
     const said = block.type === 'text' || block.type === 'node' ? words(block.md) : block.type === 'ink' ? (block.text ?? '') : block.type === 'table' ? block.rows.flat().map(words).join(' ') : ''
     if (said.trim() === '') continue
     snip = `${snip} ${said}`.replace(/\s+/gu, ' ').trim()
@@ -23,25 +24,52 @@ export function noteSnip(doc: Doc): string {
   return snip.slice(0, SNIP_LENGTH)
 }
 
+/**
+ * Words as the search keeps them: in lower case, each run of spaces and tabs one space. Done to each piece on its own,
+ * it gives what it gives done to them all joined by line ends, since no run of spaces crosses a line end and a line end
+ * stops what lower case looks at round a letter (the Greek final sigma).
+ */
+const kept = (text: string): string => text.toLowerCase().replace(/[ \t]+/gu, ' ')
+
+/** The pieces a block gives the search: none, or one or more. */
+function piecesOf(block: Block): string[] {
+  if (block.type === 'text') return [words(block.md)]
+  if (block.type === 'table') return [...block.rows.map((row) => row.map(words).join(' ')), ...(block.caption ? [words(block.caption)] : [])]
+  if (block.type === 'image') return [...(block.alt ? [block.alt] : []), ...(block.caption ? [words(block.caption)] : [])]
+  if (block.type === 'ink') return block.text ? [block.text] : []
+  if (block.type === 'math') return [block.tex]
+  if (block.type === 'diagram') return [block.src]
+  // A board's step: its words, and the words on its links (yes, no).
+  if (block.type === 'node') return [[words(block.md), ...(block.to ?? []).flatMap((link) => (link.label === undefined ? [] : [link.label]))].join(' ')]
+  return []
+}
+
+/** Each block's pieces as the search keeps them, joined by line ends; null for a block that gives none. Made once for each version of a block (a block never changes in place), so saving a big note again reads only the blocks that changed. */
+const given = new WeakMap<Block, string | null>()
+function givenBy(block: Block): string | null {
+  let out = given.get(block)
+  if (out === undefined) {
+    const pieces = piecesOf(block)
+    out = pieces.length === 0 ? null : pieces.map(kept).join('\n')
+    given.set(block, out)
+  }
+  return out
+}
+
 /** A note's words, in lower case. */
 export function noteWords(doc: Doc): string {
-  const parts: string[] = [doc.title]
-  for (const block of Object.values(doc.block)) {
-    if (block.type === 'text') parts.push(words(block.md))
-    else if (block.type === 'table') {
-      for (const row of block.rows) parts.push(row.map(words).join(' '))
-      if (block.caption) parts.push(words(block.caption))
-    } else if (block.type === 'image') {
-      if (block.alt) parts.push(block.alt)
-      if (block.caption) parts.push(words(block.caption))
-    } else if (block.type === 'ink') {
-      if (block.text) parts.push(block.text)
-    } else if (block.type === 'math') parts.push(block.tex)
-    else if (block.type === 'diagram') parts.push(block.src)
-    // A board's step: its words, and the words on its links (yes, no).
-    else if (block.type === 'node') parts.push([words(block.md), ...(block.to ?? []).flatMap((link) => (link.label === undefined ? [] : [link.label]))].join(' '))
+  const pieces = [kept(doc.title)]
+  let length = pieces[0]!.length
+  // The blocks in the note's own order, and no further than the most that is kept.
+  for (const id in doc.block) {
+    if (length >= MOST_WORDS) break
+    if (!Object.hasOwn(doc.block, id)) continue
+    const piece = givenBy(doc.block[id]!)
+    if (piece === null) continue
+    pieces.push(piece)
+    length += 1 + piece.length
   }
-  return parts.join('\n').toLowerCase().replace(/[ \t]+/gu, ' ').slice(0, MOST_WORDS)
+  return pieces.join('\n').slice(0, MOST_WORDS)
 }
 
 /** Whether a note's words hold every word of a search, in any order. */

@@ -5,7 +5,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { parseInline, plainText, textOf, ValidationError, type Doc, type LogEntry, type Selection, type NoteKind } from '@shellnote/core'
+import { ValidationError, type Doc, type LogEntry, type Selection, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import { assistantLog, withAssistants } from './ai/assistants.js'
 import { loadLog, saveLog } from './ai/log.js'
 import { loadSettings, missing, modelFrom, savedKey } from './ai/settings.js'
+import { countChange, countsOf } from './counts.js'
 import { keepWhenClosing } from './desktop.js'
 import { importNote } from './library/importing.js'
 import { libraryPictures } from './library/pictures.js'
@@ -695,11 +696,18 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   // Kept in a folder, the note is a file as it stands; Save then puts a copy elsewhere.
   const place = note === undefined ? undefined : library.place?.()
   const keptWords = place !== undefined ? IN_FOLDER : status.kept
-  // The words of the note, counted a moment after the typing, never with each key; each block counted once.
+  // The words of the note, shown a moment after the typing, never with each key; each change counted by the blocks it
+  // changed (counts.ts), so that the status line does not walk every block of a big note again.
+  useEffect(() => {
+    let seen = store.doc
+    return store.subscribe((change) => {
+      countChange(seen, change.doc, change.changed)
+      seen = change.doc
+    })
+  }, [store])
   const settled = useDeferredValue(doc)
-  const words = useMemo(() => Object.values(settled.block).reduce((sum, block) => sum + wordsIn(block), 0), [settled])
+  const { words, steps } = countsOf(settled)
   const pages = doc.pages.length
-  const steps = useMemo(() => Object.values(settled.block).filter((block) => block.type === 'node').length, [settled])
   const end = useSyncExternalStore(tabsEnd.subscribe, tabsEnd.snapshot)
   const full = useSyncExternalStore(workspace.subscribe, workspace.snapshot).layout.full === 'notes'
   // Why the note is read-only here, or a problem keeping it: under the tabs and the tool bar.
@@ -900,19 +908,6 @@ const KEPT = inDesktopApp()
 const NOT_KEPT = 'A sample note is not kept. Save it to a file to keep it.'
 const IN_FOLDER = "The app keeps the note as a file in your library's folder as you work. Save puts a copy of it wherever you choose."
 
-
-/** Each block's words, counted once for each version of it: a block not changed keeps its count (blocks are never changed in place). */
-const counted = new WeakMap<object, number>()
-function wordsIn(block: Parameters<typeof textOf>[0]): number {
-  if (!block) return 0
-  let count = counted.get(block)
-  if (count === undefined) {
-    // A board's step holds words too.
-    count = (block.type === 'node' ? plainText(parseInline(block.md)) : textOf(block)).match(/\S+/gu)?.length ?? 0
-    counted.set(block, count)
-  }
-  return count
-}
 
 /** How safe the note is: whether its changes are in a file, and since when. */
 function statusOf(doc: Doc, file: FileState | undefined, sample: boolean, now: number, since: number): { text: string; changed: boolean; late: boolean; kept: string } {

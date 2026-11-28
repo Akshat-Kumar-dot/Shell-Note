@@ -1,7 +1,8 @@
 // How fast a big board is, in Edge: a board of many steps opened from a file, then the board moved by the wheel and
-// zoomed (at 100 % and far out at 10 %), a step dragged and let go, and words typed in a step: the main thread's time
-// for each, from the browser's own counters. Each run has a browser profile of its own, so the library in your own
-// browser is never touched.
+// zoomed (at 100 % and far out at 10 %), a step dragged and let go, words typed in a step, a step taken away and one
+// added after another (Delete, Tab), and undo: the main thread's time for each, from the browser's own counters, and
+// after each change the time the app spends in the next 1.5 s keeping the note in the library. Each run has a browser
+// profile of its own, so the library in your own browser is never touched.
 //
 //   pnpm perf:board [--url http://localhost:5190] [--steps 50000] [--per 10] [--runs 1]
 //
@@ -66,6 +67,12 @@ try {
       }
       console.log(`${what}: ${(each.reduce((a, b) => a + b, 0) / count).toFixed(1)} ms each (longest ${Math.max(...each).toFixed(1)} ms, ${count} times)`)
     }
+    /** The main thread's time in the 1.5 s after a change: the library keeps the note 0.4 s after the last one. */
+    const keeping = async (): Promise<void> => {
+      const before = await busyNow()
+      await page.waitForTimeout(1500)
+      console.log(`  then the note kept: ${((await busyNow()) - before).toFixed(1)} ms in the 1.5 s after`)
+    }
 
     await page.goto(`${BASE}/`)
     await page.locator('.home').waitFor()
@@ -125,12 +132,26 @@ try {
     await page.mouse.down()
     await busy('a step dragged, each move', 10, (i) => page.mouse.move(from.x + 8 * (i + 1), from.y + 3 * (i + 1)))
     await busy('the step let go', 1, () => page.mouse.up())
+    await keeping()
     const words = await stepNearMiddle()
     await page.mouse.dblclick(words.x, words.y)
     await page.locator('div.nw-board .nw-step-words[data-typing]').waitFor({ state: 'attached' })
     await busy('a letter typed in a step', 10, () => page.keyboard.type('x'))
+    await keeping()
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
+    // A step taken away first, so that a board as full as a note may be still takes one added.
+    const gone = await stepNearMiddle()
+    await page.mouse.click(gone.x, gone.y)
+    await busy('a step taken away (Delete)', 1, () => page.keyboard.press('Delete'))
+    await keeping()
+    const after = await stepNearMiddle()
+    await page.mouse.click(after.x, after.y)
+    await busy('a step added after the chosen one (Tab)', 1, () => page.keyboard.press('Tab'))
+    await page.keyboard.press('Escape')
+    await keeping()
+    await busy('undo (Ctrl+Z)', 1, () => page.keyboard.press('Control+z'))
+    await keeping()
     await context.close()
   }
 } finally {

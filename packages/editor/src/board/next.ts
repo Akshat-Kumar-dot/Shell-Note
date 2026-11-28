@@ -8,15 +8,26 @@ import { typingStep } from './active.js'
 
 /** Add a step after the one step chosen; its id, or undefined when none was added (the reason told the person). */
 export async function addStepAfter(store: EditorStore): Promise<Id | undefined> {
-  const before = new Set(Object.keys(store.doc.block))
+  const before = store.doc
+  // The blocks the command brings, from what each of its changes says it changed, rather than every id of a big board
+  // listed before and after.
+  const came = new Set<Id>()
+  const stop = store.subscribe((change) => {
+    for (const id of change.changed) if (!Object.hasOwn(before.block, id)) came.add(id)
+  })
   try {
     // board.add with no place named goes after the one step chosen (commands/content.ts).
     await commands.do('board.add', {})
   } catch (error) {
     window.alert(error instanceof Error ? error.message.replace(/^shellnote: /u, '') : String(error))
     return undefined
+  } finally {
+    stop()
   }
-  const made = Object.keys(store.doc.block).find((id) => !before.has(id) && store.doc.block[id]?.type === 'node')
+  const now = store.doc
+  const steps = [...came].filter((id) => now.block[id]?.type === 'node')
+  // One step came, as board.add makes one: that one. Should more come, the first in the note's order, as it was found before.
+  const made = steps.length <= 1 ? steps[0] : Object.keys(now.block).find((id) => !Object.hasOwn(before.block, id) && now.block[id]?.type === 'node')
   if (made === undefined) return undefined
   store.select({ blocks: [made] }, 'objects')
   typingStep.set(made)
