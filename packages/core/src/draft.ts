@@ -13,6 +13,8 @@ export class Draft {
   readonly changed = new Set<Id>()
   /** Content fields set in this transaction, for the layer 3 checks. */
   readonly edited = new Map<Id, Set<ContentField>>()
+  /** Ink put in this transaction, by the node it was put on: a node added after it holds it (see add in apply.ts). */
+  readonly inkOn = new Map<Id, Set<Id>>()
   private ownBlocks = false
   private ownPages = false
   private ownAssets = false
@@ -45,6 +47,11 @@ export class Draft {
     }
     this.doc.block[block.id] = { ...block, r: this.rev }
     this.changed.add(block.id)
+    if (block.type === 'ink' && block.on !== undefined) {
+      const held = this.inkOn.get(block.on)
+      if (held) held.add(block.id)
+      else this.inkOn.set(block.on, new Set([block.id]))
+    }
   }
 
   dropBlock(id: Id): void {

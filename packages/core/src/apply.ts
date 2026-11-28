@@ -115,7 +115,21 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
   }
   draft.putBlock(block)
   for (const field of CONTENT_FIELDS) if (has(block, field)) draft.markEdited(block.id, field)
-  return [{ op: 'remove', id: block.id }]
+  // A node added after ink this transaction put on it: taken away, it would take that ink with it, ahead of the ink's
+  // own undo. So its undo lets go of the ink first.
+  const held = block.type === 'node' ? inkHeld(draft, block.id) : []
+  return [...held.map((id): Op => ({ op: 'update', id, set: { on: null } })), { op: 'remove', id: block.id }]
+}
+
+/**
+ * The ink on a node being added. Only ink put on it earlier in the same transaction can be there: other ink is on
+ * nodes that are there.
+ */
+function inkHeld(draft: Draft, node: Id): Id[] {
+  return [...(draft.inkOn.get(node) ?? [])].filter((id) => {
+    const ink = draft.block(id)
+    return ink?.type === 'ink' && ink.on === node
+  })
 }
 
 /**

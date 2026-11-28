@@ -96,6 +96,28 @@ describe('a board’s nodes and links', () => {
     expect(back.block.n2).toMatchObject({ to: [{ node: 'n3' }] })
   })
 
+  it('removes a node whose ink lies behind it, and undo puts both back, which redo takes away again', () => {
+    // A node added in front of the ink k1, so that k1 lies behind it, and k1 put on it.
+    const behind = step(BOARD, [{ op: 'add', block: node('n9') }, { op: 'update', id: 'k1', set: { on: 'n9' } }]).doc
+    expect(behind.page.p1!.free).toEqual(['n1', 'n2', 'n3', 'n4', 'f1', 'k1', 'n9'])
+    const gone = step(behind, [{ op: 'remove', id: 'n9' }])
+    // The undo puts them back where they lay, the ink first; step checks that the undo's own undo, which is what redo
+    // applies, takes them away again.
+    expect(gone.inverse.map((op) => (op.op === 'add' ? op.block.id : op.op))).toEqual(['k1', 'n9'])
+    step(gone.doc, gone.inverse)
+  })
+
+  it('takes back a change that put ink on a node before adding the node: the node lets go of the ink first', () => {
+    const k9 = { ...BOARD.block.k1!, id: 'k9', on: 'n9' } as Block
+    // Ink moved onto a node, then the node; new ink on a new node, the ink first. step checks that each undo gives the
+    // board back.
+    const moved = step(BOARD, [{ op: 'update', id: 'k1', set: { on: 'n9' } }, { op: 'add', block: node('n9') }])
+    expect(moved.inverse).toEqual([{ op: 'update', id: 'k1', set: { on: null } }, { op: 'remove', id: 'n9' }, { op: 'update', id: 'k1', set: { on: 'n3' } }])
+    step(BOARD, [{ op: 'add', block: k9 }, { op: 'add', block: node('n9') }])
+    // Ink written on a node already there, as the pen writes it: its undo is as plain as before.
+    expect(step(BOARD, [{ op: 'add', block: node('n9') }, { op: 'add', block: k9 }]).inverse).toEqual([{ op: 'remove', id: 'k9' }, { op: 'remove', id: 'n9' }])
+  })
+
   it('removes a node that others point to among several, leaving their other links', () => {
     const gone = step(BOARD, [{ op: 'remove', id: 'n2' }])
     expect(gone.doc.block.n1).not.toHaveProperty('to')
