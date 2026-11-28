@@ -1,11 +1,13 @@
 // A board on the screen: made by its command, a flowchart drawn on it by board.draw, its steps and links drawn; the
-// whole board in view; a step chosen and moved, its middle on a dot of the paper and its links coming with it, then
-// undone; a link and a step taken out, each undone; zoom about the pointer with Ctrl and the wheel; the board moved
-// with Space held; and the view found again where it was left. Made with the mouse and the keys: steps drawn with the
-// Step tool and their words typed in place, Tab, links drawn by a drag (to a step, and to the bare board), the chosen
-// step's and link's buttons, the points where links join and their switch, and text boxes typed, moved and sized. Made
-// with the pen: its row in the board's row's place, a shape held still a step, a line from a step to another a link,
-// writing on a step moving with it, each undone.
+// whole board in view, from the board's row and from the Zoom menu; a step chosen and moved, its middle on a dot of the
+// paper and its links coming with it, placed freely with Alt held, sized from a corner and moved by the arrow keys,
+// each undone, and let go with Escape; a link and a step taken out, each undone; zoom about the pointer with Ctrl and
+// the wheel; the board moved with Space held and by the wheel; and the view found again where it was left. Made with
+// the mouse and the keys: steps drawn with the Step tool and their words typed in place, Tab, links drawn by a drag (to
+// a step, and to the bare board, where a step of the shape it left is made), the chosen step's and link's buttons (the
+// link's way, line and arrow), the points where links join and their switch, and text boxes typed, moved and sized.
+// Made with the pen: its row in the board's row's place, a shape held still a step, a line from a step to another a
+// link, writing on a step moving with it, each undone.
 import { expect, test, type Locator, type Page } from './fixtures.js'
 import { penRow, zoomShown } from './shell.js'
 
@@ -106,6 +108,7 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   // The whole board in view.
   await row.getByRole('button', { name: 'The whole board' }).click()
   for (const step of await steps.all()) await expect(step.locator('path')).toBeInViewport()
+  const whole = await zoomShown(page).textContent()
 
   // A step chosen and moved: its links come with it, its middle on a 5 mm dot; Undo puts it back.
   const review = board.locator('.nw-step', { hasText: 'Review' })
@@ -126,6 +129,51 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   expect(Math.abs(middle / 5 - Math.round(middle / 5))).toBeLessThan(1e-6)
   await row.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(left).toBe(was.left)
+
+  // With Alt held, it goes where it is let go, off the dots: dragged across to halfway between two; Undo puts it back.
+  const placedFrom = await stepMiddle(review)
+  const perMm = await board.evaluate((el) => (96 / 25.4) * parseFloat((el as HTMLElement).style.getPropertyValue('--nw-zoom')))
+  const across = 27.5 - (((placedFrom.x % 5) + 5) % 5)
+  const grip = await middleOf(review.locator('path'))
+  await page.keyboard.down('Alt')
+  await drag(page, grip, { x: grip.x + across * perMm, y: grip.y })
+  await page.keyboard.up('Alt')
+  await expect.poll(async () => Math.abs((await stepMiddle(review)).x - (placedFrom.x + across))).toBeLessThan(1)
+  const placed = await stepMiddle(review)
+  expect(Math.abs((((placed.x % 5) + 5) % 5) - 2.5)).toBeLessThan(1)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(left).toBe(was.left)
+
+  // Sized from a corner: made larger, it keeps the size it is given, and Undo puts it back; dragged smaller than its
+  // words, it keeps the room its words need.
+  const sizeOf = (): Promise<number[]> => review.evaluate((el) => [parseFloat((el as HTMLElement).style.width), parseFloat((el as HTMLElement).style.height)])
+  const fitted = await sizeOf()
+  const corner = board.locator('.nw-board-corner[data-corner="se"]')
+  const out = await middleOf(corner)
+  await drag(page, out, { x: out.x + 60, y: out.y + 30 })
+  await expect.poll(async () => (await sizeOf())[0]!).toBeGreaterThan(fitted[0]! + 10)
+  expect((await sizeOf())[1]!).toBeGreaterThan(fitted[1]! + 5)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(sizeOf).toEqual(fitted)
+  const inward = await middleOf(corner)
+  await drag(page, inward, { x: inward.x - 200, y: inward.y - 100 })
+  await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(done)))
+  expect(await sizeOf()).toEqual(fitted)
+
+  // The arrow keys move it 1 mm, with Shift 5 mm, each undone; Escape lets go of it.
+  const top = (): Promise<number> => review.evaluate((el) => parseFloat((el as HTMLElement).style.top))
+  const spot = { x: parseFloat(was.left), y: await top() }
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => parseFloat(await left())).toBeCloseTo(spot.x + 1, 5)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(left).toBe(was.left)
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect.poll(top).toBeCloseTo(spot.y + 5, 5)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(top).toBeCloseTo(spot.y, 5)
+  await expect(board.locator('.nw-chosen')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(board.locator('.nw-chosen')).toHaveCount(0)
 
   // A link chosen by its words and taken out with Delete; a step taken out, its links with it; each undone.
   await board.locator('.nw-link-words', { hasText: 'no' }).locator('rect').click()
@@ -168,6 +216,29 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   await page.keyboard.up('Space')
   await expect.poll(async () => Math.round((await start.boundingBox())!.x - zoomed.x)).toBe(80)
   await expect(board.locator('.nw-chosen')).toHaveCount(0)
+
+  // The wheel alone moves the board up and down, and with Shift across.
+  const rolled = (await start.boundingBox())!
+  const moved = async (): Promise<{ x: number; y: number }> => {
+    const now = (await start.boundingBox())!
+    return { x: Math.round(now.x - rolled.x), y: Math.round(now.y - rolled.y) }
+  }
+  await page.mouse.move(bare.x + 40, bare.y - 40)
+  await page.mouse.wheel(0, 100)
+  await expect.poll(async () => (await moved()).y).toBeLessThan(-50)
+  expect((await moved()).x).toBe(0)
+  const down = (await moved()).y
+  await page.keyboard.down('Shift')
+  await page.mouse.wheel(0, 100)
+  await page.keyboard.up('Shift')
+  await expect.poll(async () => (await moved()).x).toBeLessThan(-50)
+  expect((await moved()).y).toBe(down)
+
+  // The Zoom menu's The whole board: all of it in view again, at the zoom it was shown at the first time.
+  await zoomShown(page).click()
+  await page.getByRole('menuitem', { name: 'The whole board' }).click()
+  await expect(zoomShown(page)).toHaveText(whole!)
+  for (const step of await steps.all()) await expect(step.locator('path')).toBeInViewport()
 
   // Opened again, the board shows as it was left.
   const left2 = await zoomShown(page).textContent()
@@ -329,7 +400,15 @@ test("a chosen link's buttons, its end moved to another step, and the points sho
   await expect(no).toHaveAttribute('data-chosen', '')
   await expect(board.locator('.nw-point[data-end]')).toHaveCount(2)
   await expect(board.locator('.nw-point[data-step]')).toHaveCount(0)
+  // Its way: straight, one line from step to step; curved; its line thick, then dotted; no arrow.
+  const path = no.locator('.nw-link-line')
+  await row.getByRole('radio', { name: 'Straight' }).click()
+  await expect(path).toHaveAttribute('d', /^M[^LC]+L[^LC]+$/u)
   await row.getByRole('radio', { name: 'Curved' }).click()
+  await expect(path).toHaveAttribute('d', /^M[^LC]+C[^LC]+$/u)
+  await expect(row.getByRole('radio', { name: 'Curved' })).toHaveAttribute('aria-checked', 'true')
+  await row.getByRole('radio', { name: 'Thick' }).click()
+  await expect(no).toHaveAttribute('data-line', 'thick')
   await row.getByRole('radio', { name: 'Dotted' }).click()
   await expect(no).toHaveAttribute('data-line', 'dotted')
   await row.getByRole('button', { name: 'Arrow' }).click()
@@ -345,6 +424,8 @@ test("a chosen link's buttons, its end moved to another step, and the points sho
   await expect(moved).toHaveCount(1)
   await expect(no).toHaveCount(0)
   await expect(moved).toHaveAttribute('data-line', 'dotted')
+  await expect(moved.locator('.nw-link-line')).toHaveAttribute('d', /^M[^LC]+C[^LC]+$/u)
+  await expect(moved.locator('.nw-link-line')).not.toHaveAttribute('marker-end', /url/u)
   await expect(moved.locator('.nw-link-words text')).toHaveText('try again')
   // Removed by its button, and back with Undo.
   await row.getByRole('button', { name: 'Remove the link' }).click()
@@ -363,6 +444,17 @@ test("a chosen link's buttons, its end moved to another step, and the points sho
   await expect(board.locator(`.nw-link[data-to="${start}"]`)).toHaveCount(2)
   await terminal(page, 'settings.points on=true')
   await expect(board.locator('.nw-point[data-step]').first()).toBeVisible()
+
+  // With the Step tool, a link drawn from the diamond and let go on the bare board: a diamond there, joined from it, the
+  // caret in its words.
+  const diamond = await middleOf(board.locator(`.nw-step[data-id="${passed}"]`).locator('path'))
+  await drag(page, diamond, { x: diamond.x - 220, y: diamond.y })
+  const made = board.locator(`.nw-step[data-shape="diamond"]:not([data-id="${passed}"])`)
+  await expect(made).toHaveCount(1)
+  await page.keyboard.type('Ask again')
+  await page.keyboard.press('Enter')
+  await expect(made).toHaveText('Ask again')
+  await expect(board.locator(`.nw-link[data-from="${passed}"][data-to="${await made.getAttribute('data-id')}"]`)).toHaveCount(1)
 })
 
 test('the Text tool puts a text box on the board, and the box is typed in, moved and sized', async ({ page }) => {

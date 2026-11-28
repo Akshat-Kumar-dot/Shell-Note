@@ -317,5 +317,7 @@ test('every control on every screen calls a command of the table, or is on the l
   expect([...new Set(left.map(label))]).toEqual([])
   expect(PERSON.filter((_, i) => !used.has(i)).map((p) => p.why)).toEqual([])
   const marked = new Set(seen.flatMap((c) => (c.command ? [c.command] : [])))
+  // A board's own were among them: the switch for the points where links join (Customise), and its buttons' commands.
+  expect([...marked]).toEqual(expect.arrayContaining(['settings.points', 'board.add', 'board.link', 'board.unlink', 'board.look', 'board.tidy']))
   console.log(`parity: ${seen.length} controls seen over the screens, ${new Set(seen.map((c) => c.within.split(' › ')[0])).size} screens; ${marked.size} commands on buttons; ${PERSON.length} reasons for the rest`)
 })

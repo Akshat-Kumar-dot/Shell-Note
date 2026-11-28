@@ -8,7 +8,7 @@ actions through the code, from the hand to the saved note.
 | Folder | What it holds | What it may not do |
 |---|---|---|
 | `packages/core` | The note and everything worked out about it: its schema, its one way of changing, the AI's steps, the pen's maths, the commands | Touch a browser or Node: no DOM, no files. What differs by platform is passed in |
-| `packages/editor` | The note on screen, in React and Tiptap: pages, frames, the pen layer, the toolbars, the panels, the command line | Know about Tauri: the app gives it what the system can do (`program/host.ts`) |
+| `packages/editor` | The note on screen, in React and Tiptap: pages and boards, frames, the pen layer, the toolbars, the panels, the command line | Know about Tauri: the app gives it what the system can do (`program/host.ts`) |
 | `packages/providers` | The adapter that talks to OpenAI-compatible servers, such as LM Studio and OpenRouter (`openai.ts`) | |
 | `packages/library` | The library of notes and folders behind one interface (`store.ts`), and the one kept in a folder of files (`library.ts`) | Touch a browser, Node or Tauri: it reaches files only through the `Files` it is given |
 | `apps/web` | The app itself: the library's screens, settings, saving, and the workspace around the editor | |
@@ -133,6 +133,7 @@ companion's small file), and what it reads is data, never instructions.
 | Add a kind of change to a note | `core/src/schema/ops.ts`, then `apply.ts` |
 | See what a saved file holds | [the file format](file-format.md), `core/src/schema/doc.ts`, `core/src/io/container.ts` |
 | Change what a pen stroke does | `PenLayer.tsx`, `core/src/ink/` |
+| Change a board on the screen, or what a press on it does | `editor/src/board/BoardView.tsx` (its view in `camera.ts`), `core/src/board/` (shapes, links and their words, layout, what the hand and the pen make) |
 | Add a command | `core/src/command/app.ts` (what it takes and how it is said), `editor/src/commands/` (what it does) |
 | Change the panels | `editor/src/layout/tree.ts` (the layout, no React), `layout/DockArea.tsx` |
 | Change where a menu opens, or how a bar fits down a side | `editor/src/popover.ts`, `layout/stripFit.ts` |

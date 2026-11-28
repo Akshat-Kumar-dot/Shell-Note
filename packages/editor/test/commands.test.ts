@@ -4,6 +4,7 @@
 import { inputs, type CommandSpec } from '@shellnote/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOARD, PHYSICS } from '../../core/test/fixtures/index.js'
+import { onScreen } from '../src/board/active.js'
 import { commands, Commands, type HomePlace, type WorkspacePlace } from '../src/commands/index.js'
 import { CHOICE_DEFAULTS, penChoice } from '../src/ink/settings.js'
 import { EditorStore } from '../src/store.js'
@@ -101,6 +102,24 @@ describe('the view and choosing blocks as commands', () => {
       expect(() => commands.do('screen.zoom', {})).toThrow(/percent.*in, out or actual/u)
       expect(commands.state()).toContain('zoom 100 %')
     } finally {
+      stop()
+    }
+  })
+
+  it('show the whole board, and zoom a board further out than a page; a note of pages has no whole board', () => {
+    const { set, place } = screen(1)
+    const stop = commands.provide('workspace', place)
+    let fitted = 0
+    try {
+      expect(() => commands.do('screen.zoom', { step: 'fit' })).toThrow(/The whole board is for a board/u)
+      expect(commands.do('screen.zoom', { percent: 10 })).toBe('zoom 25 %')
+      onScreen({ fit: () => ((fitted += 1), 0.35), middle: () => ({ x: 0, y: 0 }), show: () => undefined })
+      expect(commands.do('screen.zoom', { step: 'fit' })).toBe('zoom 35 %, the whole board in view')
+      expect(fitted).toBe(1)
+      expect(commands.do('screen.zoom', { percent: 10 })).toBe('zoom 10 %')
+      expect(set.at(-1)).toBe(0.1)
+    } finally {
+      onScreen(undefined)
       stop()
     }
   })
