@@ -10,7 +10,7 @@
 // rewrites the pages that changed. Files are written in a fixed key order, so
 // the same document always gives the same bytes.
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
-import { Asset, Id, MAX_BLOCKS, Page, PenOverrides, type Block, type Doc } from '../schema/doc.js'
+import { Asset, Id, MAX_BLOCKS, Page, PenOverrides, writtenVersion, type Block, type Doc } from '../schema/doc.js'
 import { has, isRecord } from '../util.js'
 import { parseDoc } from '../validate/doc.js'
 import { lineageText, readLineage, type Lineage } from '../sync/lineage.js'
@@ -24,7 +24,8 @@ export function toFiles(doc: Doc): Record<string, string> {
     .sort()
     .map((hash) => [hash, parseWith(Asset, doc.asset[hash], `Asset ${hash}`)] as const)
   const head = [
-    `"v": ${doc.v}`,
+    // The lowest version that holds the note: an older app opens a note with nothing newer in it.
+    `"v": ${writtenVersion(doc)}`,
     `"id": ${JSON.stringify(doc.id)}`,
     `"title": ${JSON.stringify(doc.title)}`,
     // A note's kind, view and cover (version 5), only when it has them, so an older note's bytes do not change.
@@ -85,6 +86,13 @@ export interface Opened {
   assets: Record<string, Uint8Array>
   /** What the file says of its past, when it comes from a library kept in a synced folder. */
   lineage?: Lineage
+}
+
+/** A note's folder form (toFiles) as one zip file, its files as they stand, as `pack` writes a note with no pictures. */
+export function packFiles(files: Readonly<Record<string, string>>): Uint8Array {
+  const zip: Zippable = {}
+  for (const [path, text] of Object.entries(files)) zip[path] = strToU8(text)
+  return zipSync(zip, { level: 6, mtime: FIXED_TIME })
 }
 
 /** The document as one zip file. Images an image block uses must have their bytes in `assets`. `lineage` goes in as sync.json. */

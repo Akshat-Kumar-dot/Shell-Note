@@ -69,6 +69,10 @@ export interface NoteContext extends ReferContext {
   pictures?: readonly PictureSource[]
   /** On a board, where new things go when nothing names a place: the middle of the view, as the door knows it. */
   near?: { x: number; y: number }
+  /** On a board, what the view shows, as the door knows it: an area drawn with nothing chosen goes round it. */
+  view?: { x: number; y: number; w: number; h: number }
+  /** The blocks chosen on the screen, as objects: an area drawn goes round them. */
+  chosen?: readonly string[]
 }
 
 /**

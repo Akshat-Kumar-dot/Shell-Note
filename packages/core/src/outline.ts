@@ -46,6 +46,9 @@ export function line(item: Item, words = 12): string {
 
 function describe(block: Block, words: number): string {
   switch (block.type) {
+    // What prints as one page, and how big it is: 120 × 80 mm.
+    case 'area':
+      return `area "${preview(block.name, words)}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm`
     case 'frame': {
       const parts = ['frame']
       if (block.kids.length === 0) parts.push('(empty)')

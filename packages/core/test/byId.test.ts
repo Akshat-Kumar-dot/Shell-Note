@@ -182,8 +182,9 @@ describe('every kind of block', () => {
   // hold it to the same rules as the others.
   const frame = Object.values(MIXED.block).find((block) => block.type === 'frame')!.id
   const ALL = apply(MIXED, [{ op: 'add', block: { id: 'tb9', r: 0, type: 'table', parent: frame, rows: [['Name', 'Age'], ['**Ann**', '31']], head: true, caption: 'Ages' } }]).doc
-  // A node sits only on a board: its sample is the board's.
-  const noteOf = (type: string): Doc => (type === 'node' ? BOARD : ALL)
+  // A node sits only on a board: its sample is the board's. So does an area, drawn behind everything on it.
+  const AREA = apply(BOARD, [{ op: 'add', block: { id: 'ar9', r: 0, type: 'area', page: BOARD.pages[0]!, x: -1000, y: -1000, w: 30000, h: 20000, name: 'Week 1' }, at: 0 }]).doc
+  const noteOf = (type: string): Doc => (type === 'node' ? BOARD : type === 'area' ? AREA : ALL)
   const sample = (type: string): Block => Object.values(noteOf(type).block).find((block) => block.type === type)!
 
   it('is in the sample notes, in the outline, and reads in full', () => {

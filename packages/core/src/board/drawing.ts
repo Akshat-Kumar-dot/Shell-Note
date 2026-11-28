@@ -101,7 +101,8 @@ const nodeOn = (doc: Doc, pageId: Id, id: Id): NodeBlock | undefined => {
 
 /** The box a block keeps links' words clear of: none for ink written on a step. */
 function keepOf(block: FreeBlock | undefined): Box | undefined {
-  if (!block || (block.type === 'ink' && block.on !== undefined)) return undefined
+  // Ink written on a step goes with the step; an area holds nothing for words to keep clear of, only what prints.
+  if (!block || (block.type === 'ink' && block.on !== undefined) || block.type === 'area') return undefined
   return { x: block.x, y: block.y, w: block.w, h: Math.max(block.h, 600) }
 }
 

@@ -212,6 +212,7 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   ink: ['text', 'on'],
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
   node: ['shape', 'md', 'color', 'to'],
+  area: ['name'],
 }
 const PAGE_FIELDS = ['w', 'h', 'bg']
 /** A board's endless page has no size to set. */
@@ -571,14 +572,17 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
 // ----- shared checks --------------------------------------------------------
 
 /**
- * A board's rules, on what a transaction changed, as it finally stands: a node sits on an endless page; a link names
- * a node of the same page; ink written on a node names one of its page. (A node pointing to itself or to another
- * twice is refused by its shape.)
+ * A board's rules, on what a transaction changed, as it finally stands: a node and an area sit on an endless page; a
+ * link names a node of the same page; ink written on a node names one of its page. (A node pointing to itself or to
+ * another twice is refused by its shape.)
  */
 function checkBoard(draft: Draft): void {
   for (const id of draft.changed) {
     const block = draft.block(id)
-    if (block?.type === 'node') {
+    if (block?.type === 'area') {
+      const page = draft.page(block.page)
+      if (!page || !isEndless(page)) fail('wrong_type', `Area ${id}: an area sits on a board's endless page, and prints as one page; page ${block.page} is a page already.`)
+    } else if (block?.type === 'node') {
       const page = draft.page(block.page)
       if (!page || !isEndless(page)) fail('wrong_type', `Node ${id}: a node sits on a board's endless page, and page ${block.page} has a size. In a note of pages, a flowchart is a diagram.`)
       for (const link of block.to ?? []) needNodeOn(draft, link.node, block.page, `Node ${id} points to ${link.node}`, 'A link joins two nodes of the board: use a node id.')

@@ -35,6 +35,29 @@ export function drawnBox(shape: NodeShape, from: Point, to?: Point, free = false
   return about({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, size, free)
 }
 
+/** The smallest area drawn by hand: 20 mm a side, so that what it prints is more than a speck. */
+export const LEAST_AREA = 2000
+
+/** The first "Area 1", "Area 2"… that no area of the page is called. */
+export function nextAreaName(doc: Doc, page: Id): string {
+  const names = new Set<string>()
+  for (const id of doc.page[page]?.free ?? []) {
+    const block = doc.block[id]
+    if (block?.type === 'area') names.add(block.name)
+  }
+  for (let n = 1; ; n++) if (!names.has(`Area ${n}`)) return `Area ${n}`
+}
+
+/**
+ * An area that prints as one page (the Board, step 3), over a box, named `name` or else the next "Area N"; at the back
+ * of the board, behind everything, so what lies inside it is as easy to reach.
+ */
+export function newAreaOp(doc: Doc, page: Id, box: Box, id: Id, name?: string): Op {
+  const [x, y] = [Math.round(box.x), Math.round(box.y)]
+  const [w, h] = [Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h))]
+  return { op: 'add', block: { id, r: 0, type: 'area', page, x, y, w, h, name: name ?? nextAreaName(doc, page) }, at: 0 }
+}
+
 /** A step made by hand, with no words yet, and a colour when one is given (a step drawn with a coloured pen). */
 export function newStepOp(page: Id, box: Box, shape: NodeShape, id: Id, color?: AnyColor): Op {
   return { op: 'add', block: { id, r: 0, type: 'node', page, x: box.x, y: box.y, w: box.w, h: box.h, shape, md: '', ...(color === undefined ? {} : { color }) } as Block }

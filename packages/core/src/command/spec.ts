@@ -69,10 +69,10 @@ export const PEN_KEPT: readonly PenButton[] = ['pen', 'type']
  * Hand, the Step tool, the Text tool, the pen and the eraser, undo and redo, Tidy, the whole board), the highlighter and
  * a picture under its More.
  */
-export const BOARD_BUTTONS = ['select', 'hand', 'step', 'text', 'pen', 'eraser', 'undo', 'redo', 'tidy', 'fit', 'highlighter', 'picture'] as const
+export const BOARD_BUTTONS = ['select', 'hand', 'step', 'text', 'area', 'pen', 'eraser', 'undo', 'redo', 'tidy', 'fit', 'highlighter', 'picture'] as const
 export type BoardButton = (typeof BOARD_BUTTONS)[number]
 /** The board's row as it starts. */
-export const BOARD_START: readonly BoardButton[] = BOARD_BUTTONS.slice(0, 10)
+export const BOARD_START: readonly BoardButton[] = BOARD_BUTTONS.slice(0, 11)
 /** The board's row's buttons that always stay in it, though they can be moved along it: Select, which a board opens with. */
 export const BOARD_KEPT: readonly BoardButton[] = ['select']
 /** Every button a row of tools can hold, each name once. */
@@ -96,8 +96,8 @@ export const FIELDS = {
   transcript: z.string().min(1).max(500_000).describe("A video's transcript with its times, as YouTube shows it, or a subtitle file (SRT, WebVTT)"),
   path: name.describe('A file on this computer: its full path, ending in .shellnote'),
   tool: z
-    .enum(['type', 'select', 'free', 'pen', 'highlighter', 'eraser', 'hand', 'step'])
-    .describe('A tool: type, select, free (the free cursor: type anywhere; on a board, a text box where it clicks), pen, highlighter, eraser, hand (a drag moves the sheet), or step (on a board: a drag draws a step, a drag from a step a link)'),
+    .enum(['type', 'select', 'free', 'pen', 'highlighter', 'eraser', 'hand', 'step', 'area'])
+    .describe('A tool: type, select, free (the free cursor: type anywhere; on a board, a text box where it clicks), pen, highlighter, eraser, hand (a drag moves the sheet), step (on a board: a drag draws a step, a drag from a step a link), or area (on a board: a drag draws an area that prints as one page)'),
   kind: z.enum(['pen', 'pencil', 'fountain', 'marker']).describe("The pen's kind: the plain pen, a pencil, a fountain pen or a marker"),
   colour: AnyColor.describe('A colour: ink (the usual near-black), gray, red, orange, yellow, green, blue or purple, or a code such as #e0563a'),
   width: z.enum(['extra-fine', 'fine', 'medium', 'broad', 'extra-broad']).describe('How wide a line is'),

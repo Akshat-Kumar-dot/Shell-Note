@@ -36,6 +36,8 @@ export function kindOf(block: Block): string {
       return 'step'
     case 'frame':
       return 'text frame'
+    case 'area':
+      return 'area'
   }
 }
 

@@ -20,8 +20,8 @@ function written(...strokes: Stroke[]): Doc {
 const stroke = (extra: Partial<Stroke> = {}): Stroke => ({ pts: [0, 0, 128, 500, 40, 140], color: 'ink', width: 'm', ...extra })
 
 describe('file format version 4', () => {
-  it('is followed by versions 5 and 6, which only add (a note’s kind, view and cover; the board)', () => {
-    expect(SCHEMA_VERSION).toBe(6)
+  it('is followed by versions 5, 6 and 7, which only add (a note’s kind, view and cover; the board; its areas)', () => {
+    expect(SCHEMA_VERSION).toBe(7)
   })
 
   it('opens a version 3 note unchanged but for its version', () => {

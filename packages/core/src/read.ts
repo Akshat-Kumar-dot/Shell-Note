@@ -27,7 +27,9 @@ export function blockContent(block: Block): string {
       return block.text ?? ''
     case 'node':
       return block.md
+    // A frame and an area hold no words of their own: an area's name is said on its line.
     case 'frame':
+    case 'area':
       return ''
   }
 }
@@ -57,6 +59,8 @@ function about(block: Block): string {
       return `${block.shape}${block.color === undefined ? '' : ` color=${block.color}`}${waysOut(block)}`
     case 'frame':
       return `frame${block.kids.length === 0 ? ' (empty)' : ` holding ${block.kids.join(', ')}`}${block.next === undefined ? '' : `, continues in ${block.next}`}`
+    case 'area':
+      return `area "${block.name}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm, printing as one page`
   }
 }
 

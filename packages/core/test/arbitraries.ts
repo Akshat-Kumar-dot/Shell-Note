@@ -101,7 +101,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
     return chosen.map((id, i) => ({ node: id, ...(s.flag && i === 0 && s.text.trim() !== '' ? { label: s.text.replace(/[\r\n]/gu, ' ') } : {}), ...(i === 1 ? { path: s.c % 2 === 0 ? 'curved' : 'straight' } : {}), ...(i === 2 ? { line: 'dotted', head: 'none' } : {}) }))
   }
 
-  switch (s.kind % 18) {
+  switch (s.kind % 19) {
     case 0: {
       const frame = pick(frames, s.a)
       if (!frame) return undefined
@@ -158,7 +158,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       return { op: 'update', id: doc.id, set: s.flag ? { title: s.text } : { rules: s.text ? [s.text] : [] } }
     case 8: {
       const block = pick(
-        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node'),
+        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node' && b.type !== 'area'),
         s.a,
       )
       const frame = pick(frames, s.b)
@@ -250,6 +250,13 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       if (!ink) return undefined
       return { op: 'update', id: ink.id, set: { on: node && !s.flag ? node.id : null } }
     }
+    case 18: {
+      // An area of the board (version 7), drawn behind everything; or one there renamed.
+      if (!board) return undefined
+      const area = pick(blocks.filter((b) => b.type === 'area'), s.a)
+      if (area && s.flag) return { op: 'update', id: area.id, set: { name: `Area ${s.c}` } }
+      return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'area', page: board.id, x: pos(s.b), y: pos(s.c), w: 1 + len(s.d), h: 1 + len(s.a), name: s.flag ? '' : `Area ${s.d}` } as Block, at: 0 }
+    }
     default: {
       const frame = pick(frames, s.a)
       if (!frame || frame.type !== 'frame') return undefined
@@ -300,6 +307,9 @@ function fieldsFor(block: Block, s: Seed, assets: string[]): Record<string, unkn
       return [{ rows: cellsFrom(s) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
     case 'node':
       return [...size, { shape: pick(SHAPES, s.c) }, { md: s.text }, { color: s.flag ? null : pick(COLORS, s.d) }]
+    // An area is never sized to nothing.
+    case 'area':
+      return [{ w: 1 + len(s.c) }, { h: 1 + len(s.d) }, { name: `Area ${s.c}` }]
   }
 }
 

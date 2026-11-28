@@ -5,12 +5,13 @@
 // commands do on a board that they do not do elsewhere.
 import { diagramHint, diagramKind, mendFlowchart } from '../ai/mermaid.js'
 import { chartOps, emptySpot, fitOps, stepOps, tidyChartOps } from '../board/layout.js'
+import { newAreaOp } from '../board/making.js'
 import { readFlowchart } from '../board/mermaid.js'
 import { chartsIn } from '../board/order.js'
 import { SHAPE_WORDS } from '../board/shape.js'
 import { blockOf } from '../command/page.js'
 import { parseInline, plainText } from '../markdown/inline.js'
-import { isEndless, MAX_LABEL, MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock } from '../schema/doc.js'
+import { isEndless, MAX_AREA_NAME, MAX_LABEL, MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { spliceFor } from '../splice.js'
 import type { Compiled, NoteContext, NoteInput } from './compile.js'
@@ -267,6 +268,8 @@ export function compileOnBoard(doc: Doc, command: string, input: NoteInput, cont
     }
     case 'board.draw':
       return drawn(doc, page, input, context, fresh)
+    case 'board.area':
+      return areaOf(doc, page, input, context, fresh)
     case 'board.tidy': {
       const ops = tidyChartOps(doc, page, input.flow)
       return { ops, made: [], said: ops.length === 0 ? 'the flowchart is laid out so already: nothing changed' : `laid the flowchart out again${input.flow === undefined ? '' : `, running ${input.flow}`}` }
@@ -274,6 +277,52 @@ export function compileOnBoard(doc: Doc, command: string, input: NoteInput, cont
     default:
       throw new Error(`${command} is not a command of a board.`)
   }
+}
+
+/** How far an area drawn round some blocks reaches past them, on every side: 10 mm. */
+const AREA_MARGIN = 1000
+
+/** The box round some blocks of a board's page; none when none of them lies on it. */
+function boxRound(doc: Doc, page: Id, ids: Iterable<Id>): { x: number; y: number; w: number; h: number } | undefined {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const id of ids) {
+    const block = doc.block[id]
+    if (!block || !('page' in block) || block.page !== page || block.type === 'area') continue
+    left = Math.min(left, block.x)
+    top = Math.min(top, block.y)
+    right = Math.max(right, block.x + block.w)
+    bottom = Math.max(bottom, block.y + block.h)
+  }
+  return left === Infinity ? undefined : { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/**
+ * An area that prints as one page (the Board, step 3): drawn round the block named, or what is chosen, or the view, or
+ * else everything on the board; behind everything, so what lies inside stays as easy to click. An area named with new
+ * words is renamed.
+ */
+function areaOf(doc: Doc, page: Id, input: NoteInput, context: NoteContext, fresh: () => Id): Compiled {
+  const words = input.words === undefined ? undefined : cut(oneLine(input.words), MAX_AREA_NAME).trim()
+  const named = input.block === undefined ? undefined : referOnBoard(doc, String(input.block))
+  if (named && !named.ok) throw new Error(named.why)
+  const target = named?.ok ? doc.block[named.id] : undefined
+  if (target?.type === 'area') {
+    if (words === undefined || words === '') throw new Error(`Say the area's new name on the line under the command: board: area block=${target.id}, then its name.`)
+    if (words === target.name) return { ops: [], made: [], said: `the area ${target.id} is called that already: nothing changed` }
+    return { ops: [{ op: 'update', id: target.id, set: { name: words } }], made: [], said: `renamed the area ${target.id} "${words}"` }
+  }
+  const round = target ? boxRound(doc, page, [target.id]) : context.chosen && context.chosen.length > 0 ? boxRound(doc, page, context.chosen) : undefined
+  const everything = (): ReturnType<typeof boxRound> => boxRound(doc, page, doc.page[page]?.free ?? [])
+  const around = round ?? context.view ?? everything()
+  if (!around) throw new Error('The board is empty: draw a step or a text box first, then an area round it.')
+  // Round blocks, it reaches past them a little; round the view, it is the view.
+  const margin = round || !context.view ? AREA_MARGIN : 0
+  const [x, y] = [Math.round(around.x - margin), Math.round(around.y - margin)]
+  const [w, h] = [Math.max(100, Math.round(around.w + 2 * margin)), Math.max(100, Math.round(around.h + 2 * margin))]
+  const id = fresh()
+  const op = newAreaOp(doc, page, { x, y, w, h }, id, words || undefined)
+  const name = op.op === 'add' && op.block.type === 'area' ? op.block.name : ''
+  return { ops: [op], made: [id], said: `drew the area "${name}" (${id}), ${Math.round(w / 100)} × ${Math.round(h / 100)} mm, which prints as one page` }
 }
 
 /** A whole flowchart, read from its Mermaid and laid out where the board has room. */

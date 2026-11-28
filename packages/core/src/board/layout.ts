@@ -318,7 +318,8 @@ export function layoutChart(nodes: readonly ({ key: string } & Size)[], links: r
 function boxesOn(doc: Doc, pageId: Id, except: ReadonlySet<Id> = new Set()): Box[] {
   return (doc.page[pageId]?.free ?? []).flatMap((id) => {
     const block = doc.block[id]
-    if (!block || except.has(id) || !('page' in block)) return []
+    // An area is where things are printed from, not a thing in the way: what is placed may go inside it.
+    if (!block || except.has(id) || !('page' in block) || block.type === 'area') return []
     return [{ x: block.x, y: block.y, w: block.w, h: block.type === 'frame' ? Math.max(block.h, 600) : block.h }]
   })
 }

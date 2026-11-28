@@ -324,6 +324,13 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
     example: { words: 'flowchart TD\n  A([Start]) --> B{Passed?}\n  B -->|yes| C[Publish]\n  B -->|no| A' },
   },
   {
+    name: 'board.area',
+    does: 'Draw an area on a board that prints as one page: round what is chosen, or block= a step or a text box, or else round the view; its name on the lines under the line, then end (Area 1, Area 2… when none is given). block= an area and words rename it',
+    says: ['draw an area round', 'make a print area', 'mark the part to print', 'add an area that prints as a page', 'rename the area'],
+    input: inputs([], ['words', 'block']),
+    example: { words: 'Week 1' },
+  },
+  {
     name: 'board.tidy',
     does: "Lay a board's flowchart out again in layers, each step keeping its size: flow= down, right, up or left (left out: the way it runs now)",
     says: ['tidy the flowchart', 'lay out the chart again', 'arrange the steps neatly', 'clean up the board', 'line up the steps {flow}'],

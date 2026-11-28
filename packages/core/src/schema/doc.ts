@@ -13,9 +13,9 @@ import { isWellFormed } from '../util.js'
  * pen switches. Version 4, 25 October 2026: other programs written beside.
  * Version 5, 15 November 2026: a note's kind, how its pages are shown, and its
  * cover picture. Version 6, 16 November 2026: the board, a note of one endless page; its nodes, each with the nodes
- * it points to; ink that belongs to a node.
+ * it points to; ink that belongs to a node. Version 7, 28 November 2026: a board's areas, each printing as one page.
  */
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -242,6 +242,22 @@ const node = z
   .refine((block) => !Array.isArray(block.to) || block.to.every((link) => link?.node !== block.id), { error: 'A node does not point to itself.' })
   .refine((block) => !Array.isArray(block.to) || new Set(block.to.map((link) => link?.node)).size === block.to.length, { error: 'A node points to another once: one link for each pair.' })
 
+/** The most characters an area's name holds. */
+export const MAX_AREA_NAME = 80
+
+/**
+ * An area of a board (version 7): a rectangle on the board's page, named, that prints as one page. It holds nothing
+ * and joins nothing: what lies inside it is what it prints, and moving it never moves that.
+ */
+const area = z
+  .strictObject({
+    ...base,
+    type: z.literal('area'),
+    ...free,
+    name: Str.max(MAX_AREA_NAME).refine((name) => !/[\r\n]/u.test(name), { error: "An area's name is one line." }),
+  })
+  .refine((block) => block.w > 0 && block.h > 0, { error: 'An area has a width and a height: it prints what lies inside it.' })
+
 /** One cell of a table: inline Markdown, like a text block's md, on one line. */
 const Cell = Str.refine((cell) => !/[\r\n]/u.test(cell), { error: 'A table cell is one line: it holds no line breaks.' })
 /** A table's cells, row by row. Every row has the same number of cells. */
@@ -295,6 +311,7 @@ export const Block = z.union([
   ink,
   table,
   node,
+  area,
 ])
 export type Block = z.infer<typeof Block>
 export type BlockType = Block['type']
@@ -305,6 +322,7 @@ export type TextBlock = z.infer<typeof text>
 export type TableBlock = z.infer<typeof table>
 export type InkBlock = z.infer<typeof ink>
 export type NodeBlock = z.infer<typeof node>
+export type AreaBlock = z.infer<typeof area>
 
 /** The schema for each block type, by placement. A missing entry means "not allowed". */
 export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodType }> = {
@@ -316,6 +334,7 @@ export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodTy
   ink: { free: ink },
   table: { child: table },
   node: { free: node },
+  area: { free: area },
 }
 
 const Paper = z.enum(['blank', 'ruled', 'grid', 'dots'])
@@ -528,3 +547,19 @@ export type Doc = z.infer<typeof Doc>
 
 /** The document-level fields that `update` may set. */
 export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: true, rules: true, pen: true, media: true, clips: true, programs: true })
+
+/**
+ * The version a note is written as when it leaves the app (its file, the library's copies): the lowest that holds
+ * everything in it. Version 7 adds only a board's areas, so a note with none is written as version 6, and an app of
+ * version 6 on another device still opens it. Read again, it is brought up to the current version as any older note is.
+ */
+export function writtenVersion(doc: Doc): number {
+  for (const id in doc.block) if (doc.block[id]?.type === 'area') return SCHEMA_VERSION
+  return 6
+}
+
+/** A note as it is written: `writtenVersion` its version, everything else as it is. */
+export function forWriting(doc: Doc): Omit<Doc, 'v'> & { v: number } {
+  const v = writtenVersion(doc)
+  return v === doc.v ? doc : { ...doc, v }
+}

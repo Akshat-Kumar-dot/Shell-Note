@@ -121,7 +121,7 @@ describe('damaged files are refused with a reason', () => {
 
   it('a file from a newer version of the app', () => {
     const files = toFiles(PHYSICS)
-    files['doc.json'] = files['doc.json']!.replace(`"v": ${SCHEMA_VERSION}`, `"v": ${SCHEMA_VERSION + 1}`)
+    files['doc.json'] = files['doc.json']!.replace(/"v": \d+/u, `"v": ${SCHEMA_VERSION + 1}`)
     expectError(() => fromFiles(files), 'too_new', /Update the app/)
   })
 

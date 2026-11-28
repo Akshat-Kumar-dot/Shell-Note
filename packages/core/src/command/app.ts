@@ -237,7 +237,7 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   // ----- tools -----
   {
     name: 'tool.choose',
-    does: 'Choose a tool in the open note. On a board, step draws steps (shape= the shape they take, a box until another is chosen) and links from a step, and free puts a text box where it clicks',
+    does: 'Choose a tool in the open note. On a board, step draws steps (shape= the shape they take, a box until another is chosen) and links from a step, free puts a text box where it clicks, and area draws an area that prints as one page',
     says: ['choose the {tool}', 'use the {tool} tool', 'switch to {tool}', 'pick the {tool}', '{tool} tool', 'turn on the free cursor', 'write anywhere on the page'],
     input: inputs(['tool'], ['shape']),
     example: { tool: 'select' },

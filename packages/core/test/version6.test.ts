@@ -2,7 +2,7 @@
 // words in it and the nodes it points to; ink that belongs to a node. A link is kept on the node it leaves, so it is
 // made and taken away by `update`, and no operation is new. Nothing in an older note changes.
 import { describe, expect, it } from 'vitest'
-import { apply, createDoc, fromFiles, isEndless, outline, parseDoc, readBlocks, SCHEMA_VERSION, settle, startAs, structureProblems, toFiles, validateDoc, type Block, type Doc, type Op } from '../src/index.js'
+import { apply, createDoc, fromFiles, isEndless, outline, parseDoc, readBlocks, SCHEMA_VERSION, settle, startAs, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type Doc, type Op } from '../src/index.js'
 import { BOARD, PHYSICS } from './fixtures/index.js'
 import { expectError, step } from './helpers.js'
 
@@ -10,13 +10,15 @@ import { expectError, step } from './helpers.js'
 const node = (id: string, more: Record<string, unknown> = {}): Block => ({ id, r: 0, type: 'node', page: 'p1', x: 0, y: 0, w: 4000, h: 1600, shape: 'box', md: id, ...more }) as Block
 
 describe('file format version 6', () => {
-  it('is the version written', () => {
-    expect(SCHEMA_VERSION).toBe(6)
+  it('is followed by version 7, which only adds (a board’s areas), and is the version a note with no area is written as', () => {
+    expect(SCHEMA_VERSION).toBe(7)
+    expect(writtenVersion(PHYSICS)).toBe(6)
+    expect(writtenVersion(BOARD)).toBe(6)
   })
 
   it('opens a version 5 note unchanged but for its version', () => {
     const old = { ...structuredClone(PHYSICS), v: 5 }
-    expect(parseDoc(old)).toEqual({ ...PHYSICS, v: 6 })
+    expect(parseDoc(old)).toEqual({ ...PHYSICS, v: SCHEMA_VERSION })
   })
 
   it('writes an older note’s files with nothing new in them', () => {

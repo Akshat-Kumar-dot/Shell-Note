@@ -184,6 +184,8 @@ export function blockLine(block: Block, max: number): string {
       return `${block.shape} ${cut(block.md) || '(empty)'}${waysOut(block)}`
     case 'frame':
       return 'frame'
+    case 'area':
+      return `area "${cut(block.name)}"`
   }
 }
 

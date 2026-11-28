@@ -21,6 +21,9 @@ const MIGRATIONS: Partial<Record<number, (doc: RawDoc) => RawDoc>> = {
   // Version 5 to 6 (the board): a new kind of note, of block and of page, and optional fields. No version 5 note is
   // a board or holds a node, so each means in version 6 what it meant.
   5: (doc) => doc,
+  // Version 6 to 7 (a board's areas): a new kind of block. No version 6 note holds an area, so each means in version 7
+  // what it meant; and a note with no area is written as version 6 still (writtenVersion).
+  6: (doc) => doc,
 }
 
 /**

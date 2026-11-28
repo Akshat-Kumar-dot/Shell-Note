@@ -379,6 +379,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'board.look': ['shape', 'reshape', 'colour', 'color', 'recolour', 'recolor', 'paint', 'tint', 'make it a', 'turn into', 'change the shape', 'change the colour', 'change the color', 'restyle', 'style', 'look'],
   'board.draw': ['draw', 'sketch', 'chart', 'diagram', 'map out', 'plot', 'draw a flowchart', 'build a flowchart', 'make a flowchart', 'generate a flowchart'],
   'board.tidy': ['tidy', 'arrange', 'rearrange', 'lay out', 'layout', 'auto layout', 'organize', 'organise', 'clean up', 'line up', 'align', 'neaten', 'sort out', 'space out', 'redo the layout'],
+  'board.area': ['area', 'print area', 'printable area', 'page area', 'region', 'section to print', 'part to print', 'mark for printing', 'frame for printing', 'rename the area'],
 }
 
 /** Words that say nothing of the operation: a, the, please. Prepositions stay: "play from", "go to", "turn on". */

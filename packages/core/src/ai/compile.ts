@@ -235,6 +235,8 @@ function rewrite(op: AiOpOf<'rewrite'>, input: CompileInput): Op[] {
     }
     case 'frame':
       throw teach('wrong_type', `${op.id} is a frame, which holds blocks but has no words of its own.`)
+    case 'area':
+      throw teach('wrong_type', `${op.id} is an area of the board, which prints what lies inside it: it has no words of its own to rewrite.`)
   }
 }
 

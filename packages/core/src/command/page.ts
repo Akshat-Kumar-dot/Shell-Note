@@ -65,6 +65,8 @@ function whatOf(block: Block): string {
       return `step, ${block.shape} · "${short(block.md)}"${block.to === undefined ? '' : ` ·${waysOut(block)}`}`
     case 'table':
       return `table, ${block.rows.length} ${block.rows.length === 1 ? 'row' : 'rows'}${block.rows[0] ? ` · ${short(block.rows[0].join(' | '))}` : ''}`
+    case 'area':
+      return `area that prints as a page · "${short(block.name)}"`
   }
 }
 
@@ -133,6 +135,9 @@ export function wordsOf(block: Block): string | undefined {
       return block.rows[0]?.join(' | ')
     case 'frame':
       return undefined
+    // An area is named by its name: "the area Week 1".
+    case 'area':
+      return block.name
   }
 }
 

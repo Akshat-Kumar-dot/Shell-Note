@@ -65,6 +65,7 @@ const FIELDS: Record<Block['type'], readonly string[]> = {
   ink: ['text', 'on'],
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
   node: ['shape', 'md', 'color', 'to'],
+  area: ['name'],
 }
 
 /** `set` for an `update`: each field that differs, null for one that is gone. */
