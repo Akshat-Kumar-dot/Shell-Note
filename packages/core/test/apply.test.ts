@@ -1,7 +1,7 @@
 // Unit tests for apply(). Every successful case goes through step(), which
 // also checks that the result is valid and that the inverse restores the input.
 import { describe, expect, it } from 'vitest'
-import { apply, validateDoc, type Block, type Doc, type Op } from '../src/index.js'
+import { apply, createDoc, validateDoc, type Block, type Doc, type Op } from '../src/index.js'
 import physics from './fixtures/physics.json' with { type: 'json' }
 import { deepFreeze, expectError, step } from './helpers.js'
 
@@ -289,6 +289,73 @@ describe('transactions', () => {
     const { doc } = apply(base, [{ op: 'update', id: 't1', set: { role: 'h1' } }])
     expect(doc.block.k1).toBe(base.block.k1)
     expect(doc.block.t1).not.toBe(base.block.t1)
+  })
+
+  it('change the lists of pages and frames as their own, never those of the documents before them', () => {
+    // Several blocks into one frame and onto one page, in one change and then in the next. Both documents before a
+    // change are frozen, so a change to one of their lists would throw.
+    const first = deepFreeze(
+      step(base, [
+        { op: 'add', block: text('t3', 'three'), at: 0 },
+        { op: 'add', block: text('t4', 'four') },
+        { op: 'add', block: frame('f2', 'p1') },
+        { op: 'add', block: frame('f3', 'p1'), at: 0 },
+        { op: 'remove', id: 't2' },
+      ]).doc,
+    )
+    expect(first.block.f1).toMatchObject({ kids: ['t3', 't1', 'm1', 't4'] })
+    expect(first.page.p1!.free).toEqual(['f3', 'f1', 'g1', 'k1', 'f2'])
+    const second = step(first, [
+      { op: 'move', id: 't4', to: { parent: 'f2', at: 0 } },
+      { op: 'add', block: text('t5', 'five', 'f2') },
+      { op: 'remove', id: 'f3' },
+      { op: 'remove', id: 't3' },
+    ]).doc
+    expect(second.block.f1).toMatchObject({ kids: ['t1', 'm1'] })
+    expect(second.block.f2).toMatchObject({ kids: ['t4', 't5'] })
+    expect(second.page.p1!.free).toEqual(['f1', 'g1', 'k1', 'f2'])
+    expect(base.block.f1).toMatchObject({ kids: ['t1', 't2', 'm1'] })
+  })
+})
+
+describe('big changes', () => {
+  it('take time in step with their size: a board of steps with their ink and links, and text boxes, made, taken away and put back', () => {
+    // One change makes the board, one takes all of it away, and its undo puts it back. Were the whole note looked
+    // through for each block added or taken away, five times the blocks would take some twenty-five times as long.
+    const run = (count: number): void => {
+      const board = createDoc({ board: true })
+      const page = board.pages[0]!
+      const make: Op[] = []
+      const steps: Op[] = []
+      const boxes: Op[] = []
+      for (let i = 0; i < count; i++) {
+        const id = i.toString(36)
+        const to = i + 1 < count ? { to: [{ node: `n${(i + 1).toString(36)}` }] } : {}
+        make.push({ op: 'add', block: { id: `n${id}`, r: 0, type: 'node', page, x: 0, y: i * 2000, w: 4000, h: 1600, shape: 'box', md: `Step ${i}`, ...to } as Block })
+        make.push({ op: 'add', block: { id: `k${id}`, r: 0, type: 'ink', page, x: 0, y: i * 2000, w: 1200, h: 600, strokes: [{ pts: [0, 0, 128, 600, 300, 140], color: 'red', width: 'm' }], on: `n${id}` } as Block })
+        steps.unshift({ op: 'remove', id: `n${id}` })
+        if (i % 2 === 0) {
+          make.push({ op: 'add', block: { id: `f${id}`, r: 0, type: 'frame', page, x: 6000, y: i * 2000, w: 6000, h: 900, kids: [] } as Block })
+          make.push({ op: 'add', block: text(`t${id}`, `Note ${i}`, `f${id}`) })
+          boxes.push({ op: 'remove', id: `f${id}` })
+        }
+      }
+      const made = apply(board, make).doc
+      // The last step first, so that each one taken away is linked to from the one before it.
+      const gone = apply(made, [...steps, ...boxes])
+      apply(gone.doc, gone.inverse)
+    }
+    // The middle of three runs: one slow run, on a busy computer, decides nothing.
+    const timed = (count: number): number => {
+      const runs = [0, 1, 2].map(() => {
+        const before = performance.now()
+        run(count)
+        return performance.now() - before
+      })
+      return runs.sort((a, b) => a - b)[1]!
+    }
+    timed(400)
+    expect(timed(2000) / Math.max(1, timed(400))).toBeLessThan(12)
   })
 })
 

@@ -15,6 +15,12 @@ export class Draft {
   readonly edited = new Map<Id, Set<ContentField>>()
   /** Ink put in this transaction, by the node it was put on: a node added after it holds it (see add in apply.ts). */
   readonly inkOn = new Map<Id, Set<Id>>()
+  /** How many blocks the note holds: counted on first need, then kept as blocks come and go. */
+  private count: number | undefined
+  /** Which blocks point to which (see Refs), for taking one away: made on first need, then kept as blocks change. */
+  private refs: Refs | undefined
+  /** The lists of pages (`free`) and frames (`kids`) this transaction changed, by page or frame: its own copies. */
+  private readonly lists = new Map<Id, Id[]>()
   private ownBlocks = false
   private ownPages = false
   private ownAssets = false
@@ -39,12 +45,71 @@ export class Draft {
     return has(this.doc.asset, hash) ? this.doc.asset[hash] : undefined
   }
 
+  /** How many blocks the note holds now. A change that adds many blocks counts the note once, not once a block. */
+  blockCount(): number {
+    this.count ??= Object.keys(this.doc.block).length
+    return this.count
+  }
+
+  /** The ink on node `id` and the nodes that link to it, each in the note's order, as the draft now stands. */
+  belonging(id: Id): { ink: Id[]; links: Id[] } {
+    const refs = this.pointers()
+    return { ink: refs.ordered(refs.ink, id), links: refs.ordered(refs.links, id) }
+  }
+
+  /** The frames that continue in frame `id`, as the draft now stands: in a whole note, one at most. */
+  continuing(id: Id): Id[] {
+    const refs = this.pointers()
+    return refs.ordered(refs.continued, id)
+  }
+
+  private pointers(): Refs {
+    this.refs ??= Refs.of(this.doc.block)
+    return this.refs
+  }
+
+  /** Put `id` at index `at` in the list of `owner`: a page's `free`, or a frame's `kids`. */
+  insert(owner: Id, at: number, id: Id): void {
+    this.list(owner).splice(at, 0, id)
+  }
+
+  /** Take what is at index `at` out of the list of `owner`, a page or a frame. */
+  takeOut(owner: Id, at: number): void {
+    if (at >= 0) this.list(owner).splice(at, 1)
+  }
+
+  /**
+   * The list of a page or a frame as this transaction's own: copied at its first change, then changed in place, so a
+   * change that adds or takes away many blocks copies each list once, not once a block. The note it came from keeps its
+   * own lists untouched.
+   */
+  private list(owner: Id): Id[] {
+    const own = this.lists.get(owner)
+    const page = this.page(owner)
+    if (page) {
+      if (own !== undefined && own === page.free) return own
+      const free = [...page.free]
+      this.lists.set(owner, free)
+      this.putPage({ ...page, free })
+      return free
+    }
+    const frame = this.block(owner)
+    if (frame?.type !== 'frame') throw new ValidationError('bad_ref', `Block ${owner} is not a frame: only pages and frames hold blocks.`)
+    if (own !== undefined && own === frame.kids) return own
+    const kids = [...frame.kids]
+    this.lists.set(owner, kids)
+    this.putBlock({ ...frame, kids })
+    return kids
+  }
+
   /** Store a block, stamping `r` with this transaction's rev. */
   putBlock(block: Block): void {
     if (!this.ownBlocks) {
       this.doc.block = { ...this.doc.block }
       this.ownBlocks = true
     }
+    const old = this.block(block.id)
+    if (!old && this.count !== undefined) this.count++
     this.doc.block[block.id] = { ...block, r: this.rev }
     this.changed.add(block.id)
     if (block.type === 'ink' && block.on !== undefined) {
@@ -52,6 +117,7 @@ export class Draft {
       if (held) held.add(block.id)
       else this.inkOn.set(block.on, new Set([block.id]))
     }
+    this.refs?.change(block.id, old, block)
   }
 
   dropBlock(id: Id): void {
@@ -59,9 +125,12 @@ export class Draft {
       this.doc.block = { ...this.doc.block }
       this.ownBlocks = true
     }
+    const old = this.block(id)
+    if (old && this.count !== undefined) this.count--
     delete this.doc.block[id]
     this.changed.add(id)
     this.edited.delete(id)
+    this.refs?.change(id, old, undefined)
   }
 
   putPage(page: Page): void {
@@ -158,4 +227,75 @@ export class Draft {
       this.ownAssets = true
     }
   }
+}
+
+/**
+ * Which blocks point to each block: the ink written on a node, the nodes that link to a node, and the frame that
+ * continues in a frame. Each is given in the order a walk through the note's blocks meets them, so what is done with
+ * them comes out exactly as that walk would have it.
+ */
+class Refs {
+  readonly ink = new Map<Id, Set<Id>>()
+  readonly links = new Map<Id, Set<Id>>()
+  readonly continued = new Map<Id, Set<Id>>()
+  /** Each block's place among the note's blocks, the first met first: a block added comes last, as in the note. */
+  private readonly place = new Map<Id, number>()
+  private placed = 0
+
+  static of(blocks: Doc['block']): Refs {
+    const refs = new Refs()
+    for (const id in blocks) if (has(blocks, id)) refs.change(id, undefined, blocks[id])
+    return refs
+  }
+
+  /** Block `id` was `old` and is now `now` (missing when added, or dropped). */
+  change(id: Id, old: Block | undefined, now: Block | undefined): void {
+    if (!old) this.place.set(id, this.placed++)
+    else if (!now) this.place.delete(id)
+    moved(this.ink, id, old?.type === 'ink' ? old.on : undefined, now?.type === 'ink' ? now.on : undefined)
+    moved(this.continued, id, old?.type === 'frame' ? old.next : undefined, now?.type === 'frame' ? now.next : undefined)
+    const before = linked(old)
+    const after = linked(now)
+    for (const node of before) if (!after.includes(node)) this.links.get(node)?.delete(id)
+    for (const node of after) if (!before.includes(node)) entry(this.links, node).add(id)
+  }
+
+  /** The ids under `key` in `map`, in the order a walk through the note's blocks meets them. */
+  ordered(map: Map<Id, Set<Id>>, key: Id): Id[] {
+    const ids = [...(map.get(key) ?? [])]
+    return ids.length < 2 ? ids : ids.sort((a, b) => this.compare(a, b))
+  }
+
+  /** JavaScript's own order of an object's keys: array indices first, by number; then the rest, oldest first. */
+  private compare(a: Id, b: Id): number {
+    const x = arrayIndex(a)
+    const y = arrayIndex(b)
+    if (x !== undefined || y !== undefined) return x === undefined ? 1 : y === undefined ? -1 : x - y
+    return (this.place.get(a) ?? 0) - (this.place.get(b) ?? 0)
+  }
+}
+
+/** `id` as an array index, if it is one: a whole number written plainly, below 2³² − 1. */
+function arrayIndex(id: Id): number | undefined {
+  if (!/^(?:0|[1-9]\d{0,9})$/u.test(id)) return undefined
+  const n = Number(id)
+  return n < 4294967295 ? n : undefined
+}
+
+/** Block `id` pointed to `was` and now points to `is`, in `map`. */
+function moved(map: Map<Id, Set<Id>>, id: Id, was: Id | undefined, is: Id | undefined): void {
+  if (was === is) return
+  if (was !== undefined) map.get(was)?.delete(id)
+  if (is !== undefined) entry(map, is).add(id)
+}
+
+/** The nodes a block links to: a node's links, and none for any other block. */
+function linked(block: Block | undefined): readonly Id[] {
+  return block?.type === 'node' && block.to ? block.to.map((link) => link.node) : []
+}
+
+function entry(map: Map<Id, Set<Id>>, key: Id): Set<Id> {
+  let set = map.get(key)
+  if (!set) map.set(key, (set = new Set<Id>()))
+  return set
 }

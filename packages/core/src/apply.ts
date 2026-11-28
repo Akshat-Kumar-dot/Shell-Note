@@ -79,11 +79,9 @@ function run(draft: Draft, op: Op): Op[] {
 
 // ----- add and remove -------------------------------------------------------
 
-/** Whether a note holds as many blocks as it may: counted no further than that. */
-function full(doc: Doc): boolean {
-  let count = 0
-  for (const id in doc.block) if (has(doc.block, id) && ++count >= MAX_BLOCKS) return true
-  return false
+/** Whether a note holds as many blocks as it may. The draft keeps the count, so a change adding many counts once. */
+function full(draft: Draft): boolean {
+  return draft.blockCount() >= MAX_BLOCKS
 }
 
 function add(draft: Draft, op: OpOf<'add'>): Op[] {
@@ -92,7 +90,7 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
     fail('duplicate_id', `The id ${block.id} is already used in this document. Choose a new id.`, { got: block.id })
   }
   // A note never grows past what its own file may hold (MAX_BLOCKS): it could be saved, and never opened again.
-  if (full(draft.doc)) fail('bad_doc', `A note holds at most ${MAX_BLOCKS.toLocaleString('en')} blocks, and this one is full. Start another note for more.`)
+  if (full(draft)) fail('bad_doc', `A note holds at most ${MAX_BLOCKS.toLocaleString('en')} blocks, and this one is full. Start another note for more.`)
   if (block.type === 'frame') {
     if (block.kids.length > 0) {
       fail('not_empty', `Frame ${block.id}: add a frame with empty kids, then add each child with its own add.`)
@@ -106,12 +104,12 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
     const frame = needFrame(draft, block.parent)
     const at = op.at ?? frame.kids.length
     checkIndex(at, frame.kids.length, `Frame ${frame.id}`)
-    draft.putBlock({ ...frame, kids: inserted(frame.kids, at, block.id) })
+    draft.insert(frame.id, at, block.id)
   } else {
     const page = draft.page(block.page) ?? missing('page', block.page)
     const at = op.at ?? page.free.length
     checkIndex(at, page.free.length, `Page ${page.id}`)
-    draft.putPage({ ...page, free: inserted(page.free, at, block.id) })
+    draft.insert(page.id, at, block.id)
   }
   draft.putBlock(block)
   for (const field of CONTENT_FIELDS) if (has(block, field)) draft.markEdited(block.id, field)
@@ -142,7 +140,7 @@ function removeBlock(draft: Draft, id: Id): { readd: Op[]; relink: Op[] } {
   draft.checkFresh(id)
   if (block.type === 'node') return removeNode(draft, block)
   const at = indexIn(draft, block)
-  detach(draft, block)
+  detach(draft, block, at)
   draft.dropBlock(id)
   if (block.type !== 'frame') return { readd: [{ op: 'add', block, at }], relink: [] }
 
@@ -157,8 +155,9 @@ function removeBlock(draft: Draft, id: Id): { readd: Op[]; relink: Op[] } {
   })
   if (next !== undefined) relink.push({ op: 'update', id, set: { next } })
   // A frame that continued in this one now ends where it is.
-  for (const other of Object.values(draft.doc.block)) {
-    if (other.type === 'frame' && other.next === id) {
+  for (const otherId of draft.continuing(id)) {
+    const other = draft.block(otherId)
+    if (other?.type === 'frame' && other.next === id) {
       const ended: Record<string, unknown> = { ...other }
       delete ended.next
       draft.putBlock(ended as Frame)
@@ -174,27 +173,29 @@ function removeBlock(draft: Draft, id: Id): { readd: Op[]; relink: Op[] } {
  * links again.
  */
 function removeNode(draft: Draft, node: NodeBlock): { readd: Op[]; relink: Op[] } {
-  const page = draft.page(node.page) ?? missing('page', node.page)
-  const going: { block: Block; at: number }[] = [{ block: node, at: page.free.indexOf(node.id) }]
+  const going: { block: Block; at: number }[] = [{ block: node, at: indexIn(draft, node) }]
   const relink: Op[] = []
-  for (const id in draft.doc.block) {
-    const other = draft.block(id)
-    if (!other || other.id === node.id) continue
-    if (other.type === 'ink' && other.on === node.id) {
-      // Ink changed since the edit was prepared stops the whole removal, as a frame's child does.
-      draft.checkFresh(other.id)
-      going.push({ block: other, at: page.free.indexOf(other.id) })
-    } else if (other.type === 'node' && other.to?.some((link) => link.node === node.id)) {
-      const kept = other.to.filter((link) => link.node !== node.id)
-      const { to, ...rest } = other
-      draft.putBlock(kept.length > 0 ? { ...rest, to: kept } : rest)
-      relink.push({ op: 'update', id: other.id, set: { to } })
-    }
+  // Asked of the draft, which keeps them, rather than looked for among all the note's blocks for every node.
+  const { ink, links } = draft.belonging(node.id)
+  for (const id of ink) {
+    // Ink changed since the edit was prepared stops the whole removal, as a frame's child does.
+    draft.checkFresh(id)
+    const block = needBlock(draft, id)
+    going.push({ block, at: indexIn(draft, block) })
   }
-  // From the end of the page's list, so that putting them back in list order restores every index.
+  for (const id of links) {
+    const other = needBlock(draft, id)
+    if (other.type !== 'node' || !other.to) continue
+    const kept = other.to.filter((link) => link.node !== node.id)
+    const { to, ...rest } = other
+    draft.putBlock(kept.length > 0 ? { ...rest, to: kept } : rest)
+    relink.push({ op: 'update', id, set: { to } })
+  }
+  // From the end of the page's list, so that each index still holds as the ones after it go, and putting them back in
+  // list order restores every index.
   going.sort((a, b) => b.at - a.at)
-  for (const { block } of going) {
-    detach(draft, block)
+  for (const { block, at } of going) {
+    detach(draft, block, at)
     draft.dropBlock(block.id)
   }
   return { readd: going.reverse().map(({ block, at }): Op => ({ op: 'add', block, at })), relink }
@@ -361,11 +362,11 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which is placed on a page. Move it with { page, x, y }.`)
     }
     needFrame(draft, to.parent)
-    detach(draft, block)
+    detach(draft, block, index)
     const frame = needFrame(draft, to.parent) // read again: detaching may have changed it
     // `to.at` counts in the list without the block, as it now stands.
     checkIndex(to.at, frame.kids.length, `Frame ${frame.id}`)
-    draft.putBlock({ ...frame, kids: inserted(frame.kids, to.at, block.id) })
+    draft.insert(frame.id, to.at, block.id)
     draft.putBlock(placed(block, { parent: to.parent }))
   } else {
     if (!shapes.free) {
@@ -377,13 +378,13 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('bad_shape', `Block ${block.id} comes out of a frame, so give its size too: { page, x, y, w, h }.`)
     }
     if (!draft.page(to.page)) missing('page', to.page)
-    detach(draft, block)
+    detach(draft, block, index)
     const page = draft.page(to.page)!
     const samePage = 'page' in block && block.page === to.page
     // On the same page a block keeps its place in the stacking order unless told otherwise.
     const at = to.at ?? (samePage ? index : page.free.length)
     checkIndex(at, page.free.length, `Page ${page.id}`)
-    draft.putPage({ ...page, free: inserted(page.free, at, block.id) })
+    draft.insert(page.id, at, block.id)
     draft.putBlock(placed(block, { page: to.page, x: to.x, y: to.y, w, h }))
   }
   return [{ op: 'move', id: block.id, to: before }]
@@ -407,19 +408,25 @@ function placeOf(draft: Draft, block: Block): MoveTo {
 
 /** A block's index in its frame's kids, or in its page's free list. */
 function indexIn(draft: Draft, block: Block): number {
-  if ('parent' in block) return needFrame(draft, block.parent).kids.indexOf(block.id)
-  return (draft.page(block.page) ?? missing('page', block.page)).free.indexOf(block.id)
+  if ('parent' in block) return find(needFrame(draft, block.parent).kids, block.id)
+  return find((draft.page(block.page) ?? missing('page', block.page)).free, block.id)
 }
 
-/** Take a block out of its frame's kids or its page's free list. */
-function detach(draft: Draft, block: Block): void {
-  if ('parent' in block) {
-    const frame = needFrame(draft, block.parent)
-    draft.putBlock({ ...frame, kids: frame.kids.filter((kid) => kid !== block.id) })
-  } else {
-    const page = draft.page(block.page) ?? missing('page', block.page)
-    draft.putPage({ ...page, free: page.free.filter((id) => id !== block.id) })
+/** Take a block out of its frame's kids or its page's free list, where it is at index `at`. */
+function detach(draft: Draft, block: Block, at: number): void {
+  draft.takeOut('parent' in block ? block.parent : block.page, at)
+}
+
+/**
+ * Where `id` is in `list`, looked for from both ends at once: a change that takes many blocks away front to back, or
+ * back to front as the redo of such a change does, finds each at once.
+ */
+function find(list: readonly Id[], id: Id): number {
+  for (let low = 0, high = list.length - 1; low <= high; low++, high--) {
+    if (list[low] === id) return low
+    if (list[high] === id) return high
   }
+  return -1
 }
 
 // ----- splice and stroke ----------------------------------------------------
@@ -609,11 +616,8 @@ function checkMedia(draft: Draft, media: readonly { id: Id; kind: string; asset?
 function checkContinuation(draft: Draft, frameId: Id, nextId: Id): void {
   if (nextId === frameId) fail('bad_ref', `Frame ${frameId} cannot continue in itself.`)
   needFrame(draft, nextId)
-  for (const other of Object.values(draft.doc.block)) {
-    if (other.type === 'frame' && other.id !== frameId && other.next === nextId) {
-      fail('bad_ref', `Frame ${other.id} already continues in ${nextId}; a frame has one continuation at most.`)
-    }
-  }
+  const other = draft.continuing(nextId).find((id) => id !== frameId)
+  if (other !== undefined) fail('bad_ref', `Frame ${other} already continues in ${nextId}; a frame has one continuation at most.`)
   const seen = new Set<Id>()
   // Along the chain from the new target: reaching this frame would close a loop. `seen` stops a chain looping already.
   for (let at = draft.block(nextId); at?.type === 'frame' && at.next !== undefined; at = draft.block(at.next)) {
