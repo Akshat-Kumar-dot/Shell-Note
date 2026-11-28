@@ -4,9 +4,10 @@ Shell Note is an AI-native note-taking workspace where humans and AI work togeth
 
 🌐 Website: https://shellnote.app
 
-ShellNote is a page-based notes app. Every page is built from small pieces (text, equations, tables, pictures,
-diagrams and handwriting), so you can select exactly the part you mean, say what you want in plain words, and have
-just that part change. It runs in the browser and as a Windows desktop app, and it keeps your notes on your own device.
+ShellNote is a page-based notes app, with endless boards for flowcharts. Every page is built from small pieces (text,
+equations, tables, pictures, diagrams and handwriting), so you can select exactly the part you mean, say what you want
+in plain words, and have just that part change. It runs in the browser and as a Windows desktop app, and it keeps your
+notes on your own device.
 
 > **Status: early testing version.** Expect rough edges. The file format may still change before 1.0.
 
@@ -23,6 +24,17 @@ just that part change. It runs in the browser and as a Windows desktop app, and 
 - Lines, shapes and arrows straightened when you hold the pen or lift it; a quick scribble over a word deletes it.
 - Handwriting tidied as you write: words levelled onto their line and evenly spaced, each change its own undo step.
 - An eraser for whole strokes or just the part it passes over, and a pen that learns how you draw.
+
+**Boards**
+- A board is one endless page for flowcharts: steps joined by arrows, with text boxes and handwriting anywhere on it.
+  Start one from Home or New; move it with the Hand, Space and a drag, or two fingers, and zoom with Ctrl and the wheel.
+- Draw a step with the Step tool, or hold a shape still with the pen; draw a line from one step to another to join
+  them. Tab adds the next step, and Tidy lays a whole flowchart out again.
+- Arrows run at right angles, straight or curved, with their words placed where they cover nothing.
+- Draw areas to print: each area prints on an A4 page of its own, or the whole board prints on one page.
+- A board of 50,000 steps moves and zooms as smoothly as one of ten.
+- The command line makes and changes boards too (add a step, join two steps, draw a whole flowchart from Mermaid), and
+  so can AI agents through the MCP server.
 
 **AI that edits only what you choose** (Ctrl+K)
 - Select something, type what you want ("make the heading blue", "turn this into a flowchart"), and only that changes,

@@ -456,6 +456,11 @@ a {
   object-fit: cover;
   object-position: top;
 }
+/* A board's picture is the whole board: fitted to the card, on its white, never cut. */
+.card[data-note='board'] .card-thumb {
+  object-fit: contain;
+  object-position: center;
+}
 .card-folder {
   display: grid;
   place-items: center;

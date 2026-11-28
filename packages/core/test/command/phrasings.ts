@@ -139,6 +139,7 @@ export const PHRASINGS: readonly (readonly [request: string, expected: Expected,
   // the library's look, its column, its kinds, search in every note, a folder's cover
   ['show only the sketches', 'library.filter', { show: 'sketch' }],
   ['just show the text notes', 'library.filter', { show: 'text' }],
+  ['show only the boards in the library', 'library.filter', { show: 'board' }],
   ['show the library as a list', 'library.look', { view: 'list' }],
   ['show the library as home', 'library.look', { view: 'home' }],
   ['move the library column to the right', 'library.column', { side: 'right' }],

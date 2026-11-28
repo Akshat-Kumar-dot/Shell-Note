@@ -50,7 +50,7 @@ export interface NoteEntry {
   unsaved: boolean
   /** The file it was last saved to or opened from. */
   file?: { name: string; savedAt: number }
-  /** What it is for, from its file: text, sketch or mixed. Missing: mixed. */
+  /** What it is for, from its file: text, sketch, mixed or board. Missing: mixed. */
   kind?: NoteKind
   /** Its cover picture, by hash, from its file. */
   cover?: string

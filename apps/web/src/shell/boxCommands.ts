@@ -100,7 +100,7 @@ export const BOX: Readonly<Record<string, BoxLine | readonly BoxLine[]>> = {
     { title: 'Library: sort, newest first', icon: ArrowUpDown, input: { by: 'edited', order: 'newest' } },
     { title: 'Library: sort, oldest first', icon: ArrowUpDown, input: { by: 'edited', order: 'oldest' } },
   ],
-  'library.filter': { title: 'Library: show one kind (text, sketch, mixed)', icon: Layers },
+  'library.filter': { title: 'Library: show one kind (text, sketch, mixed, board)', icon: Layers },
   'library.look': { title: 'Library: show as cards or a list', icon: LayoutGrid },
   'library.column': { title: 'Library column: left, right or hidden', icon: PanelLeft },
   'bin.open': { title: 'Open Recently deleted', icon: Trash2 },

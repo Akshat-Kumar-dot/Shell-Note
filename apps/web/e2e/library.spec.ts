@@ -2,7 +2,8 @@
 // folders, folders inside folders, rename, move (never a folder into itself),
 // Recently deleted with Undo, restore and delete for good, search, sort, a
 // reload keeping everything, the note storage version 1 kept moved in exactly,
-// and two tabs on one note never overwriting each other.
+// two tabs on one note never overwriting each other, and a board started from
+// New and from Home, its card's picture and the Boards filter.
 import { readFile } from 'node:fs/promises'
 import { expect, inApp, test, type Locator, type Page } from './fixtures.js'
 import { toLibrary } from './shell.js'
@@ -26,7 +27,7 @@ function names(page: Page): Promise<string[]> {
 }
 
 /** A new item from the library's New menu: a note of a kind (Mixed: pages, as a new note always had), or a folder. */
-async function newFrom(page: Page, item: 'Mixed' | 'Text note' | 'Sketch' | 'Folder'): Promise<void> {
+async function newFrom(page: Page, item: 'Mixed' | 'Text note' | 'Sketch' | 'Board' | 'Folder'): Promise<void> {
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('menuitem', { name: new RegExp(`^${item}`, 'u') }).click()
 }
@@ -245,10 +246,10 @@ test('Home: the top as a home, its starts, the three notes to go on with, the fo
   const look = page.getByRole('group', { name: 'Show as' })
   await look.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(look.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  // The four starts, the board greyed; the three edited last; the folders; every other note, as a list.
+  // The four starts, a board's among them; the three edited last; the folders; every other note, as a list.
   const starts = page.getByRole('group', { name: 'Start a note' })
   await expect(starts.getByRole('button')).toHaveCount(4)
-  await expect(starts.getByRole('button', { name: /^Board/u })).toBeDisabled()
+  await expect(starts.getByRole('button', { name: /^Board/u })).toBeEnabled()
   await expect(page.getByRole('region', { name: 'Go on with' }).locator('.card-name')).toHaveText(['Four', 'Three', 'Two'])
   await expect(page.getByRole('region', { name: 'Folders' }).locator('.card-name')).toHaveText(['Physics'])
   const everything = page.getByRole('region', { name: 'Everything' })
@@ -287,6 +288,67 @@ test('Home: the top as a home, its starts, the three notes to go on with, the fo
   await expect(starts).toBeVisible()
   const set = await settingsAt(page, 'Customise')
   await expect(set.getByRole('radiogroup', { name: 'The library opens as' }).getByRole('radio', { name: 'Home' })).toHaveAttribute('aria-checked', 'true')
+})
+
+test('a board is started from New and from Home; its card is a picture of the whole board, and Boards shows the boards alone', async ({ page }) => {
+  await home(page)
+  await newNoteHere(page, 'Waves')
+
+  // From New: a board, its endless page and its row; named, and a flowchart drawn on it from the terminal.
+  await newFrom(page, 'Board')
+  await expect(page.locator('div.nw-board')).toBeVisible()
+  await expect(page.getByRole('toolbar', { name: 'Board' })).toBeVisible()
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await title.fill('Release')
+  await title.press('Enter')
+  await page.keyboard.press('Control+Shift+P')
+  const line = page.getByRole('textbox', { name: 'Terminal line' })
+  await line.fill(['board.draw', 'flowchart TD', '  A([Start]) --> B[Write] --> C{Passed?}', '  C -->|yes| D([Publish])', '  C -->|no| B', 'end'].join('\n'))
+  await line.press('Enter')
+  await expect(page.locator('div.nw-board .nw-step')).toHaveCount(4)
+  await line.press('Escape')
+  await toLibrary(page)
+
+  // Its card is a board's, and its picture the whole board, the shape of a card's picture: its steps drawn on white.
+  const release = card(page, 'Release')
+  await expect(release).toHaveAttribute('data-note', 'board')
+  const picture = release.locator('img.card-thumb')
+  await expect(picture).toBeVisible()
+  await expect(picture).toHaveJSProperty('naturalWidth', 240)
+  await expect(picture).toHaveJSProperty('naturalHeight', 150)
+  // The steps' outlines are dark, where a bare board's picture is white with pale dots.
+  const dark = (): Promise<number> =>
+    picture.evaluate((img: HTMLImageElement) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const g = canvas.getContext('2d')!
+      g.drawImage(img, 0, 0)
+      const { data } = g.getImageData(0, 0, canvas.width, canvas.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i]! + data[i + 1]! + data[i + 2]! < 450) count++
+      return count
+    })
+  await expect.poll(dark).toBeGreaterThan(100)
+
+  // From Home's start, another board.
+  const look = page.getByRole('group', { name: 'Show as' })
+  await look.getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  await expect(page.locator('div.nw-board')).toBeVisible()
+  await title.fill('Plan')
+  await title.press('Enter')
+  await toLibrary(page)
+  await expect(card(page, 'Plan')).toHaveAttribute('data-note', 'board')
+
+  // Boards: the boards alone, and every note again with All.
+  await look.getByRole('button', { name: 'Cards', exact: true }).click()
+  const kinds = page.getByRole('group', { name: 'Which notes show' })
+  await kinds.getByRole('button', { name: 'Boards' }).click()
+  await expect(kinds.getByRole('button', { name: 'Boards' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await names(page)).sort()).toEqual(['Plan', 'Release'])
+  await kinds.getByRole('button', { name: 'All' }).click()
+  await expect.poll(async () => (await names(page)).sort()).toEqual(['Plan', 'Release', 'Waves'])
 })
 
 test('cards are reached with Tab and the arrows; Enter opens; a right-click opens the menu', async ({ page }) => {

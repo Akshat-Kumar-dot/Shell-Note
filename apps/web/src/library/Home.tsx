@@ -61,6 +61,7 @@ const SHOWS: readonly [Show, string, LucideIcon | undefined][] = [
   ['text', 'Text', FileText],
   ['sketch', 'Sketch', PenLine],
   ['mixed', 'Mixed', Layers],
+  ['board', 'Boards', Workflow],
 ]
 /** Each kind of note, as a filter says it. */
 const SHOW_WORDS: Readonly<Record<NoteKind, string>> = { text: 'text notes', sketch: 'sketches', mixed: 'mixed notes', board: 'boards' }
@@ -722,10 +723,6 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                 {word}
               </button>
             ))}
-            <button type="button" className="lib-f" aria-pressed={false} disabled title="Boards, cards joined by arrows, come later">
-              <Workflow size={15} aria-hidden />
-              Boards<em>later</em>
-            </button>
           </div>
           <label className="lib-sort">
             <ArrowUpDown size={15} aria-hidden />
@@ -784,15 +781,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
         {start('text', FileText, 'Text note', 'Writing, no page breaks')}
         {start('sketch', PenLine, 'Sketch', 'A sheet for the pen')}
         {start('mixed', Layers, 'Mixed', 'Pages with both')}
-        <button type="button" className="lib-start" disabled title="Boards, cards joined by arrows, come later">
-          <span className="lib-start-icon">
-            <Workflow size={18} aria-hidden />
-          </span>
-          <span>
-            <b>Board</b>
-            <small>Cards and arrows, later</small>
-          </span>
-        </button>
+        {start('board', Workflow, 'Board', 'Steps joined by arrows')}
       </div>
       {parts.goOn.length > 0 ? (
         <section aria-label="Go on with">
@@ -944,9 +933,15 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                         <Layers size={16} aria-hidden />
                         Mixed<em>pages with both</em>
                       </MenuItem>
-                      <MenuItem disabled title="Boards, cards joined by arrows, come later" onChoose={() => undefined}>
+                      <MenuItem
+                        command="note.new"
+                        onChoose={() => {
+                          close()
+                          commands.tap('note.new', { ...here, type: 'board' })
+                        }}
+                      >
                         <Workflow size={16} aria-hidden />
-                        Board<em>later</em>
+                        Board<em>steps joined by arrows</em>
                       </MenuItem>
                       <hr />
                       <MenuItem

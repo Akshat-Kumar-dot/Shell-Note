@@ -6,6 +6,7 @@
 // as a box: enough to know a page at a glance.
 import { sizedPage, toRuns, type Block, type Color, type Doc, type TextBlock } from '@shellnote/core'
 import { NAMED_HEX } from '@shellnote/editor'
+import { drawBoardPicture } from './boardPicture.js'
 import { fontStyle, layoutRuns, LINE, SIZE_FACTOR, tableColumns, type Line, type Look } from './textLayout.js'
 
 /** The thumbnail's width in pixels; its height follows the page's shape. */
@@ -36,12 +37,12 @@ export async function drawCover(picture: Blob): Promise<Blob | undefined> {
 }
 
 /**
- * Draw page 1 of a note as a small picture. Resolves to undefined when the browser cannot draw one, and for a board,
- * whose endless page has no first sheet to draw.
+ * Draw page 1 of a note as a small picture; a board, whose endless page has no first sheet, as the whole of it
+ * (boardPicture.ts). Resolves to undefined when the browser cannot draw one.
  */
 export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | undefined): Promise<Blob | undefined> {
   const page = sizedPage(doc.page[doc.pages[0] ?? ''])
-  if (!page) return undefined
+  if (!page) return doc.kind === 'board' ? drawBoardPicture(doc, blob) : undefined
   const scale = THUMB_WIDTH / page.w
   const canvas = document.createElement('canvas')
   canvas.width = THUMB_WIDTH

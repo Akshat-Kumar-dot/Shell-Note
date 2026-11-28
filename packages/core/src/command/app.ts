@@ -34,7 +34,7 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'library.filter',
-    does: 'Show only one type of note in the library, the text notes, the sketches or the mixed notes, or every note again (all); folders always show',
+    does: 'Show only one type of note in the library, the text notes, the sketches, the mixed notes or the boards, or every note again (all); folders always show',
     says: ['show only the {show} notes in the library', 'filter the library by note type', 'show every type of note in the library', 'only show sketches in the library'],
     input: inputs(['show']),
     example: { show: 'sketch' },

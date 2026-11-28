@@ -125,7 +125,7 @@ export const FIELDS = {
   side: z.enum(['left', 'right', 'hidden']).describe('Which side of the window something sits on, left or right, or hidden'),
   view: z.enum(['cards', 'list', 'home']).describe('How the library shows its folders and notes: as cards, as a list, or, at its top, as Home (start a note, the three notes to go on with, the folders, then every other note)'),
   part: z.enum(['all', 'look', 'tools', 'pen', 'board', 'places']).describe("What goes back as it started: the places of the panels, the bars and the library's column (places), the app's look (look), the bar for typing's buttons (tools), the pen's row's buttons (pen), a board's row's buttons and the points where links join (board), or all of it (all)"),
-  show: z.enum(['all', 'text', 'sketch', 'mixed']).describe('Which notes the library shows: all of them, or only the text notes, the sketches or the mixed notes'),
+  show: z.enum(['all', 'text', 'sketch', 'mixed', 'board']).describe('Which notes the library shows: all of them, or only the text notes, the sketches, the mixed notes or the boards'),
   look: z.enum(['system', 'light', 'dark']).describe("The app's appearance; system follows Windows"),
   accent: z.enum(['graphite', 'blue', 'teal', 'green', 'amber', 'rose', 'red']).describe("The app's own colour, on its buttons and what is chosen; graphite is no colour"),
   type: z.enum(['text', 'sketch', 'mixed', 'board']).describe('What a note is for: text (typing), sketch (the pen), mixed (both), or board (flowcharts on an endless page: made as one, never made into one)'),
