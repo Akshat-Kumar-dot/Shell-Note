@@ -59,6 +59,8 @@ interface Kept {
   /** The lane it runs along beside its chart, which the ways back after it keep clear of. */
   lane: Box | undefined
   drawn: DrawnLink | undefined
+  /** Its place among its chart's links. */
+  n: number
 }
 
 /** A flowchart as kept: its steps in the order it runs, its highest step, its way, and its links in order. */
@@ -72,6 +74,8 @@ interface Chart {
   /** The lanes of its ways back, once it has one. */
   lanes: Along<Box> | undefined
   links: Kept[]
+  /** Where its links start among all the board's links, in reading order. */
+  offset: number
 }
 
 /** A block of a page that changed, came (no `was`) or went (no `now`). */
@@ -104,6 +108,20 @@ function keepOf(block: FreeBlock | undefined): Box | undefined {
 /** The first of some steps in an order. */
 const firstOf = (nodes: readonly NodeBlock[], order: (a: FreeBlock, b: FreeBlock) => number): NodeBlock => nodes.reduce((best, node) => (order(node, best) < 0 ? node : best))
 
+/**
+ * A chart put in its place among charts in order by their highest steps, found by halving. No two charts have the same
+ * highest step and the order tells any two steps apart, so this gives what sorting them all again gives.
+ */
+function putInPlace(charts: Chart[], chart: Chart, order: (a: FreeBlock, b: FreeBlock) => number): void {
+  let [low, high] = [0, charts.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (order(charts[middle]!.first, chart.first) < 0) low = middle + 1
+    else high = middle
+  }
+  charts.splice(low, 0, chart)
+}
+
 /** Up to this many steps, a way back looks through all its chart's steps, as quick as looking them up. */
 const FEW_STEPS = 256
 
@@ -118,7 +136,7 @@ function stepsAlong(nodes: readonly NodeBlock[], along: (box: Box) => [number, n
 function chartOf(nodes: NodeBlock[], first: NodeBlock): Chart {
   const flow = flowOf(nodes)
   const along = alongOf(flow)
-  return { nodes, first, flow, along, steps: stepsAlong(nodes, along), lanes: undefined, links: [] }
+  return { nodes, first, flow, along, steps: stepsAlong(nodes, along), lanes: undefined, links: [], offset: 0 }
 }
 
 /** A link's path in its chart, as the `order`th link of it, and what a way back keeps clear of. */
@@ -149,7 +167,7 @@ function routeAll(chart: Chart, doc: Doc, pageId: Id, had: ReadonlyMap<string, K
       if (made.lane) (chart.lanes ??= new Along()).add(String(order), made.lane, chart.along(made.lane), order)
       order++
       const old = had.get(key)
-      chart.links.push({ key, from, index, to, link, route: old && sameRoute(old.route, made.route) ? old.route : made.route, back: made.back, lane: made.lane, drawn: old?.drawn })
+      chart.links.push({ key, from, index, to, link, route: old && sameRoute(old.route, made.route) ? old.route : made.route, back: made.back, lane: made.lane, drawn: old?.drawn, n: chart.links.length })
     })
   }
 }
@@ -228,9 +246,8 @@ export class BoardLinks {
   #chartOf = new Map<Id, Chart>()
   #words = new Words()
   #drawn: DrawnLink[] = []
-  /** Each link as kept, and its place among those given out, by its key. */
+  /** Each link as kept, by its key: its place among those given out is its chart's start and its place in its chart. */
   #keptOf = new Map<string, Kept>()
-  readonly #at = new Map<string, number>()
   #changed: Set<string> | undefined
   #blocks: ReadonlyMap<Id, Change> | undefined
 
@@ -251,7 +268,9 @@ export class BoardLinks {
 
   /** A link's place in the reading order, by its key: where it stands among those last given out. */
   at(key: string): number | undefined {
-    return this.#at.get(key)
+    const kept = this.#keptOf.get(key)
+    const chart = kept && this.#chartOf.get(kept.from.id)
+    return chart && chart.offset + kept.n
   }
 
   /** The links of a note's page, exactly as `boardLinks` gives them, working out again only what changed since the last update. */
@@ -336,6 +355,8 @@ export class BoardLinks {
     // The charts' order may have changed; the links' order within a chart may have.
     let reordered = false
     let resequenced = false
+    /** The charts kept whose highest step changed: they go to their new places. */
+    const moving: Chart[] = []
     if (joined) {
       // Charts may have joined or split: those of the steps that changed and of the steps they now lead to are made
       // again from their steps, as reading the whole page makes them.
@@ -359,7 +380,8 @@ export class BoardLinks {
         const chart = chartOf(nodes, firstOf(nodes, order))
         routeAll(chart, doc, pageId, had)
         redone.push(chart)
-        this.#charts.push(chart)
+        // Each made again goes in its place among the others, which keep theirs: as sorting them all again.
+        putInPlace(this.#charts, chart, order)
         for (const node of nodes) this.#chartOf.set(node.id, chart)
       }
       reordered = true
@@ -371,7 +393,10 @@ export class BoardLinks {
         const placed = was.some((node, i) => node.x !== nodes[i]!.x || node.y !== nodes[i]!.y)
         const run = placed ? alongLinks([...nodes].sort(order)) : nodes
         const first = placed ? firstOf(run, order) : ((steps.get(chart.first.id)?.now as NodeBlock | undefined) ?? chart.first)
-        if (first.id !== chart.first.id || first.x !== chart.first.x || first.y !== chart.first.y) reordered = true
+        if (first.id !== chart.first.id || first.x !== chart.first.x || first.y !== chart.first.y) {
+          reordered = true
+          moving.push(chart)
+        }
         chart.first = first
         const flow = flowOf(run)
         const rerun = run.some((node, i) => node.id !== was[i]!.id)
@@ -388,7 +413,12 @@ export class BoardLinks {
         redone.push(chart)
       }
     }
-    if (reordered) this.#charts.sort((a, b) => order(a.first, b.first))
+    // A chart whose highest step changed goes to its new place among the others, which keep theirs.
+    if (moving.length > 0) {
+      const going = new Set(moving)
+      this.#charts = this.#charts.filter((chart) => !going.has(chart))
+      for (const chart of moving) putInPlace(this.#charts, chart, order)
+    }
 
     // The links' words: where blocks changed, and for the links of the charts worked out again.
     for (const [id, { now }] of changes) this.#words.keep(id, keepOf(now))
@@ -420,7 +450,7 @@ export class BoardLinks {
     for (const key of had.keys()) this.#keptOf.delete(key)
     for (const chart of redone) for (const one of chart.links) this.#keptOf.set(one.key, one)
     if (joined || reordered || resequenced) {
-      this.#giveAll()
+      this.#giveAgain(new Set(redone), moved)
       for (const key of gone) this.#changed!.add(key)
     } else this.#giveSome(redone, moved)
     return this.#drawn
@@ -439,13 +469,32 @@ export class BoardLinks {
   #giveAll(): void {
     const drawn: DrawnLink[] = []
     const changed = new Set<string>()
-    this.#at.clear()
-    for (const chart of this.#charts)
+    for (const chart of this.#charts) {
+      chart.offset = drawn.length
       for (const kept of chart.links) {
         if (this.#refresh(kept, chart.flow)) changed.add(kept.key)
-        this.#at.set(kept.key, drawn.length)
         drawn.push(kept.drawn!)
       }
+    }
+    this.#drawn = drawn
+    this.#changed = changed
+  }
+
+  /**
+   * Every link given out in reading order, after the order changed: only those of the charts worked out again, and
+   * those whose words moved, given out anew; the rest, which nothing changed, as they were.
+   */
+  #giveAgain(redone: ReadonlySet<Chart>, moved: ReadonlySet<string>): void {
+    const drawn: DrawnLink[] = []
+    const changed = new Set<string>()
+    for (const chart of this.#charts) {
+      chart.offset = drawn.length
+      const again = redone.has(chart)
+      for (const kept of chart.links) {
+        if ((again || moved.has(kept.key)) && this.#refresh(kept, chart.flow)) changed.add(kept.key)
+        drawn.push(kept.drawn!)
+      }
+    }
     this.#drawn = drawn
     this.#changed = changed
   }
@@ -456,7 +505,7 @@ export class BoardLinks {
     const changed = new Set<string>()
     const give = (kept: Kept, flow: Flow): void => {
       if (!this.#refresh(kept, flow)) return
-      drawn[this.#at.get(kept.key)!] = kept.drawn!
+      drawn[this.#chartOf.get(kept.from.id)!.offset + kept.n] = kept.drawn!
       changed.add(kept.key)
     }
     for (const chart of redone) for (const kept of chart.links) give(kept, chart.flow)

@@ -47,12 +47,33 @@ const offer = (node: NodeBlock): string => `${node.id} (${node.shape}${node.md =
 /** The steps of a board, in the order its flowcharts read. */
 const stepsOf = (doc: Doc): NodeBlock[] => chartsIn(doc).flat()
 
+/** The same steps as `stepsOf`, in the order the board's pages hold them: found without reading the flowcharts. */
+function stepsHeld(doc: Doc): NodeBlock[] {
+  const steps: NodeBlock[] = []
+  for (const id of doc.pages) {
+    const page = doc.page[id]
+    if (!page || !isEndless(page)) continue
+    for (const one of page.free) {
+      const block = doc.block[one]
+      if (block?.type === 'node') steps.push(block)
+    }
+  }
+  return steps
+}
+
+/** Each step's words as a reference reads them, worked out once for each version of a step (a step never changes in place). */
+const readWords = new WeakMap<NodeBlock, string>()
+function wordsRead(node: NodeBlock): string {
+  let words = readWords.get(node)
+  if (words === undefined) readWords.set(node, (words = plain(stepWords(node))))
+  return words
+}
+
 /** The steps a reference's words name: all its words, or how they start (three letters or more), or within them (about). */
 function byWords(steps: readonly NodeBlock[], wanted: string, about = false): NodeBlock[] {
-  const words = (node: NodeBlock): string => plain(stepWords(node))
-  const exact = steps.filter((node) => words(node) === wanted)
+  const exact = steps.filter((node) => wordsRead(node) === wanted)
   if (exact.length > 0 && !about) return exact
-  return steps.filter((node) => (about ? words(node).includes(wanted) : wanted.length >= 3 && words(node).startsWith(wanted)))
+  return steps.filter((node) => (about ? wordsRead(node).includes(wanted) : wanted.length >= 3 && wordsRead(node).startsWith(wanted)))
 }
 
 /** The steps of a shape a word names, or every step for a word that means any step. */
@@ -65,6 +86,13 @@ function one(found: readonly NodeBlock[], said: string): Referred | undefined {
   return undefined
 }
 
+/** As `one`, for steps found in any order: several are offered in the order the board reads them (`inOrder`). */
+function oneOf(found: readonly NodeBlock[], said: string, inOrder: () => readonly NodeBlock[]): Referred | undefined {
+  if (found.length < 2) return one(found, said)
+  const fit = new Set(found)
+  return one(inOrder().filter((node) => fit.has(node)), said)
+}
+
 /**
  * A block of a board named in words: a step by its place in the order the chart reads ("the first step", "step 2"),
  * by its shape ("the diamond", "the decision"), by its words with or without a kind ("the step Review", "the Review
@@ -73,41 +101,48 @@ function one(found: readonly NodeBlock[], said: string): Referred | undefined {
 export function referOnBoard(doc: Doc, written: string): Referred {
   const said = written.trim().replace(/[.,;:!?]+$/u, '')
   const text = plain(said).replace(/^(?:the|this|that|my)\s+/u, '')
-  const steps = stepsOf(doc)
+  // The steps are looked through as the pages hold them; the order the board reads them in is worked out only when
+  // the answer depends on it (a step named by its place, several that fit, none), so a step named by its id is found
+  // without reading every flowchart of a big board.
+  const steps = stepsHeld(doc)
+  let read: NodeBlock[] | undefined
+  const inOrder = (): NodeBlock[] => (read ??= stepsOf(doc))
 
   const order = BY_ORDER.exec(text) ?? BY_NUMBER.exec(text)
   if (order) {
+    const all = inOrder()
     const word = order[1]!
-    const nth = word === 'last' ? steps.length : (ORDINALS[word] ?? Number.parseInt(word, 10))
-    const step = steps[nth - 1]
-    return step ? { ok: true, id: step.id } : { ok: false, why: `The board has ${steps.length === 0 ? 'no' : steps.length} ${steps.length === 1 ? 'step' : 'steps'}${steps.length > 0 ? `: ${steps.slice(0, 10).map(offer).join(', ')}` : ''}.` }
+    const nth = word === 'last' ? all.length : (ORDINALS[word] ?? Number.parseInt(word, 10))
+    const step = all[nth - 1]
+    return step ? { ok: true, id: step.id } : { ok: false, why: `The board has ${all.length === 0 ? 'no' : all.length} ${all.length === 1 ? 'step' : 'steps'}${all.length > 0 ? `: ${all.slice(0, 10).map(offer).join(', ')}` : ''}.` }
   }
 
   // Its kind alone: the diamond, the decision. Words of its own come first: "the end" is the step that says End.
   const alone = KIND_ALONE.exec(text)
   if (alone) {
-    const found = one(byWords(steps, text), said) ?? one(ofKind(steps, alone[1]!), said)
+    const found = oneOf(byWords(steps, text), said, inOrder) ?? oneOf(ofKind(steps, alone[1]!), said, inOrder)
     if (found) return found
   }
 
   const kindFirst = KIND_THEN_WORDS.exec(text)
   if (kindFirst) {
-    const found = one(byWords(ofKind(steps, kindFirst[1]!), kindFirst[3]!, kindFirst[2] === 'about' || kindFirst[2] === 'with'), said)
+    const found = oneOf(byWords(ofKind(steps, kindFirst[1]!), kindFirst[3]!, kindFirst[2] === 'about' || kindFirst[2] === 'with'), said, inOrder)
     if (found) return found
   }
   const kindLast = WORDS_THEN_KIND.exec(text)
   if (kindLast) {
-    const found = one(byWords(ofKind(steps, kindLast[2]!), kindLast[1]!), said)
+    const found = oneOf(byWords(ofKind(steps, kindLast[2]!), kindLast[1]!), said, inOrder)
     if (found) return found
   }
-  const found = one(byWords(steps, text), said)
+  const found = oneOf(byWords(steps, text), said, inOrder)
   if (found) return found
 
   // Not a step: a text box's words, a picture's description.
   try {
     return { ok: true, id: blockOf(doc, said) }
   } catch {
-    return { ok: false, why: `No step of the board is "${said}". ${steps.length === 0 ? 'The board has no steps yet: board: add makes one.' : `Its steps: ${steps.slice(0, 10).map(offer).join(', ')}${steps.length > 10 ? `, and ${steps.length - 10} more` : ''}.`}` }
+    const all = inOrder()
+    return { ok: false, why: `No step of the board is "${said}". ${all.length === 0 ? 'The board has no steps yet: board: add makes one.' : `Its steps: ${all.slice(0, 10).map(offer).join(', ')}${all.length > 10 ? `, and ${all.length - 10} more` : ''}.`}` }
   }
 }
 

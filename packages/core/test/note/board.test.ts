@@ -152,6 +152,31 @@ describe('a step named in words', () => {
     expect(id('the pill')).toMatch(/^refused: 2 steps fit "the pill": n1 \(pill “Start”\), n4 \(pill “Publish”\)/u)
     expect(id('the step Banana')).toMatch(/^refused: No step of the board is "the step Banana"\. Its steps: n1 \(pill “Start”\)/u)
   })
+
+  it('offers and lists them in the order the board reads, whatever the order its page holds them in', () => {
+    const page = BOARD.page[BOARD.pages[0]!]!
+    const held = validateDoc({ ...BOARD, page: { [page.id]: { ...page, free: [...page.free].reverse() } } })
+    const named = (written: string): string => {
+      const found = referTo(held, written, { page: 1 })
+      return found.ok ? found.id : `refused: ${found.why}`
+    }
+    expect(named('the pill')).toMatch(/^refused: 2 steps fit "the pill": n1 \(pill “Start”\), n4 \(pill “Publish”\)/u)
+    expect(named('the first step')).toBe('n1')
+    expect(named('the step Banana')).toMatch(/Its steps: n1 \(pill “Start”\), n2 /u)
+  })
+
+  it('in a board’s command, by its id unless a step’s words name it first', () => {
+    const doc = apply(BOARD, [
+      { op: 'add', block: { id: 'abc123', r: 0, type: 'node', page: 'p1', x: 30000, y: 0, w: 4000, h: 1600, shape: 'box', md: 'Review' } },
+      { op: 'add', block: { id: 'n9', r: 0, type: 'node', page: 'p1', x: 30000, y: 8000, w: 4000, h: 1600, shape: 'box', md: 'abc123 again' } },
+    ]).doc
+    const shaped = (written: string): string[] => {
+      const after = run('board.look', { block: written, shape: 'diamond' }, doc).doc
+      return Object.values(after.block).flatMap((block) => (block.type === 'node' && block.shape === 'diamond' && (doc.block[block.id] as NodeBlock).shape !== 'diamond' ? [block.id] : []))
+    }
+    expect(shaped('n4')).toEqual(['n4'])
+    expect(shaped('abc123')).toEqual(['n9'])
+  })
 })
 
 describe('the note’s other commands, on a board', () => {

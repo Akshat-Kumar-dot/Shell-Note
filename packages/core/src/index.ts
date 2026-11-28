@@ -67,7 +67,7 @@ export { LABEL_SIZE, labelSize, placeLabels, pointAlong } from './board/labels.j
 export { BoardLinks, boardLinks, linkKey, type DrawnLink } from './board/drawing.js'
 export { Squares } from './board/squares.js'
 export { outsideScope, sameOutside } from './ai/scope.js'
-export { linearise, type Item } from './linearise.js'
+export { linearise, readingOrder, type Item } from './linearise.js'
 export { line, outline, type OutlineOptions } from './outline.js'
 export { listNumbering, type ListMark } from './export/common.js'
 export { toMarkdown, type MarkdownExport, type MarkdownOptions } from './export/markdown.js'

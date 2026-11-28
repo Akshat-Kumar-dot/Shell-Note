@@ -1,7 +1,8 @@
 // A board is read along its links: its flowcharts as they run, ink right after the node it was written on, and what
 // lies loose on it top to bottom. The outline, the exports, search and the AI all read it so.
 import { describe, expect, it } from 'vitest'
-import { apply, chartOps, chartsIn, createDoc, linearise, outline, readFlowchart, toMarkdown, toText, validateDoc, type Block, type Doc, type Op } from '../../src/index.js'
+import fc from 'fast-check'
+import { apply, chartOps, chartsIn, createDoc, linearise, outline, readFlowchart, readingOrder, toMarkdown, toText, validateDoc, type Block, type Doc, type Op } from '../../src/index.js'
 import { BOARD, PHYSICS } from '../fixtures/index.js'
 
 /** A board with a chart on it, its nodes named n1, n2… in the order the chart names them. */
@@ -97,5 +98,59 @@ describe('a board in the outline and the exports', () => {
   it('leaves as its steps in plain text, each with where it leads when that is not the next line', () => {
     const doc = boardOf('flowchart TD\n  A[Order] --> B{In stock?}\n  B -->|yes| C[Ship]\n  B -->|no| D[Wait]\n  D --> B\n  E[ ]')
     expect(toText(doc, { title: false })).toBe(['Order', 'In stock? → Ship (yes), Wait (no)', 'Ship', 'Wait → In stock?', '', 'E'].join('\n') + '\n')
+  })
+})
+
+describe('a board read only as far as it is read', () => {
+  /** A random board: steps on few spots (so some lie on the very same), links any way, ink on steps and loose, text boxes, the page's list in any order. */
+  const boardOfRandom = (steps: readonly { at: number; to: readonly number[] }[], loose: readonly number[], inked: readonly number[], shuffle: readonly number[]): Doc => {
+    const doc = structuredClone(createDoc({ board: true })) as Doc
+    const page = doc.pages[0]!
+    const ids = steps.map((_, i) => `n${i}`)
+    steps.forEach(({ at, to }, i) => {
+      const links = [...new Set(to.map((t) => ids[t % ids.length]!))].filter((id) => id !== ids[i]).slice(0, 4)
+      doc.block[ids[i]!] = { id: ids[i]!, r: 0, type: 'node', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 4000, h: 1600, shape: 'box', md: ids[i]!, ...(links.length > 0 ? { to: links.map((node) => ({ node })) } : {}) } as Block
+      doc.page[page]!.free.push(ids[i]!)
+    })
+    inked.forEach((on, i) => {
+      const id = `k${i}`
+      const node = ids[on % ids.length]
+      doc.block[id] = { id, r: 0, type: 'ink', page, x: (on % 3) * 6000, y: (on % 5) * 3000, w: 1000, h: 500, strokes: [{ pts: [0, 0, 128, 500, 400, 128], color: 'red', width: 'm' }], ...(on % 4 === 0 ? {} : { on: node }) } as Block
+      doc.page[page]!.free.push(id)
+    })
+    loose.forEach((at, i) => {
+      const id = `f${i}`
+      doc.block[id] = { id, r: 0, type: 'frame', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 6000, h: 900, kids: [] } as Block
+      doc.page[page]!.free.push(id)
+    })
+    const free = doc.page[page]!.free
+    shuffle.forEach((j, i) => {
+      const [a, b] = [i % free.length, j % free.length]
+      ;[free[a], free[b]] = [free[b]!, free[a]!]
+    })
+    return validateDoc(doc)
+  }
+
+  it('gives every block in the order of reading it whole, on random boards', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ at: fc.nat(11), to: fc.array(fc.nat(40), { maxLength: 3 }) }), { minLength: 1, maxLength: 30 }),
+        fc.array(fc.nat(11), { maxLength: 4 }),
+        fc.array(fc.nat(40), { maxLength: 6 }),
+        fc.array(fc.nat(60), { maxLength: 40 }),
+        (steps, loose, inked, shuffle) => {
+          const doc = boardOfRandom(steps, loose, inked, shuffle)
+          const whole = linearise(doc)
+          const read = [...readingOrder(doc)]
+          expect(read.map((item) => item.block.id)).toEqual(whole.map((item) => item.block.id))
+          read.forEach((item, i) => expect(item.block).toBe(whole[i]!.block))
+        },
+      ),
+      { numRuns: 600 },
+    )
+  })
+
+  it('gives a note of pages page by page, as reading it whole', () => {
+    for (const doc of [PHYSICS, BOARD]) expect([...readingOrder(doc)]).toEqual(linearise(doc))
   })
 })

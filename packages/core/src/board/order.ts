@@ -114,6 +114,101 @@ export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
   return unitsOf(doc, page).flatMap((unit) => ('loose' in unit ? [unit.loose] : unit.chart.flatMap((node) => [node, ...(inkOn.get(node.id) ?? [])])))
 }
 
+/**
+ * The blocks lying on a board's page in reading order, exactly as `boardOrder` gives them, worked out only as far as
+ * they are read: the highest of the flowcharts and loose things comes first, then the next, so reading the first few of
+ * a board of 50,000 steps does not put every flowchart in order. A flowchart's place is its highest node's, so taking
+ * the blocks highest first, each that starts something not yet read starts the next of them.
+ */
+export function* boardReading(doc: Doc, page: Page): Generator<FreeBlock> {
+  let stack: Map<Id, number> | undefined
+  const order = byPlace({ get: (id) => (stack ??= new Map(page.free.map((one, i) => [one, i]))).get(id) })
+  const blocks = page.free.map((id) => doc.block[id]).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
+  // The nodes, each by its place in `list`.
+  const list: NodeBlock[] = []
+  const nodes = new Map<Id, number>()
+  for (const block of blocks)
+    if (block.type === 'node') {
+      nodes.set(block.id, list.length)
+      list.push(block)
+    }
+  const inkOn = new Map<Id, FreeBlock[]>()
+  for (const id of page.free) {
+    const block: Block | undefined = doc.block[id]
+    if (block?.type !== 'ink' || block.on === undefined) continue
+    const held = inkOn.get(block.on)
+    if (held) held.push(block)
+    else inkOn.set(block.on, [block])
+  }
+  // What starts something read on its own: every node (its flowchart's highest), and every loose thing.
+  const heap = blocks.filter((block) => block.type === 'node' || !(block.type === 'ink' && block.on !== undefined && nodes.has(block.on)))
+  const above = (i: number, j: number): boolean => order(heap[i]!, heap[j]!) < 0
+  const swap = (i: number, j: number): void => void ([heap[i], heap[j]] = [heap[j]!, heap[i]!])
+  const down = (from: number): void => {
+    for (let i = from; ; ) {
+      const [l, r] = [2 * i + 1, 2 * i + 2]
+      let top = i
+      if (l < heap.length && above(l, top)) top = l
+      if (r < heap.length && above(r, top)) top = r
+      if (top === i) return
+      swap(i, top)
+      i = top
+    }
+  }
+  for (let i = (heap.length >> 1) - 1; i >= 0; i--) down(i)
+  // The flowcharts, each node's by the node standing for it (nodes joined by links either way, as `chartsOf` joins
+  // them), found when the first is read.
+  let charts: Map<number, NodeBlock[]> | undefined
+  const root = (): ((i: number) => number) => {
+    const up = Int32Array.from(list, (_, i) => i)
+    const find = (i: number): number => {
+      while (up[i] !== i) i = up[i] = up[up[i]!]!
+      return i
+    }
+    list.forEach((node, i) => {
+      for (const link of node.to ?? []) {
+        const j = nodes.get(link.node)
+        if (j === undefined) continue
+        const [a, b] = [find(i), find(j)]
+        if (a !== b) up[a] = b
+      }
+    })
+    return find
+  }
+  let rootOf: ((i: number) => number) | undefined
+  while (heap.length > 0) {
+    const first = heap[0]!
+    const last = heap.pop()!
+    if (heap.length > 0) {
+      heap[0] = last
+      down(0)
+    }
+    if (first.type !== 'node') {
+      yield first
+      continue
+    }
+    if (!charts) {
+      const find = (rootOf = root())
+      charts = new Map()
+      list.forEach((node, i) => {
+        const key = find(i)
+        const chart = charts!.get(key)
+        if (chart) chart.push(node)
+        else charts!.set(key, [node])
+      })
+    }
+    const key = rootOf!(nodes.get(first.id)!)
+    const chart = charts.get(key)
+    // A flowchart read already: it was read when its highest node came.
+    if (!chart) continue
+    charts.delete(key)
+    for (const node of alongLinks(chart.sort(order))) {
+      yield node
+      yield* inkOn.get(node.id) ?? []
+    }
+  }
+}
+
 /** The flowcharts of one page of a board, in reading order, each its nodes in the order it runs. */
 export function pageCharts(doc: Doc, page: Page): NodeBlock[][] {
   return unitsOf(doc, page).flatMap((unit) => ('chart' in unit ? [unit.chart] : []))

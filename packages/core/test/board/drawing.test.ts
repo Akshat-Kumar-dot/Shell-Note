@@ -120,6 +120,12 @@ describe('a board’s links kept from one change to the next', () => {
           const before = new Map(given.map((link) => [linkKey(link.from, link.to), link]))
           given = kept.update(doc, page)
           expect(given).toEqual(boardLinks(doc, page))
+          // Each link found by its key, at its place in the reading order.
+          given.forEach((link, i) => {
+            const key = linkKey(link.from, link.to)
+            expect(kept.at(key)).toBe(i)
+            expect(kept.link(key)).toBe(link)
+          })
           // A link it says nothing changed about is the one given before; one gone is said to have changed.
           const changed = kept.changed
           if (!changed) continue
