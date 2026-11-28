@@ -18,6 +18,7 @@ import {
   Flag,
   FolderOpen,
   FolderPlus,
+  Frame,
   Grid2x2,
   Hand,
   Highlighter,
@@ -145,6 +146,7 @@ export const BOX: Readonly<Record<string, BoxLine | readonly BoxLine[]>> = {
   // a board
   'board.add': { title: 'Board: add a step after the chosen one', icon: SquarePlus },
   'board.tidy': { title: 'Board: tidy the flowchart', icon: Workflow },
+  'board.area': { title: 'Board: draw an area that prints as a page, round what is chosen or the view', icon: Frame },
   'settings.points': { title: 'Board: show or hide the points where links join', icon: CircleDot },
   'screen.fullscreen': { title: 'Full screen', icon: Maximize },
   'panel.full': { title: 'Full view: one panel fills the window', icon: Maximize2 },

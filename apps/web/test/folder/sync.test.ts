@@ -1,7 +1,7 @@
 // Two devices keep one library in a folder a cloud service copies between
 // them. Whatever each wrote, and however the service copied it, both end with
 // the same notes and no word lost.
-import { apply, createDoc, pack, sameContent, unpack, type Doc, type Frame, type Op, type TextBlock } from '@shellnote/core'
+import { apply, createDoc, pack, packFiles, sameContent, toFiles, unpack, type Doc, type Frame, type Op, type TextBlock } from '@shellnote/core'
 import { EditorStore } from '@shellnote/editor'
 import { describe, expect, it } from 'vitest'
 import { BIN } from '@shellnote/library/layout'
@@ -357,7 +357,10 @@ describe('files that are not as they should be', () => {
 
   it('leaves alone a file made by a newer ShellNote', async () => {
     const { laptop, id, frame } = await pair()
-    const newer = pack({ ...(await laptop.library.open(id)).doc, v: 999 as never })
+    // A file as a newer app writes it: its version past the one this app reads.
+    const files = toFiles((await laptop.library.open(id)).doc)
+    files['doc.json'] = files['doc.json']!.replace(/"v": \d+/u, '"v": 999')
+    const newer = packFiles(files)
     laptop.folder.put('Trip.shellnote', newer)
     await laptop.library.sync()
     await edit(laptop, id, text('d', frame, 'Typed on the older app.'))

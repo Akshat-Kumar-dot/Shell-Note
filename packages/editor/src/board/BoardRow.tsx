@@ -175,6 +175,12 @@ export function BoardRow({ store }: { store: EditorStore }) {
             {icon('text')}
           </button>
         )
+      case 'area':
+        return (
+          <button type="button" className="sh-b" aria-label="Area" aria-pressed={tool === 'area'} title="Area: a drag on the board draws an area that prints as one page, its name typed on it" data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('area')}>
+            {icon('area')}
+          </button>
+        )
       case 'undo':
         return <UndoButton store={store} />
       case 'redo':

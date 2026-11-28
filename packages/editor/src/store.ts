@@ -62,9 +62,10 @@ export type SelectionKind = 'text' | 'objects'
  * empty paper to start typing there; the ink tools (phase 3): Pen,
  * Highlighter and Eraser (ink/PenLayer.tsx); the Hand, in the pen's row, a
  * drag of which moves the sheet and writes nothing; and on a board the Step
- * tool, a drag of which draws a step, or from a step a link (board/BoardView.tsx).
+ * tool, a drag of which draws a step, or from a step a link, and the Area tool, a drag of which draws an area that
+ * prints as one page (board/BoardView.tsx).
  */
-export type Tool = 'type' | 'select' | 'free' | 'pen' | 'highlighter' | 'eraser' | 'hand' | 'step'
+export type Tool = 'type' | 'select' | 'free' | 'pen' | 'highlighter' | 'eraser' | 'hand' | 'step' | 'area'
 
 /** The tools that put ink on the page or take it off. */
 export const INK_TOOLS: readonly Tool[] = ['pen', 'highlighter', 'eraser']

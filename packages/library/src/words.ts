@@ -41,6 +41,8 @@ function piecesOf(block: Block): string[] {
   if (block.type === 'diagram') return [block.src]
   // A board's step: its words, and the words on its links (yes, no).
   if (block.type === 'node') return [[words(block.md), ...(block.to ?? []).flatMap((link) => (link.label === undefined ? [] : [link.label]))].join(' ')]
+  // A board's area: its name ("Week 1").
+  if (block.type === 'area') return [block.name]
   return []
 }
 

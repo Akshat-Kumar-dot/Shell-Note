@@ -122,11 +122,14 @@ export class Drawing {
     return best
   }
 
-  /** Whether a point lies on a text box, a picture, a formula or a diagram: not the bare board, where a link makes a step. */
+  /**
+   * Whether a point lies on a text box, a picture, a formula or a diagram: not the bare board, where a link makes a
+   * step. Inside an area is the bare board still: an area holds nothing.
+   */
   onBlock(doc: Doc, point: Point): boolean {
     return this.#blocks.some({ x: point.x, y: point.y, w: 0, h: 0 }, (id) => {
       const block = doc.block[id]
-      if (!block || !('page' in block) || block.type === 'node' || block.type === 'ink') return false
+      if (!block || !('page' in block) || block.type === 'node' || block.type === 'ink' || block.type === 'area') return false
       const b = boxOf(block)
       return point.x >= b.x && point.x <= b.x + b.w && point.y >= b.y && point.y <= b.y + b.h
     })

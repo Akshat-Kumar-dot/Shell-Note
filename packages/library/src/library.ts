@@ -20,7 +20,7 @@
 //
 // The merging knows nothing of files, and the files nothing of notes
 // (files.ts), so a drive reached another way can use both as they are.
-import { apply, become, compare, contentId, createDoc, idFrom, includes, lineageText, merge, mergeOptions, newId, pack, parseDoc, PenProfile, sameContent, seenByBoth, settleMerged, startAs, unpack, validateDoc, ValidationError, type Doc, type Lineage, type NoteKind, type Opened, type Seen } from '@shellnote/core'
+import { apply, become, compare, contentId, createDoc, forWriting, idFrom, includes, lineageText, merge, mergeOptions, newId, pack, parseDoc, PenProfile, sameContent, seenByBoth, settleMerged, startAs, unpack, validateDoc, ValidationError, type Doc, type Lineage, type NoteKind, type Opened, type Seen } from '@shellnote/core'
 import { EXTENSION } from './names.js'
 import { holdsWords, noteSnip, noteWords } from './words.js'
 import { KEPT_DAYS, type Exchanged, type ExchangedNote, type FileState, type FolderEntry, type ItemRef, type Library, type LibraryStore, type NoteEntry, type OpenedNote, type OutsideChange, type SavingNote } from './store.js'
@@ -271,7 +271,7 @@ export class FolderLibrary implements LibraryStore {
   async #keep(state: NoteState, doc: Doc): Promise<void> {
     Object.assign(state, listing(doc))
     // The note first, then what is known of it: read in that order too, a half-done keep is seen and put right.
-    if (this.#docs.get(state.id) !== doc) await this.#writeJson(this.#local, `notes/${state.id}.doc.json`, doc)
+    if (this.#docs.get(state.id) !== doc) await this.#writeJson(this.#local, `notes/${state.id}.doc.json`, forWriting(doc))
     await this.#writeJson(this.#local, `notes/${state.id}.state.json`, state)
     this.#notes.set(state.id, state)
     this.#docs.set(state.id, doc)
@@ -431,7 +431,7 @@ export class FolderLibrary implements LibraryStore {
       // New to this device: taken as it is. Its count carries on above any this device gave the note before.
       const doc = { ...opened.doc, rev: Math.max(opened.doc.rev, theirs.seen[this.#device] ?? 0) }
       const fresh: NoteState = { id, path, ...listing(doc), created: seen.modified, edited: theirs.at, cid: seen.cid!, at: theirs.at, seen: theirs.seen, base: { seen: theirs.seen, rev: doc.rev }, ...(theirs.put !== undefined ? { put: theirs.put } : {}) }
-      await this.#writeJson(this.#local, `notes/${id}.base.json`, doc)
+      await this.#writeJson(this.#local, `notes/${id}.base.json`, forWriting(doc))
       await this.#keep(fresh, doc)
       this.#changed.add(id)
       return true
@@ -458,7 +458,7 @@ export class FolderLibrary implements LibraryStore {
     state.at = Math.max(state.at, theirs.at)
     state.edited = state.at
     state.base = { seen: state.seen, rev: next.rev }
-    await this.#writeJson(this.#local, `notes/${id}.base.json`, next)
+    await this.#writeJson(this.#local, `notes/${id}.base.json`, forWriting(next))
     await this.#keep(state, next)
     this.#changed.add(id)
     return true

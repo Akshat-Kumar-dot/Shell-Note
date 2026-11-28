@@ -33,7 +33,7 @@
 // Tab adds a step after the chosen one, Enter types its words, Delete removes what is chosen, Escape stops typing and
 // then lets go, the arrows move what is chosen 1 mm (with Shift, 5 mm). Each change is one undo step. Where the view was
 // left is kept on this device, never in the note.
-import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, linkKey, linkRoute, moveEndOps, moveOps, newId, newStepOp, nodeSize, overlaps, portOf, routeLink, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
+import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linkRoute, moveEndOps, moveOps, newAreaOp, newId, newStepOp, nodeSize, overlaps, portOf, routeLink, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
@@ -48,6 +48,7 @@ import { heightOp } from '../overflow.js'
 import { removeChosen, toggleChosen } from '../selection.js'
 import { isInkTool, type EditorStore } from '../store.js'
 import { chosenLink, linkWordsAsked, onScreen, typingStep } from './active.js'
+import { AreaView } from './AreaView.js'
 import { centredOn, clampBoardZoom, fitting, panBy, pxPerUnit, seen, toBoard, toDot, zoomAt, type Camera } from './camera.js'
 import { LinkLayer } from './LinkLayer.js'
 import { boxOf, Drawing, nextArea } from './near.js'
@@ -223,6 +224,7 @@ type Drag =
   | { kind: 'size'; pointer: number; x: number; y: number; block: FreeBlock; corner: Corner }
   | { kind: 'box'; pointer: number; x: number; y: number; start: Point; going: boolean; shift: boolean; before: Id[] }
   | { kind: 'draw'; pointer: number; x: number; y: number; start: Point; going: boolean }
+  | { kind: 'area'; pointer: number; x: number; y: number; start: Point; going: boolean }
   | { kind: 'join'; pointer: number; x: number; y: number; joining: Joining; start: Point; going: boolean; target?: Id | undefined; port?: Point | undefined }
 
 /** What a drag shows before it is let go. */
@@ -231,6 +233,7 @@ type Live =
   | { kind: 'size'; id: Id; box: Box }
   | { kind: 'box'; box: Box }
   | { kind: 'draw'; box: Box }
+  | { kind: 'area'; box: Box }
   | { kind: 'line'; from: Point; to: Point; target?: Id | undefined; port?: Point | undefined; moving?: string | undefined }
   | undefined
 
@@ -316,6 +319,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
         const now = cameraRef.current
         const { w, h } = sizeRef.current
         return now ? toBoard(now, w / 2, h / 2) : { x: 0, y: 0 }
+      },
+      view: () => {
+        const now = cameraRef.current
+        if (!now) return undefined
+        const { w, h } = sizeRef.current
+        const [a, b] = [toBoard(now, 0, 0), toBoard(now, w, h)]
+        return { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) }
       },
       show: (id) => {
         const block = ownerOf(docRef.current, id)
@@ -501,7 +511,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     }
     return shown.blocks.map((id) => {
       const block = doc.block[id]
-      if (!block || !('page' in block)) return null
+      // An area is drawn behind the links, with the others (areasDrawn).
+      if (!block || !('page' in block) || block.type === 'area') return null
       if (block.type === 'ink') return block.on !== undefined && doc.block[block.on] ? null : drawInk(block)
       const box = boxNow(block, live)
       if (block.type === 'node') {
@@ -522,6 +533,24 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       )
     })
   }, [shown, doc, live, near, typing, stepsFar, store, pictures])
+
+  // The areas that print as pages, behind everything, the links too: only their names and edges take a press.
+  const [naming, setNaming] = useState<Id>()
+  const areasDrawn = useMemo(
+    () =>
+      shown.blocks.map((id) => {
+        const block = doc.block[id]
+        if (block?.type !== 'area') return null
+        const box = boxNow(block, live)
+        if (!overlaps(box, near) && naming !== id) return null
+        const done = (): void => {
+          setNaming(undefined)
+          desk.current?.focus({ preventScroll: true })
+        }
+        return <AreaView key={id} area={block as AreaBlock} box={box} naming={store && naming === id ? { store, done } : undefined} />
+      }),
+    [shown, doc, live, near, naming, store],
+  )
 
   // ----- presses ---------------------------------------------------------------------
   const drag = useRef<Drag | undefined>(undefined)
@@ -683,6 +712,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     const block = id === undefined ? undefined : ownerOf(doc, id)
     const step = stepOf(doc, block)
 
+    // The Area tool: a drag anywhere draws an area that prints as one page, behind what lies there.
+    if (tool === 'area') {
+      if (event.pointerType === 'touch') return pan()
+      chosenLink.set(undefined)
+      return begin({ kind: 'area', pointer: event.pointerId, x: event.clientX, y: event.clientY, start: board, going: false })
+    }
+
     // The Step tool: from a step, a link; on the bare board (or ink on it), a step.
     if (tool === 'step') {
       if (step) return begin({ kind: 'join', pointer: event.pointerId, x: event.clientX, y: event.clientY, joining: { kind: 'link', from: step.id }, start: board, going: false })
@@ -794,7 +830,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     // A box: from where it began to the pointer, to choose what lies inside it, or to draw a step over.
     const { start } = d
     const box = { x: Math.min(start.x, board.x), y: Math.min(start.y, board.y), w: Math.abs(board.x - start.x), h: Math.abs(board.y - start.y) }
-    setLive({ kind: d.kind === 'draw' ? 'draw' : 'box', box })
+    setLive({ kind: d.kind === 'draw' ? 'draw' : d.kind === 'area' ? 'area' : 'box', box })
   }
 
   const finish = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -822,6 +858,15 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       const shape = store.stepShape
       const id = fresh()
       if (run([newStepOp(pageId, drawnBox(shape, d.start, d.going ? board : undefined, event.altKey), shape, id)])) typeNew(id)
+    } else if (d.kind === 'area') {
+      // An area over the box dragged, 20 mm a side at least; then chosen, its name ready to type.
+      if (!d.going || shown?.kind !== 'area') return
+      const box = { ...shown.box, w: Math.max(LEAST_AREA, shown.box.w), h: Math.max(LEAST_AREA, shown.box.h) }
+      const id = fresh()
+      if (run([newAreaOp(store.doc, pageId, box, id)])) {
+        store.select({ blocks: [id] }, 'objects')
+        setNaming(id)
+      }
     } else if (d.kind === 'join') {
       const { joining } = d
       if (!d.going) {
@@ -853,7 +898,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       }
       const inside = free.flatMap((id) => {
         const block = store.doc.block[id]
-        if (!block || !('page' in block)) return []
+        // An area is chosen by its name or its edge, never by a box drawn over it: it lies behind what it holds.
+        if (!block || !('page' in block) || block.type === 'area') return []
         const b = boxOf(block)
         const box = shown.box
         return b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.w && b.y + b.h <= box.y + box.h ? chosenIds(store.doc, block) : []
@@ -881,6 +927,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     const step = stepOf(store.doc, block)
     if (step) typeNew(step.id)
     else if (block?.type === 'frame') typeIn(block.id, event)
+    else if (block?.type === 'area') {
+      store.select({ blocks: [block.id] }, 'objects')
+      setNaming(block.id)
+    }
   }
 
   // ----- keys ----------------------------------------------------------------------------
@@ -945,9 +995,12 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       if (event.key === 'Enter' && plain && !event.shiftKey) {
         const step = oneStep()
         const box = step ? undefined : oneBox()
+        const chosenBlocks = store.selectionKind === 'objects' ? store.selection.blocks : []
+        const area = chosenBlocks.length === 1 && store.doc.block[chosenBlocks[0]!]?.type === 'area' ? chosenBlocks[0] : undefined
         if (step) typingStep.set(step.id)
         else if (chosenLink.value) linkWordsAsked.set(linkWordsAsked.value + 1)
         else if (box !== undefined) typeIn(box)
+        else if (area !== undefined) setNaming(area)
         else return
         event.preventDefault()
         return
@@ -1049,6 +1102,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     >
       {camera ? (
         <div className="nw-board-world" style={{ transform: `translate(${-camera.x * k}px, ${-camera.y * k}px) scale(${camera.zoom})` }}>
+          {areasDrawn}
           <LinkLayer links={drawnLinks} view={near} chosen={chosenKey} moving={live?.kind === 'line' ? live.moving : undefined} arrow={arrow} far={linksFar} />
           {blocksDrawn}
           {owners.map((owner) => {
@@ -1082,7 +1136,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
             </svg>
           ) : null}
           {live?.kind === 'line' && live.port ? <span className="nw-point" data-marked="" style={{ left: mm(live.port.x), top: mm(live.port.y) }} /> : null}
-          {live?.kind === 'box' || live?.kind === 'draw' ? <div className="nw-marquee" data-step={live.kind === 'draw' ? '' : undefined} style={{ left: mm(live.box.x), top: mm(live.box.y), width: mm(live.box.w), height: mm(live.box.h) }} /> : null}
+          {live?.kind === 'box' || live?.kind === 'draw' || live?.kind === 'area' ? <div className="nw-marquee" data-step={live.kind === 'draw' ? '' : undefined} data-area={live.kind === 'area' ? '' : undefined} style={{ left: mm(live.box.x), top: mm(live.box.y), width: mm(live.box.w), height: mm(live.box.h) }} /> : null}
           {store && typed?.type === 'node' ? <StepWords key={typed.id} node={live?.kind === 'size' && live.id === typed.id ? { ...typed, ...live.box } : typed} store={store} /> : null}
           {store && draft ? <DraftFrame key={draft.key} store={store} spot={draft} onDone={() => setDraft((now) => (now?.key === draft.key ? undefined : now))} /> : null}
         </div>

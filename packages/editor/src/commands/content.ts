@@ -40,6 +40,9 @@ const ownPictures = (doc: Doc): PictureSource[] =>
     return block.type === 'image' && meta ? [{ hash: block.asset, meta, note: doc.title, here: block.id, ...(block.alt ? { alt: block.alt } : {}), ...(block.caption ? { caption: block.caption } : {}) }] : []
   })
 
+/** What `board.area` draws round when nothing names a block: the chosen blocks, else the view. */
+const areaContext = (view: { x: number; y: number; w: number; h: number } | undefined, chosen: readonly string[]): { view?: { x: number; y: number; w: number; h: number }; chosen: readonly string[] } => ({ ...(view ? { view } : {}), chosen })
+
 export function defineContent(commands: Commands): void {
   for (const spec of NOTE_COMMANDS) {
     commands.define(spec.name, ['note'], async (input, places, by) => {
@@ -66,6 +69,8 @@ export function defineContent(commands: Commands): void {
         taken: (id) => idTaken(doc, id),
         ...(pictures ? { pictures } : {}),
         ...(board ? { near: board.middle() } : {}),
+        // An area goes round what is chosen, or round the view.
+        ...(board && spec.name === 'board.area' ? areaContext(board.view(), store.selectionKind === 'objects' ? store.selection.blocks : []) : {}),
       })
       // Mermaid reads each diagram before it goes in: one it cannot read is refused with why, nothing applied.
       for (const src of compiled.diagrams ?? []) {

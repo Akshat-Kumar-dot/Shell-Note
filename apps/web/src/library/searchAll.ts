@@ -73,6 +73,8 @@ export function linesOf(doc: Doc): { block: string; frame?: string; text: string
     else if (block.type === 'image') text = [block.alt ?? '', block.caption ? read(block.caption) : ''].filter(Boolean).join(' ')
     else if (block.type === 'math') text = block.tex
     else if (block.type === 'diagram') text = block.src
+    // An area of a board by its name ("Week 1"), as the note's words for the search hold it.
+    else if (block.type === 'area') text = block.name
     if (text.trim() === '') continue
     out.push({ block: block.id, ...(block.type === 'text' && block.parent ? { frame: block.parent } : {}), text })
   }

@@ -2,7 +2,7 @@
 // action is one transaction over the stores it touches, so it happens whole
 // or not at all, and an error leaves everything as it was. Pictures' bytes are
 // shared by all notes, by hash, and go only when no note uses them any more.
-import { apply, createDoc, newId, parseDoc, PenProfile, startAs, type Doc, type NoteKind } from '@shellnote/core'
+import { apply, createDoc, forWriting, newId, parseDoc, PenProfile, startAs, type Doc, type NoteKind } from '@shellnote/core'
 import { loadWorkingCopy, type FileState } from '../storage/cache.js'
 import { get, keys, result, transact, type StoreName } from '../storage/db.js'
 import { migrateOldNote, type MigrationIO, type MigrationResult } from './migrate.js'
@@ -26,7 +26,8 @@ function keptFile(file: FileState): FileState {
   return { name: file.name, rev: file.rev, savedAt: file.savedAt, ...(real ? { handle: file.handle } : {}) }
 }
 
-const record = (doc: Doc, file: FileState | undefined): DocRecord => ({ doc, ...(file ? { file: keptFile(file) } : {}) })
+// The note at the lowest version that holds it (forWriting): a note with no area stays version 6.
+const record = (doc: Doc, file: FileState | undefined): DocRecord => ({ doc: forWriting(doc), ...(file ? { file: keptFile(file) } : {}) })
 
 /** Every entry, read in the same transaction as the change that follows. */
 async function read(store: (name: StoreName) => IDBObjectStore): Promise<Library> {

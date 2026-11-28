@@ -1351,8 +1351,78 @@ div.nw-board[data-tool='select'] .nw-board-corner[data-corner='sw'] {
 }
 /* The Step tool draws: a cross on the bare board and on the steps a link is drawn from. The Text tool types. */
 div.nw-board[data-tool='step'],
-div.nw-board[data-tool='step'] * {
+div.nw-board[data-tool='step'] *,
+div.nw-board[data-tool='area'],
+div.nw-board[data-tool='area'] * {
   cursor: crosshair !important;
+}
+/*
+ * An area of a board (the Board, step 3): what prints as one page. A thin dashed outline and its name above its top-left
+ * corner, the same size on the screen at every zoom, behind everything; only its name and its edges take a press.
+ */
+.nw-area {
+  position: absolute;
+  box-sizing: border-box;
+  border: calc(1px / var(--nw-zoom, 1)) dashed color-mix(in srgb, var(--nw-ink) 45%, transparent);
+  pointer-events: none;
+}
+.nw-area-edge {
+  position: absolute;
+  pointer-events: auto;
+  cursor: move;
+}
+.nw-area-edge[data-edge='top'],
+.nw-area-edge[data-edge='bottom'] {
+  left: 0;
+  right: 0;
+  height: calc(8px / var(--nw-zoom, 1));
+}
+.nw-area-edge[data-edge='left'],
+.nw-area-edge[data-edge='right'] {
+  top: 0;
+  bottom: 0;
+  width: calc(8px / var(--nw-zoom, 1));
+}
+.nw-area-edge[data-edge='top'] {
+  top: calc(-4px / var(--nw-zoom, 1));
+}
+.nw-area-edge[data-edge='bottom'] {
+  bottom: calc(-4px / var(--nw-zoom, 1));
+}
+.nw-area-edge[data-edge='left'] {
+  left: calc(-4px / var(--nw-zoom, 1));
+}
+.nw-area-edge[data-edge='right'] {
+  right: calc(-4px / var(--nw-zoom, 1));
+}
+.nw-area-name {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 calc(3px / var(--nw-zoom, 1));
+  border: 0;
+  font: 500 calc(12px / var(--nw-zoom, 1)) / 1.25 system-ui, sans-serif;
+  color: color-mix(in srgb, var(--nw-ink) 60%, transparent);
+  background: transparent;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: move;
+  user-select: none;
+}
+input.nw-area-name {
+  padding: 0 calc(2px / var(--nw-zoom, 1));
+  border-radius: calc(3px / var(--nw-zoom, 1));
+  outline: calc(1.5px / var(--nw-zoom, 1)) solid #1f5fbf;
+  background: var(--nw-paper, #fff);
+  color: var(--nw-ink);
+  cursor: text;
+  user-select: text;
+}
+.nw-marquee[data-area] {
+  border-style: dashed;
+  background: transparent;
 }
 div.nw-board[data-tool='free'],
 div.nw-board[data-tool='free'] * {

@@ -8,6 +8,8 @@ export interface BoardScreen {
   fit(): number
   /** The board point in the middle of the view. */
   middle(): { x: number; y: number }
+  /** What the view shows, on the board: an area drawn with nothing chosen goes round it. */
+  view(): { x: number; y: number; w: number; h: number } | undefined
   /** Bring a block of the board to the middle of the view, at the zoom it is. */
   show(id: Id): void
 }

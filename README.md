@@ -105,9 +105,9 @@ The AI is optional; everything else works without it. Open the AI settings in th
 | **On a board** | |
 | Space and a drag | Move the board, with any tool |
 | Tab | Add a step after the chosen one, and type its words |
-| Enter | Type the chosen step's words, or the chosen link's; Enter again to stop |
+| Enter | Type the chosen step's words, the chosen link's, or the chosen area's name; Enter again to stop |
 | Escape | Stop typing a step's words; pressed again, let go of what is chosen |
-| Delete | Remove what is chosen; a step goes with its links |
+| Delete | Remove what is chosen; a step goes with its links, an area leaves what lies inside it |
 | Arrow keys, Shift+arrow keys | Move what is chosen 1 mm, 5 mm |
 | Alt and a drag | Place a step freely, off the dots |
 

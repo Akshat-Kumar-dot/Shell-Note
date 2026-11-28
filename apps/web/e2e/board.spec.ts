@@ -520,6 +520,79 @@ test('the Text tool puts a text box on the board, and the box is typed in, moved
   await expect(box).toContainText('Remember the deadline on Friday')
 })
 
+test('an area that prints as a page: drawn round a chart and named, its steps reached as before, moved by its name alone, sized, taken away, each undone', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, 'note.new type=board name="Weeks"', CHART)
+  const board = page.locator('div.nw-board')
+  const row = page.getByRole('toolbar', { name: 'Board' })
+  const steps = board.locator('.nw-step')
+  await expect(steps).toHaveCount(5)
+  const stepsAt = (): Promise<string[]> => steps.evaluateAll((all) => all.map((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`))
+  const placed = await stepsAt()
+
+  // The Area tool: a drag over most of the view draws an area, chosen, its name ready to type. Its corners stay clear of
+  // the board's own buttons at the view's foot.
+  const view = (await board.boundingBox())!
+  await row.getByRole('button', { name: 'Area', exact: true }).click()
+  await drag(page, { x: view.x + 60, y: view.y + 60 }, { x: view.x + view.width * 0.7, y: view.y + view.height * 0.75 })
+  const name = page.getByRole('textbox', { name: "The area's name" })
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Area 1')
+  await name.fill('Week 1')
+  await name.press('Enter')
+  const area = board.locator('.nw-area')
+  await expect(area).toHaveCount(1)
+  await expect(area.locator('.nw-area-name')).toHaveText('Week 1')
+  // Nothing under it moved, and the status line counts no words of it.
+  expect(await stepsAt()).toEqual(placed)
+  await expect(page.locator('.sh-status')).toContainText('5 steps')
+
+  // With Select, a step inside it is chosen by a click, as on the bare board.
+  await row.getByRole('button', { name: 'Select', exact: true }).click()
+  const review = steps.filter({ hasText: 'Review' })
+  await review.click()
+  await expect(board.locator('.nw-chosen')).toHaveCount(1)
+  const leftOf = (el: Element): string => (el as HTMLElement).style.left
+  expect(await board.locator('.nw-chosen').evaluate(leftOf)).toBe(await review.evaluate(leftOf))
+
+  // Dragged by its name, the area moves and nothing inside it does; undone, it is back.
+  const left = (): Promise<number> => area.evaluate((el) => parseFloat((el as HTMLElement).style.left))
+  const was = await left()
+  const label = await middleOf(area.locator('.nw-area-name'))
+  await drag(page, label, { x: label.x - 120, y: label.y })
+  await expect.poll(left).toBeLessThan(was - 10)
+  expect(await stepsAt()).toEqual(placed)
+  await page.keyboard.press('Control+z')
+  await expect.poll(left).toBe(was)
+
+  // Chosen by its name, sized by a corner; a double-click on its name types it again.
+  await area.locator('.nw-area-name').click()
+  const width = (): Promise<number> => area.evaluate((el) => parseFloat((el as HTMLElement).style.width))
+  const wide = await width()
+  const corner = await middleOf(board.locator('.nw-board-corner[data-corner="se"]'))
+  await drag(page, corner, { x: corner.x - 80, y: corner.y })
+  await expect.poll(width).toBeLessThan(wide - 10)
+  await area.locator('.nw-area-name').dblclick()
+  await expect(name).toBeFocused()
+  await name.fill('Week one')
+  await name.press('Enter')
+  await expect(area.locator('.nw-area-name')).toHaveText('Week one')
+
+  // Taken away with Delete, what was in it stays; undone, the area is back.
+  await area.locator('.nw-area-name').click()
+  await page.keyboard.press('Delete')
+  await expect(area).toHaveCount(0)
+  await expect(steps).toHaveCount(5)
+  await page.keyboard.press('Control+z')
+  await expect(area).toHaveCount(1)
+
+  // board: area draws one round the steps chosen, named by its words.
+  await steps.filter({ hasText: 'Publish' }).click()
+  await terminal(page, 'board.area\nWeek 2\nend')
+  await expect(board.locator('.nw-area-name', { hasText: 'Week 2' })).toHaveCount(1)
+})
+
 test("a board's row is set in Customise, and the board's part goes back as it started", async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.home')).toBeVisible()

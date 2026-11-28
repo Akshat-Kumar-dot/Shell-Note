@@ -35,7 +35,7 @@ const SLOP = 3
 /** The arrow keys nudge by 1 mm, or by 10 mm with Shift. */
 const NUDGE = 100
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-const NAMES: Readonly<Record<Placed['type'], string>> = { image: 'Picture', math: 'Formula', diagram: 'Diagram', ink: 'Handwriting', node: 'Step' }
+const NAMES: Readonly<Record<Placed['type'], string>> = { image: 'Picture', math: 'Formula', diagram: 'Diagram', ink: 'Handwriting', node: 'Step', area: 'Area' }
 
 export function FreeBox({ block, doc, store, urls }: { block: Placed; doc: Doc; store: EditorStore; urls: AssetUrls }) {
   const selection = useSyncExternalStore(store.subscribeSelection, store.selectionSnapshot)
