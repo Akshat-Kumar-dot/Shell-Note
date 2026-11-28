@@ -64,19 +64,31 @@ function halfway(points: readonly Point[]): Point {
 }
 
 /**
+ * Where a box lies along the way a chart runs, from its start to its end: down the page for a chart running down, up
+ * it (counted from below) for one running up, and so on. A way back keeps clear of the boxes lying between its two
+ * nodes this way.
+ */
+export function alongOf(flow: Flow): (box: Box) => [number, number] {
+  const upright = flow === 'down' || flow === 'up'
+  const sign = flow === 'down' || flow === 'right' ? 1 : -1
+  return (box) => {
+    const [start, size] = upright ? [box.y, box.h] : [box.x, box.w]
+    return sign === 1 ? [start, start + size] : [-(start + size), -start]
+  }
+}
+
+/**
  * The path of a link between two nodes, given each one's shape and box, the way their chart runs, and how the link
  * says it is drawn (in right angles when it says nothing). `others`: the boxes of the board's other nodes, which a
- * link that goes back keeps clear of.
+ * link that goes back keeps clear of; or a way to find them, asked only by a link that goes back, which needs only
+ * those lying between its two nodes along the way the chart runs (`alongOf`), in the order they are given.
  */
-export function routeLink(from: { shape: NodeShape; box: Box }, to: { shape: NodeShape; box: Box }, flow: Flow = 'down', path?: 'straight' | 'curved', others: readonly Box[] = []): Route {
+export function routeLink(from: { shape: NodeShape; box: Box }, to: { shape: NodeShape; box: Box }, flow: Flow = 'down', path?: 'straight' | 'curved', others: readonly Box[] | (() => readonly Box[]) = []): Route {
   const sides = SIDES[flow]
   const upright = flow === 'down' || flow === 'up'
   // Along the way the chart runs, each box from its start to its end; across it, from one side to the other.
   const sign = flow === 'down' || flow === 'right' ? 1 : -1
-  const along = (box: Box): [number, number] => {
-    const [start, size] = upright ? [box.y, box.h] : [box.x, box.w]
-    return sign === 1 ? [start, start + size] : [-(start + size), -start]
-  }
+  const along = alongOf(flow)
   const across = (box: Box): [number, number] => (upright ? [box.x, box.x + box.w] : [box.y, box.y + box.h])
   const [fromA, toA] = [along(from.box), along(to.box)]
   const [fromC, toC] = [across(from.box), across(to.box)]
@@ -110,7 +122,7 @@ export function routeLink(from: { shape: NodeShape; box: Box }, to: { shape: Nod
     // Out past the two nodes, and past any other node lying between them that the line would run through. Further
     // out the further back it goes (a sixth of the way, in whole millimetres), so ways back that pass each other, as
     // a loop inside a loop does, each run in a lane of their own.
-    const between = others.map((box) => ({ a: along(box), c: across(box) })).filter(({ a }) => a[1] > toA[0] && a[0] < fromA[1])
+    const between = (typeof others === 'function' ? others() : others).map((box) => ({ a: along(box), c: across(box) })).filter(({ a }) => a[1] > toA[0] && a[0] < fromA[1])
     const further = OUT + Math.round((fromA[0] - toA[1]) / BACK_STEP) * 100
     let lane = plus ? Math.max(fromC[1], toC[1]) + further : Math.min(fromC[0], toC[0]) - further
     for (let tries = 0; tries < 20; tries++) {

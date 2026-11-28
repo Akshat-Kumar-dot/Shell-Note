@@ -2,7 +2,7 @@
 // step beside the node it follows. No model, command or assistant ever gives a position.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, chartOps, createDoc, emptySpot, flowOf, GAP_ACROSS, GAP_ALONG, layoutChart, moveOps, nodesOn, nodeSize, NodeShape, readFlowchart, stepOps, tidyChartOps, validateDoc, type Block, type Doc, type Id, type NodeBlock, type Op } from '../../src/index.js'
+import { apply, chartOps, createDoc, emptySpot, flowOf, GAP_ACROSS, GAP_ALONG, layoutChart, moveOps, nodesOn, nodeSize, NodeShape, readFlowchart, stepOps, tidyChartOps, validateDoc, wordLines, type Block, type Doc, type Id, type NodeBlock, type Op } from '../../src/index.js'
 import { BOARD } from '../fixtures/index.js'
 import { expectError, step } from '../helpers.js'
 
@@ -63,6 +63,16 @@ describe('a node’s size', () => {
     const size = nodeSize('box', 'a'.repeat(400))
     expect(size.w).toBeLessThanOrEqual(6200)
     expect(size.h).toBeGreaterThan(8000)
+  })
+
+  it('has its words on lines as its size counts them: each line as long as its letters, a narrower space more lines', () => {
+    // 2 mm a letter; "Write the draft" is 15 letters, one line in the widest step's words.
+    expect(wordLines('Write the **draft**')).toEqual([3000])
+    expect(wordLines('Write the draft', 2000)).toEqual([1800, 1000])
+    expect(wordLines('a'.repeat(30))).toEqual([5200, 800])
+    expect(wordLines('')).toEqual([0])
+    // As many lines as the size gives the words room for.
+    for (const md of ['Step 1', 'Did it pass the review?', 'a much longer step that takes three or more of the lines it has', '是的']) expect(wordLines(md).length * 600 + 900).toBe(nodeSize('box', md).h)
   })
 })
 

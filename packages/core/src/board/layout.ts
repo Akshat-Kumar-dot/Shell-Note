@@ -36,12 +36,10 @@ type Size = { w: number; h: number }
 /** A letter that takes two letters' width: Chinese, Japanese and Korean writing, and most emoji. */
 const wide = (char: string): boolean => (char.codePointAt(0) ?? 0) >= 0x1100
 
-/** The size a node of a shape needs for its words. */
-export function nodeSize(shape: NodeShape, md: string): Size {
+/** A node's words put on lines of at most `most` letters, a word too long for a line cut where the line ends: each line's letters. */
+function lettersOnLines(md: string, most: number): number[] {
   const words = plainText(parseInline(md)).replace(/\s+/gu, ' ').trim()
-  const most = Math.floor(WIDEST / LETTER)
   const width = (text: string): number => [...text].reduce((sum, char) => sum + (wide(char) ? 2 : 1), 0)
-  // Words put on lines, a word too long for a line cut where the line ends.
   const lines: number[] = []
   let line = 0
   for (const word of words === '' ? [] : words.split(' ')) {
@@ -58,6 +56,17 @@ export function nodeSize(shape: NodeShape, md: string): Size {
     line = left
   }
   if (line > 0 || lines.length === 0) lines.push(line)
+  return lines
+}
+
+/** A node's words on lines at most `width` wide, as nodeSize lays them: each line's width. */
+export function wordLines(md: string, width: number = WIDEST): number[] {
+  return lettersOnLines(md, Math.max(1, Math.floor(width / LETTER))).map((letters) => letters * LETTER)
+}
+
+/** The size a node of a shape needs for its words. */
+export function nodeSize(shape: NodeShape, md: string): Size {
+  const lines = lettersOnLines(md, Math.floor(WIDEST / LETTER))
   const textW = Math.max(NARROWEST, Math.min(WIDEST, Math.max(...lines) * LETTER))
   const textH = lines.length * LINE
   let w = textW + 2 * PAD_X

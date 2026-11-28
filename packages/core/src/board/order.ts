@@ -10,11 +10,11 @@ import { isEndless, type Block, type Doc, type FreeBlock, type Id, type NodeBloc
 /** One thing read as a whole: a flowchart, its nodes in order; or one loose block. */
 type Unit = { chart: NodeBlock[] } | { loose: FreeBlock }
 
-/** Top to bottom, then left to right, then back to front: the order of a page that has no links. */
-const byPlace = (stack: ReadonlyMap<Id, number>) => (a: FreeBlock, b: FreeBlock): number => a.y - b.y || a.x - b.x || (stack.get(a.id) ?? 0) - (stack.get(b.id) ?? 0)
+/** Top to bottom, then left to right, then back to front (`stack`: each block's place in its page's list): the order of a page that has no links. */
+export const byPlace = (stack: { get(id: Id): number | undefined }) => (a: FreeBlock, b: FreeBlock): number => a.y - b.y || a.x - b.x || (stack.get(a.id) ?? 0) - (stack.get(b.id) ?? 0)
 
 /** The flowcharts of a page: its nodes joined by links, either way, directly or not; each in the order of `byPlace`. */
-function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: FreeBlock) => number): NodeBlock[][] {
+export function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: FreeBlock) => number): NodeBlock[][] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const root = new Map(nodes.map((node) => [node.id, node.id]))
   const find = (id: Id): Id => {
@@ -40,7 +40,7 @@ function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: FreeBloc
 }
 
 /** One flowchart's nodes in the order it runs. `nodes` are in the order of `byPlace`, which decides between equals. */
-function alongLinks(nodes: readonly NodeBlock[]): NodeBlock[] {
+export function alongLinks(nodes: readonly NodeBlock[]): NodeBlock[] {
   const at = new Map(nodes.map((node, i) => [node.id, i]))
   const next = nodes.map((node) => (node.to ?? []).flatMap((link) => (at.has(link.node) ? [at.get(link.node)!] : [])))
   const incoming = new Array<number>(nodes.length).fill(0)
@@ -112,6 +112,11 @@ export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
     else inkOn.set(block.on, [block])
   }
   return unitsOf(doc, page).flatMap((unit) => ('loose' in unit ? [unit.loose] : unit.chart.flatMap((node) => [node, ...(inkOn.get(node.id) ?? [])])))
+}
+
+/** The flowcharts of one page of a board, in reading order, each its nodes in the order it runs. */
+export function pageCharts(doc: Doc, page: Page): NodeBlock[][] {
+  return unitsOf(doc, page).flatMap((unit) => ('chart' in unit ? [unit.chart] : []))
 }
 
 /** The flowcharts of a note, in reading order, each its nodes in the order it runs. None in a note that is no board. */
