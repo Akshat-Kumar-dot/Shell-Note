@@ -593,6 +593,54 @@ test('an area that prints as a page: drawn round a chart and named, its steps re
   await expect(board.locator('.nw-area-name', { hasText: 'Week 2' })).toHaveCount(1)
 })
 
+test('a board prints whole on one page, then by its areas, each on a page of its own in reading order, and only the one chosen', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  // The print window is the browser's: here its pages are only drawn.
+  await page.evaluate(() => {
+    window.print = () => undefined
+  })
+  await terminal(page, 'note.new type=board name="Printed"', CHART, 'screen.zoom step=fit')
+  const board = page.locator('div.nw-board')
+  const steps = board.locator('.nw-step')
+  await expect(steps).toHaveCount(5)
+  const sheets = page.locator('.nw-print .nw-print-page')
+  const closePrint = async (): Promise<void> => {
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+    await expect(page.locator('.nw-print')).toHaveCount(0)
+  }
+
+  // No area: the whole board on one page, every step on it, no area's outline.
+  await terminal(page, 'note.print')
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets.locator('.nw-step')).toHaveCount(5)
+  await expect(sheets.locator('.nw-area')).toHaveCount(0)
+  await closePrint()
+
+  // Two areas, drawn bottom one first: each prints on a page of its own, top to bottom, what lies in it on it.
+  await steps.filter({ hasText: 'Publish' }).click()
+  await terminal(page, 'board.area\nThe end\nend')
+  await steps.filter({ hasText: 'Start' }).click()
+  await steps.filter({ hasText: 'Write the' }).click({ modifiers: ['Shift'] })
+  await terminal(page, 'board.area\nThe start\nend')
+  await page.keyboard.press('Escape')
+  await terminal(page, 'note.print')
+  await expect(sheets).toHaveCount(2)
+  await expect(sheets.nth(0).locator('.nw-step', { hasText: 'Start' })).toHaveCount(1)
+  await expect(sheets.nth(0).locator('.nw-step', { hasText: 'Publish' })).toHaveCount(0)
+  await expect(sheets.nth(1).locator('.nw-step', { hasText: 'Publish' })).toHaveCount(1)
+  // Each names its sheet for the printer: A4, upright or turned.
+  expect(await page.locator('.nw-print style').textContent()).toMatch(/size: (210mm 297mm|297mm 210mm); margin: 0;/u)
+  await closePrint()
+
+  // One area chosen, by its name: only it prints.
+  await board.locator('.nw-area-name', { hasText: 'The end' }).click()
+  await terminal(page, 'note.print')
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets.locator('.nw-step', { hasText: 'Publish' })).toHaveCount(1)
+  await closePrint()
+})
+
 test("a board's row is set in Customise, and the board's part goes back as it started", async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.home')).toBeVisible()

@@ -5,7 +5,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { ValidationError, type Doc, type LogEntry, type Selection, type NoteKind } from '@shellnote/core'
+import { boardSheets, ValidationError, type Doc, type LogEntry, type Selection, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
@@ -597,10 +597,12 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
         undoAi: () => own.current.undoAi(),
         editHere: () => own.current.takeOver(),
         print: () => {
-          // A board prints by the areas drawn on it, which come in a later version.
-          if (store.doc.kind === 'board') throw new Error('Printing a board comes in a later version of ShellNote, with the areas of a board that print as pages.')
           setPrinting(true)
-          return 'the print window opens: print the note, or save it as a PDF'
+          if (store.doc.kind !== 'board') return 'the print window opens: print the note, or save it as a PDF'
+          // A board prints by its areas, each on a page of its own: those chosen, else every one; with none, whole.
+          const sheets = boardSheets(store.doc, store.selectionKind === 'objects' ? store.selection.blocks : [])
+          const areas = sheets.filter((sheet) => sheet.area !== undefined).length
+          return areas === 0 ? 'the print window opens: the whole board on one page, to print or save as a PDF' : `the print window opens: ${areas === 1 ? 'one area' : `${areas} areas`} of the board, each on a page of its own, to print or save as a PDF`
         },
       }),
     // Given again once the other windows have answered, so a command waiting for this screen hears it is ready.
@@ -895,7 +897,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
           )
         : null}
       {editing ? <AiLayer key={session.key} store={store} host={host} enabled={editing} /> : null}
-      {printing ? <PrintView doc={store.doc} assets={store.assets.snapshot()} onDone={printed} heading={heading} /> : null}
+      {printing ? <PrintView doc={store.doc} assets={store.assets.snapshot()} onDone={printed} heading={heading} chosen={store.selectionKind === 'objects' ? store.selection.blocks : undefined} /> : null}
     </div>
   )
 }

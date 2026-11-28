@@ -4362,4 +4362,16 @@ button.nw-ai-instant:hover {
     box-shadow: none;
     print-color-adjust: exact;
   }
+  /* A board's sheet (board/BoardPrint.tsx): white, the size it names; what it prints fitted inside, cut at the area's
+     edge. */
+  .nw-print-sheet {
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+    print-color-adjust: exact;
+  }
+  .nw-print-cut {
+    position: absolute;
+    overflow: hidden;
+  }
 }
