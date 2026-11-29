@@ -73,6 +73,10 @@ describe('file format version 7', () => {
     // Sized by update as any block placed on a page is, never to nothing.
     expect(apply(withArea, [{ op: 'update', id: 'a1', set: { w: 100 } }]).doc.block.get('a1')).toMatchObject({ w: 100 })
     expect(() => apply(withArea, [{ op: 'update', id: 'a1', set: { w: 0 } }])).toThrow(/a width and a height/u)
+    // Nor by a move that gives it a size: the note could not be saved with it (found by the file's random test).
+    const page = withArea.pages[0]!
+    expect(() => apply(withArea, [{ op: 'move', id: 'a1', to: { page, x: 0, y: 0, w: 0, h: 0 } }])).toThrow(/a width and a height/u)
+    expect(apply(withArea, [{ op: 'move', id: 'a1', to: { page, x: 0, y: 0, w: 900, h: 700 } }]).doc.block.get('a1')).toMatchObject({ w: 900, h: 700 })
   })
 
   it('is in the outline and reads in full, its size in millimetres', () => {

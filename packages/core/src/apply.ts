@@ -363,12 +363,13 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which is placed on a page. Move it with { page, x, y }.`)
     }
     needFrame(draft, to.parent)
+    const moved = checkedPlace(placed(block, { parent: to.parent }))
     detach(draft, block, index)
     const frame = needFrame(draft, to.parent) // read again: detaching may have changed it
     // `to.at` counts in the list without the block, as it now stands.
     checkIndex(to.at, frame.kids.length, `Frame ${frame.id}`)
     draft.insert(frame.id, to.at, block.id)
-    draft.putBlock(placed(block, { parent: to.parent }))
+    draft.putBlock(moved)
   } else {
     if (!shapes.free) {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which sits inside a frame. Move it with { parent, at }.`)
@@ -379,6 +380,7 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('bad_shape', `Block ${block.id} comes out of a frame, so give its size too: { page, x, y, w, h }.`)
     }
     if (!draft.page(to.page)) missing('page', to.page)
+    const moved = checkedPlace(placed(block, { page: to.page, x: to.x, y: to.y, w, h }))
     detach(draft, block, index)
     const page = draft.page(to.page)!
     const samePage = 'page' in block && block.page === to.page
@@ -386,9 +388,19 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     const at = to.at ?? (samePage ? index : page.free.length)
     checkIndex(at, page.free.length, `Page ${page.id}`)
     draft.insert(page.id, at, block.id)
-    draft.putBlock(placed(block, { page: to.page, x: to.x, y: to.y, w, h }))
+    draft.putBlock(moved)
   }
   return [{ op: 'move', id: block.id, to: before }]
+}
+
+/**
+ * A block at its new place, checked as a file holds it, as update checks a block: an area moved to no size would
+ * otherwise go into the note, and the note could not be saved. Handwriting's strokes, which a move never changes, are
+ * not checked again, so a move costs the same however much is written.
+ */
+function checkedPlace(block: Block): Block {
+  checkBlock(block.type === 'ink' ? { ...block, strokes: [] } : block)
+  return block
 }
 
 const PLACEMENT = new Set(['id', 'r', 'type', 'page', 'x', 'y', 'w', 'h', 'parent'])

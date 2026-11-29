@@ -174,7 +174,9 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       const page = pick(pages, s.b)!
       if (!block) return undefined
       const room = page.free.length - ('page' in block && block.page === page.id ? 1 : 0)
-      const size = 'parent' in block || s.flag ? { w: len(s.c), h: len(s.d) } : {}
+      // An area always has a size: it prints what lies inside it.
+      const least = block.type === 'area' ? 1 : 0
+      const size = 'parent' in block || s.flag ? { w: Math.max(least, len(s.c)), h: Math.max(least, len(s.d)) } : {}
       const at = s.d % 3 === 0 ? {} : { at: s.d % (room + 1) }
       return { op: 'move', id: block.id, to: { page: page.id, x: pos(s.c), y: pos(s.d), ...size, ...at } }
     }
