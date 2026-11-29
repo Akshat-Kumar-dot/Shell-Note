@@ -10,6 +10,13 @@ import { has } from './util.js'
 import type { ContentField } from './validate/content.js'
 import { ValidationError } from './validate/errors.js'
 
+/**
+ * Which blocks point to which, kept with the version of a note's blocks it is true of, and handed on to the next
+ * version when a change is made to that one: so taking a step away finds its ink and its links at once, change after
+ * change. A change made to an older version (as a merge makes) makes it again, from that version's blocks.
+ */
+const keptRefs = new WeakMap<Blocks, Refs>()
+
 export class Draft {
   readonly doc: Doc
   readonly rev: number
@@ -19,7 +26,7 @@ export class Draft {
   readonly edited = new Map<Id, Set<ContentField>>()
   /** Ink put in this transaction, by the node it was put on: a node added after it holds it (see add in apply.ts). */
   readonly inkOn = new Map<Id, Set<Id>>()
-  /** Which blocks point to which (see Refs), for taking one away: made on first need, then kept as blocks change. */
+  /** Which blocks point to which (see Refs), for taking one away: the base's own if it had them, else made on first need, then kept as blocks change. */
   private refs: Refs | undefined
   /** The lists of pages (`free`) and frames (`kids`) this transaction changed, by page or frame: its own copies. */
   private readonly lists = new Map<Id, Id[]>()
@@ -33,11 +40,15 @@ export class Draft {
   ) {
     this.rev = base.rev + 1
     this.doc = { ...base, rev: this.rev }
+    // Taken, not shared: if this change is refused, the base makes them again when next needed.
+    this.refs = keptRefs.get(base.block)
+    keptRefs.delete(base.block)
   }
 
-  /** The change is done: its blocks never change again. */
+  /** The change is done: its blocks never change again, and what points to what goes on with them. */
   finish(): Doc {
     this.doc.block = this.doc.block.freeze()
+    if (this.refs) keptRefs.set(this.doc.block, this.refs)
     return this.doc
   }
 
