@@ -183,14 +183,15 @@ function longChart(count: number, charts = 1): Doc {
   return apply(doc, ops).doc
 }
 
-/** The middle of three runs: one slow run, on a busy computer, decides nothing. */
+/** The fastest of five runs: a slow run or two, on a busy computer such as a shared test machine, decides nothing. */
 function timed(run: () => void): number {
-  const runs = [0, 1, 2].map(() => {
+  let fastest = Infinity
+  for (let i = 0; i < 5; i++) {
     const before = performance.now()
     run()
-    return performance.now() - before
-  })
-  return runs.sort((a, b) => a - b)[1]!
+    fastest = Math.min(fastest, performance.now() - before)
+  }
+  return fastest
 }
 
 describe('a board’s links, on a big board', () => {
@@ -210,7 +211,8 @@ describe('a board’s links, on a big board', () => {
     const build = timed(() => new BoardLinks().update(doc, page))
     kept.update(doc, page)
     const step = doc.block.get('n4005') as NodeBlock
-    const moves = [1, 2, 3].map((i) => apply(doc, [{ op: 'move', id: step.id, to: { page, x: step.x + i * 300, y: step.y } }]).doc)
+    // One move for each of timed's five runs.
+    const moves = [1, 2, 3, 4, 5].map((i) => apply(doc, [{ op: 'move', id: step.id, to: { page, x: step.x + i * 300, y: step.y } }]).doc)
     let i = 0
     const change = timed(() => kept.update(moves[i++]!, page))
     expect(kept.update(moves[2]!, page)).toEqual(boardLinks(moves[2]!, page))
