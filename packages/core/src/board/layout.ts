@@ -15,7 +15,7 @@ import { MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock, ty
 import type { Op } from '../schema/ops.js'
 import { ValidationError } from '../validate/errors.js'
 import type { Chart, Flow } from './mermaid.js'
-import { inkOn } from '../draft.js'
+import { inkOn, linkingTo, placedNear } from '../draft.js'
 
 /** A letter's width and a line's height at the usual size, and the room kept round a node's words. */
 const LETTER = 200
@@ -31,6 +31,8 @@ export const GAP_ACROSS = 1000
 const CHART_GAP = 3000
 /** Two places this close count as the same: 0.5 mm. */
 const NEAR = 50
+/** How many times a new step is moved aside, at most, to find a spot clear of everything. */
+const TRIES = 200
 
 type Size = { w: number; h: number }
 
@@ -390,14 +392,14 @@ export function moveOps(doc: Doc, ids: Iterable<Id>, dx: number, dy: number): Op
 }
 
 /** The nodes a node leads to, itself among them, that lie at or after it along the flow: what moves along with it. */
-function onward(byId: ReadonlyMap<Id, NodeBlock>, first: NodeBlock, flow: Flow, never: Id): Set<Id> {
+function onward(nodeOf: (id: Id) => NodeBlock | undefined, first: NodeBlock, flow: Flow, never: Id): Set<Id> {
   const { start } = axes(flow)
   const from = start(boxOf(first)) - NEAR
   const found = new Set<Id>([first.id])
   const todo = [first]
   while (todo.length > 0) {
     for (const link of todo.pop()!.to ?? []) {
-      const next = byId.get(link.node)
+      const next = nodeOf(link.node)
       if (!next || found.has(next.id) || next.id === never || start(boxOf(next)) < from) continue
       found.add(next.id)
       todo.push(next)
@@ -423,17 +425,32 @@ export interface NewStep {
 export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewStep, newId: () => Id): { ops: Op[]; id: Id } {
   const node = doc.block.get(ref)
   if (node?.type !== 'node') throw new ValidationError('wrong_type', `${ref} is not a step of a flowchart: a new step goes after or before a node of the board.`, { got: ref })
-  const nodes = nodesOn(doc, node.page)
-  const byId = new Map(nodes.map((each) => [each.id, each]))
+  // The page's nodes, each found by its id: never all of them listed, so a step costs what is near it.
+  const nodeOf = (each: Id): NodeBlock | undefined => {
+    const found = doc.block.get(each)
+    return found?.type === 'node' && found.page === node.page ? found : undefined
+  }
   const shape = step.shape ?? 'box'
   const size = nodeSize(shape, step.md)
   const id = newId()
   const here = boxOf(node)
 
-  // The way the chart runs here: by this node's own links, in and out, else as most of the board's do.
-  const into = nodes.filter((each) => each.to?.some((link) => link.node === ref))
-  const targets = (node.to ?? []).flatMap((link) => (byId.has(link.node) ? [byId.get(link.node)!] : []))
-  const flow = mostOf([...targets.map((to) => wayOf(here, boxOf(to))), ...into.map((from) => wayOf(boxOf(from), here))]) ?? flowOf(nodes)
+  // The way the chart runs here: by this node's own links, in and out, else as most of the board's do. The nodes that
+  // link to it come through what points to what (draft.ts), in the page's order.
+  const into = linkingTo(doc.block, ref).flatMap((each) => {
+    const from = nodeOf(each)
+    return from?.to?.some((link) => link.node === ref) ? [from] : []
+  })
+  if (into.length > 1) {
+    const free = doc.page[node.page]?.free ?? []
+    const at = new Map(into.map((from) => [from.id, free.indexOf(from.id)]))
+    into.sort((a, b) => at.get(a.id)! - at.get(b.id)!)
+  }
+  const targets = (node.to ?? []).flatMap((link) => {
+    const to = nodeOf(link.node)
+    return to ? [to] : []
+  })
+  const flow = mostOf([...targets.map((to) => wayOf(here, boxOf(to))), ...into.map((from) => wayOf(boxOf(from), here))]) ?? flowOf(nodesOn(doc, node.page))
   const { start, end, centre, deep, broad, box, step: along, aside } = axes(flow)
 
   const ops: Op[] = []
@@ -454,7 +471,7 @@ export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewSt
     else {
       // It takes the node's place; the node, and all after it, move along. What led to the node leads to it.
       spot = box(start(here), centre(here), size)
-      push(onward(byId, node, flow, id), deep(size) + GAP_ALONG)
+      push(onward(nodeOf, node, flow, id), deep(size) + GAP_ALONG)
       for (const from of into) relink(from, from.to!.map((link) => (link.node === ref ? { ...link, node: id } : link)))
     }
   } else if (targets.length === 1 && node.to!.length === 1) {
@@ -462,7 +479,7 @@ export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewSt
     const next = targets[0]!
     spot = box(end(here) + GAP_ALONG, centre(here), size)
     const ahead = start(boxOf(next)) >= end(here) - NEAR
-    if (ahead) push(onward(byId, next, flow, ref), Math.max(0, end(spot) + GAP_ALONG - start(boxOf(next))))
+    if (ahead) push(onward(nodeOf, next, flow, ref), Math.max(0, end(spot) + GAP_ALONG - start(boxOf(next))))
     relink(node, [{ ...node.to![0]!, node: id }])
     to = [{ node: next.id }]
   } else if (targets.length === 0) {
@@ -478,17 +495,26 @@ export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewSt
     relink(node, [...node.to!, { node: id }])
   }
 
-  // Never on something else: aside, a step at a time, until it is clear of everything as the moves leave it.
-  const others = (doc.page[node.page]?.free ?? []).flatMap((each) => {
+  // Never on something else: aside, a step at a time, until it is clear of everything as the moves leave it. Only what
+  // lies along the way the spot can go is looked at, found through the squares kept with what points to what
+  // (draft.ts): its reach takes in the gap kept clear (300) and a text box drawn at least 600 tall. What the moves take
+  // along is looked at where they leave it.
+  const { dx: sideX, dy: sideY } = aside(GAP_ACROSS)
+  const last = { x: spot.x + sideX * (TRIES - 1), y: spot.y + sideY * (TRIES - 1) }
+  const reach = 300 + 600
+  const way = { x: Math.min(spot.x, last.x) - reach, y: Math.min(spot.y, last.y) - reach, w: Math.abs(last.x - spot.x) + spot.w + 2 * reach, h: Math.abs(last.y - spot.y) + spot.h + 2 * reach }
+  const near = new Set(placedNear(doc.block, node.page, way))
+  for (const each of moved.keys()) {
+    near.add(each)
+    for (const ink of inkOn(doc.block, each)) near.add(ink)
+  }
+  const others = [...near].flatMap((each) => {
     const block = doc.block.get(each)
-    if (!block || !('page' in block)) return []
+    if (!block || !('page' in block) || block.page !== node.page) return []
     const by = moved.get(block.type === 'ink' && block.on !== undefined ? block.on : each) ?? { dx: 0, dy: 0 }
     return [{ x: block.x + by.dx, y: block.y + by.dy, w: block.w, h: block.type === 'frame' ? Math.max(block.h, 600) : block.h }]
   })
-  for (let tries = 0; tries < 200 && !clear(spot, others); tries++) {
-    const { dx, dy } = aside(GAP_ACROSS)
-    spot = { ...spot, x: spot.x + dx, y: spot.y + dy }
-  }
+  for (let tries = 0; tries < TRIES && !clear(spot, others); tries++) spot = { ...spot, x: spot.x + sideX, y: spot.y + sideY }
   const block = { id, r: 0, type: 'node', page: node.page, ...spot, shape, md: step.md, ...(step.color === undefined ? {} : { color: step.color }), ...(to.length > 0 ? { to } : {}) }
   return { ops: [{ op: 'add', block: block as Block }, ...ops], id }
 }

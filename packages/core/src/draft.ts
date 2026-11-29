@@ -5,6 +5,8 @@
 // shares every part, and each part it changes is copied once, then changed in
 // place, so a change costs what it touches, not the whole note.
 import type { Blocks } from './blocks.js'
+import { Squares } from './board/squares.js'
+import { overlaps, type Box } from './ink/geometry.js'
 import type { Asset, Block, Clip, Doc, Hash, Id, Media, NoteKind, NoteView, Page, PenOverrides, ProgramSource } from './schema/doc.js'
 import { has } from './util.js'
 import type { ContentField } from './validate/content.js'
@@ -17,15 +19,34 @@ import { ValidationError } from './validate/errors.js'
  */
 const keptRefs = new WeakMap<Blocks, Refs>()
 
-/**
- * The ink written on node `node`, through what points to what: kept with these blocks when it was made for them, else
- * made now and kept, for the next change to take on. In no particular order.
- */
-export function inkOn(blocks: Blocks, node: Id): Id[] {
-  if (blocks.changing) return blocks.filter((block) => block.type === 'ink' && block.on === node).map((block) => block.id)
+/** What points to what for these blocks: kept with them when it was made for them, else made now and kept, for the next change to take on. */
+function pointersOf(blocks: Blocks): Refs {
   let refs = keptRefs.get(blocks)
   if (!refs) keptRefs.set(blocks, (refs = Refs.of(blocks)))
-  return [...(refs.ink.get(node) ?? [])]
+  return refs
+}
+
+/** The ink written on node `node`, through what points to what. In no particular order. */
+export function inkOn(blocks: Blocks, node: Id): Id[] {
+  if (blocks.changing) return blocks.filter((block) => block.type === 'ink' && block.on === node).map((block) => block.id)
+  return [...(pointersOf(blocks).ink.get(node) ?? [])]
+}
+
+/** The nodes that link to node `node`, through what points to what. In no particular order. */
+export function linkingTo(blocks: Blocks, node: Id): Id[] {
+  if (blocks.changing) return blocks.filter((block) => block.type === 'node' && (block.to ?? []).some((link) => link.node === node)).map((block) => block.id)
+  return [...(pointersOf(blocks).links.get(node) ?? [])]
+}
+
+/** The blocks placed on page `page` whose boxes overlap `box`, through the squares kept with what points to what. In no particular order. */
+export function placedNear(blocks: Blocks, page: Id, box: Box): Id[] {
+  if (blocks.changing) return blocks.filter((block) => 'page' in block && block.page === page && overlaps(box, block)).map((block) => block.id)
+  const found: Id[] = []
+  pointersOf(blocks).near.some(box, (on, id) => {
+    if (on === page) found.push(id)
+    return false
+  })
+  return found
 }
 
 /**
@@ -276,6 +297,8 @@ class Refs {
   readonly ink = new Map<Id, Set<Id>>()
   readonly links = new Map<Id, Set<Id>>()
   readonly continued = new Map<Id, Set<Id>>()
+  /** Where each block placed on a page lies, in squares of 50 mm, with its page: what lies near a spot, found at once. */
+  readonly near = new Squares<Id>(5000)
   /** Each block's place among the note's blocks, the first met first: a block added comes last, as in the note. */
   private readonly place = new Map<Id, number>()
   private placed = 0
@@ -296,6 +319,10 @@ class Refs {
     const after = linked(now)
     for (const node of before) if (!after.includes(node)) this.links.get(node)?.delete(id)
     for (const node of after) if (!before.includes(node)) entry(this.links, node).add(id)
+    const was = old && 'page' in old ? old : undefined
+    const is = now && 'page' in now ? now : undefined
+    if (is && !(was && was.page === is.page && was.x === is.x && was.y === is.y && was.w === is.w && was.h === is.h)) this.near.set(id, { x: is.x, y: is.y, w: is.w, h: is.h }, is.page)
+    else if (!is && was) this.near.delete(id)
   }
 
   /** The ids under `key` in `map`, in the order a walk through the note's blocks meets them. */
