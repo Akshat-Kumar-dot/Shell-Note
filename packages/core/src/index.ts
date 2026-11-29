@@ -1,5 +1,6 @@
 // Public API of @shellnote/core.
 export * from './schema/doc.js'
+export { arrayIndex, Blocks, isBlocks } from './blocks.js'
 export { migrate } from './schema/migrate.js'
 export { ID_LENGTH, idTaken, newId } from './ids.js'
 export * from './units.js'
