@@ -12,6 +12,7 @@ export { structureProblems } from './validate/refs.js'
 export { parseDoc, validateDoc } from './validate/doc.js'
 export { checkOp, MoveTo, Op, type OpName, type OpOf } from './schema/ops.js'
 export { apply, type Applied, type ApplyOptions } from './apply.js'
+export { preparePointers } from './draft.js'
 export { CONTENT_FIELDS, type ContentField, type ContentValidators } from './validate/content.js'
 export {
   checkInline,

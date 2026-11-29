@@ -17,6 +17,25 @@ import { ValidationError } from './validate/errors.js'
  */
 const keptRefs = new WeakMap<Blocks, Refs>()
 
+/**
+ * The ink written on node `node`, through what points to what: kept with these blocks when it was made for them, else
+ * made now and kept, for the next change to take on. In no particular order.
+ */
+export function inkOn(blocks: Blocks, node: Id): Id[] {
+  if (blocks.changing) return blocks.filter((block) => block.type === 'ink' && block.on === node).map((block) => block.id)
+  let refs = keptRefs.get(blocks)
+  if (!refs) keptRefs.set(blocks, (refs = Refs.of(blocks)))
+  return [...(refs.ink.get(node) ?? [])]
+}
+
+/**
+ * Make what points to what for these blocks now, if it is not kept with them already: a screen calls it when it has a
+ * moment, so that the first step moved or taken away on a big board does not wait for it.
+ */
+export function preparePointers(blocks: Blocks): void {
+  if (!blocks.changing && !keptRefs.has(blocks)) keptRefs.set(blocks, Refs.of(blocks))
+}
+
 export class Draft {
   readonly doc: Doc
   readonly rev: number

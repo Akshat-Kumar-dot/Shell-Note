@@ -102,6 +102,19 @@ export class Blocks {
     return this.get(id) !== undefined
   }
 
+  /** A number that puts blocks in the note's order, the lowest first: not a count, since it leaves gaps. */
+  rank(id: Id): number | undefined {
+    if (this.#front.size > 0 && this.#front.has(id)) {
+      let at = 0
+      for (const key of this.#front.keys()) {
+        if (key === id) return at
+        at++
+      }
+    }
+    const slot = this.#slot(id)
+    return slot === undefined ? undefined : this.#front.size + slot
+  }
+
   /** Each block, in the note's order. */
   forEach(each: (block: Block) => void): void {
     for (const block of this.#front.values()) each(block)

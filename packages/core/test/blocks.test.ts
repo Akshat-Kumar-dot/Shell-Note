@@ -42,6 +42,8 @@ describe('a note’s blocks in parts', () => {
         expect(blocks.pairs()).toEqual(Object.entries(plain))
         expect(blocks.size).toBe(Object.keys(plain).length)
         expect(JSON.stringify(blocks)).toBe(JSON.stringify(plain))
+        // Ranked, they come in the same order.
+        expect([...Object.keys(plain)].sort((a, b) => blocks.rank(a)! - blocks.rank(b)!)).toEqual(Object.keys(plain))
         for (const step of list) {
           const id = 'put' in step ? step.put : step.drop
           expect(blocks.get(id)).toEqual(Object.hasOwn(plain, id) ? plain[id] : undefined)

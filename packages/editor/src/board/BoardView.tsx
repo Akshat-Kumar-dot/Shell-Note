@@ -33,7 +33,7 @@
 // Tab adds a step after the chosen one, Enter types its words, Delete removes what is chosen, Escape stops typing and
 // then lets go, the arrows move what is chosen 1 mm (with Shift, 5 mm). Each change is one undo step. Where the view was
 // left is kept on this device, never in the note.
-import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linkRoute, moveEndOps, moveOps, newAreaOp, newId, newStepOp, nodeSize, overlaps, portOf, routeLink, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
+import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linkRoute, moveEndOps, moveOps, newAreaOp, newId, newStepOp, nodeSize, overlaps, portOf, preparePointers, routeLink, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
@@ -260,6 +260,19 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   const docRef = useRef(doc)
   docRef.current = doc
   const saving = useRef(0)
+
+  // What points to what (the ink on each step, the steps that link to it), made when the board has a moment after it
+  // opens, so the first step moved or taken away does not wait for it; each change hands it on from then.
+  useEffect(() => {
+    if (!store) return
+    const prepare = (): void => preparePointers(store.doc.block)
+    if (typeof requestIdleCallback === 'function') {
+      const handle = requestIdleCallback(prepare)
+      return () => cancelIdleCallback(handle)
+    }
+    const handle = window.setTimeout(prepare, 200)
+    return () => window.clearTimeout(handle)
+  }, [store])
   const setCamera = useCallback(
     (next: Camera): void => {
       cameraRef.current = next

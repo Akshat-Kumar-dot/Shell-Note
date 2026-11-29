@@ -15,6 +15,7 @@ import { MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock, ty
 import type { Op } from '../schema/ops.js'
 import { ValidationError } from '../validate/errors.js'
 import type { Chart, Flow } from './mermaid.js'
+import { inkOn } from '../draft.js'
 
 /** A letter's width and a line's height at the usual size, and the room kept round a node's words. */
 const LETTER = 200
@@ -368,14 +369,22 @@ export function chartOps(doc: Doc, pageId: Id, chart: Pick<Chart, 'flow' | 'node
   return { ops, made, box: { ...origin, ...whole } }
 }
 
-/** The moves that take some nodes, and the ink written on them, `dx` and `dy` from where they are. */
+/**
+ * The moves that take some nodes, and the ink written on them, `dx` and `dy` from where they are, in the note's order.
+ * The ink is found through what points to what (draft.ts), so a move costs what it moves, not every block of the note.
+ */
 export function moveOps(doc: Doc, ids: Iterable<Id>, dx: number, dy: number): Op[] {
-  const nodes = new Set(ids)
   if (dx === 0 && dy === 0) return []
+  const moving = new Set<Id>()
+  for (const id of ids) {
+    if (doc.block.get(id)?.type !== 'node') continue
+    moving.add(id)
+    for (const ink of inkOn(doc.block, id)) moving.add(ink)
+  }
   const ops: Op[] = []
-  for (const block of doc.block.list()) {
-    const moves = (block.type === 'node' && nodes.has(block.id)) || (block.type === 'ink' && block.on !== undefined && nodes.has(block.on))
-    if (moves && 'page' in block) ops.push({ op: 'move', id: block.id, to: { page: block.page, x: block.x + dx, y: block.y + dy } })
+  for (const id of [...moving].sort((a, b) => doc.block.rank(a)! - doc.block.rank(b)!)) {
+    const block = doc.block.get(id)!
+    if ('page' in block) ops.push({ op: 'move', id, to: { page: block.page, x: block.x + dx, y: block.y + dy } })
   }
   return ops
 }
