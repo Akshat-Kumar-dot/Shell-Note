@@ -45,7 +45,7 @@ export function logChoice(store: EditorStore, choice: Omit<ChoiceEntry, 'at' | '
       // Undo and redo are the changes not recorded as new history.
       if (change.recorded) return
       fresh.list = fresh.list.filter(({ entry: one, made: blocks }) => {
-        if (blocks.length === 0 || blocks.some((id) => change.doc.block[id] !== undefined)) return true
+        if (blocks.length === 0 || blocks.some((id) => change.doc.block.get(id) !== undefined)) return true
         sink?.({ ...one, at: Date.now(), undone: true })
         return false
       })

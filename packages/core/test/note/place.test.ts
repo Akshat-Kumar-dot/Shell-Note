@@ -17,7 +17,7 @@ const run = (command: string, input: NoteInput, doc: Doc = MIXED, page = 1) => {
 }
 type Free = Extract<Block, { page: string }>
 const box = (doc: Doc, id: string) => {
-  const block = doc.block[id] as Free
+  const block = doc.block.get(id) as Free
   return { page: block.page, x: block.x, y: block.y, w: block.w, h: block.h }
 }
 
@@ -47,8 +47,8 @@ describe('a block put in a part of a page', () => {
 
   it('takes a formula out of the text onto the page at its size; text stays in the text', () => {
     const out = run('block.move', { block: 'mc', to: 'bottom', page: 3 })
-    expect(out.doc.block.mc).toMatchObject({ type: 'math', page: 'w3', w: 8000, h: 1500 })
-    expect((out.doc.block.fa as { kids: string[] }).kids).not.toContain('mc')
+    expect(out.doc.block.get('mc')).toMatchObject({ type: 'math', page: 'w3', w: 8000, h: 1500 })
+    expect((out.doc.block.get('fa') as { kids: string[] }).kids).not.toContain('mc')
     expect(() => compileNote(MIXED, 'block.move', { block: 'p1', to: 'top' }, context(MIXED))).toThrow('box: new makes a box of text')
   })
 
@@ -72,8 +72,8 @@ describe('resizing', () => {
     expect(() => compileNote(MIXED, 'block.resize', { block: 'kk', span: 'half' }, context(MIXED))).toThrow('handwriting')
     const table = run('table.add', { after: 'p1', words: '| a | b |\n| c | d |' })
     const id = table.made[0]!
-    expect(run('block.resize', { block: id, span: 'half' }, table.doc).doc.block[id]).toMatchObject({ width: 500 })
-    expect('width' in run('block.resize', { block: id, span: 'full' }, run('block.resize', { block: id, span: 'half' }, table.doc).doc).doc.block[id]!).toBe(false)
+    expect(run('block.resize', { block: id, span: 'half' }, table.doc).doc.block.get(id)).toMatchObject({ width: 500 })
+    expect('width' in run('block.resize', { block: id, span: 'full' }, run('block.resize', { block: id, span: 'half' }, table.doc).doc).doc.block.get(id)!).toBe(false)
   })
 })
 
@@ -81,9 +81,9 @@ describe('boxes and pages', () => {
   it('box.new puts a box of text where there is room, its words its paragraphs, $1 its first', () => {
     const out = run('box.new', { to: 'bottom right', page: 3, words: 'Remember this.\n\nAnd this.' })
     const [first, second] = out.made
-    const frame = (out.doc.block[first!] as { parent: string }).parent
-    expect(out.doc.block[frame]).toMatchObject({ type: 'frame', page: 'w3', kids: [first, second] })
-    expect((out.doc.block[frame] as Free).x).toBe(10500)
+    const frame = (out.doc.block.get(first!) as { parent: string }).parent
+    expect(out.doc.block.get(frame)).toMatchObject({ type: 'frame', page: 'w3', kids: [first, second] })
+    expect((out.doc.block.get(frame) as Free).x).toBe(10500)
     expect(out.said).toMatch(/^added a box \(\w+\) at the bottom right of page 3, with 2 paragraphs/u)
   })
 
@@ -91,13 +91,13 @@ describe('boxes and pages', () => {
     const added = run('page.add', { after: '1' })
     expect(added.doc.pages).toHaveLength(4)
     const fresh = added.doc.page[added.doc.pages[1]!]!
-    expect(fresh.free.map((id) => added.doc.block[id]!.type)).toEqual(['frame'])
+    expect(fresh.free.map((id) => added.doc.block.get(id)!.type)).toEqual(['frame'])
     expect(run('text.add', { at: 'top', page: 2, words: 'On the new page.' }, added.doc).said).toMatch(/on page 2/u)
     expect(run('page.move', { page: 3, to: 1 }).doc.pages).toEqual(['w3', 'w1', 'w2'])
     expect(run('page.move', { page: 1, after: '3' }).doc.pages).toEqual(['w2', 'w3', 'w1'])
     const removed = run('page.remove', { page: 2 })
     expect(removed.doc.pages).toEqual(['w1', 'w3'])
-    expect('next' in removed.doc.block.fa!).toBe(false)
+    expect('next' in removed.doc.block.get('fa')!).toBe(false)
     expect(run('page.paper', { page: 1, paper: 'squares' }).doc.page.w1!.bg).toBe('grid')
     expect(() => compileNote(MIXED, 'page.move', { page: 9, to: 1 }, context(MIXED))).toThrow('The note has 3 pages')
   })

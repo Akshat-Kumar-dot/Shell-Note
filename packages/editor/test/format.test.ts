@@ -1,6 +1,6 @@
 // The toolbar's logic, without a browser: selections in core's terms, which
 // marks show as pressed, and what the buttons do.
-import { apply, type ChildBlock, type Doc, type TextBlock } from '@shellnote/core'
+import { Blocks, apply, type ChildBlock, type Doc, type TextBlock } from '@shellnote/core'
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
@@ -14,7 +14,7 @@ const schema = getSchema(frameExtensions({ takenElsewhere: () => false, newId: (
 
 /** PHYSICS with t2's words replaced. */
 function withText(md: string): Doc {
-  return { ...PHYSICS, block: { ...PHYSICS.block, t2: { ...(PHYSICS.block.t2 as ChildBlock), md } as ChildBlock } }
+  return { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t2: { ...(PHYSICS.block.get('t2') as ChildBlock), md } as ChildBlock }) }
 }
 
 describe('selections in core terms', () => {
@@ -47,9 +47,9 @@ describe('the toolbar', () => {
   })
 
   it('sends colour to the selected words, or to the block, as an AI style would', () => {
-    const words = apply(doc, styleOps(doc, range(0, 4), { color: 'red' })).doc.block.t2 as TextBlock
+    const words = apply(doc, styleOps(doc, range(0, 4), { color: 'red' })).doc.block.get('t2') as TextBlock
     expect(words.md).toBe('[make]{color=red} this ***bold*** now')
-    const block = apply(doc, styleOps(doc, { blocks: ['t2'] }, { color: 'red' })).doc.block.t2 as TextBlock
+    const block = apply(doc, styleOps(doc, { blocks: ['t2'] }, { color: 'red' })).doc.block.get('t2') as TextBlock
     expect(block).toMatchObject({ md: 'make this ***bold*** now', style: { color: 'red' } })
   })
 
@@ -78,16 +78,16 @@ describe('the word buttons under a Select box', () => {
     // One change for each block.
     expect(ops).toHaveLength(2)
     const after = apply(doc, ops).doc
-    expect((after.block.t2 as TextBlock).md).toBe('one **two** three **four** five')
-    expect((after.block.t1 as TextBlock).md).toBe("**Newton's laws**")
+    expect((after.block.get('t2') as TextBlock).md).toBe('one **two** three **four** five')
+    expect((after.block.get('t1') as TextBlock).md).toBe("**Newton's laws**")
     expect(marksIn(after, box)).toMatchObject({ bold: true, italic: false })
     expect(marksIn(doc, box)).toMatchObject({ bold: false })
   })
 
   it('colour each piece, with a named colour or a code', () => {
     const words = { blocks: [], words: box.words, here }
-    expect((apply(doc, boxColourOps(doc, words, 'red')).doc.block.t2 as TextBlock).md).toBe('one [two]{color=red} three [four]{color=red} five')
-    expect((apply(doc, customColourOps(doc, words, '#2a9d8f')).doc.block.t2 as TextBlock).md).toBe('one [two]{color=#2a9d8f} three [four]{color=#2a9d8f} five')
+    expect((apply(doc, boxColourOps(doc, words, 'red')).doc.block.get('t2') as TextBlock).md).toBe('one [two]{color=red} three [four]{color=red} five')
+    expect((apply(doc, customColourOps(doc, words, '#2a9d8f')).doc.block.get('t2') as TextBlock).md).toBe('one [two]{color=#2a9d8f} three [four]{color=#2a9d8f} five')
   })
 
   it('hold no pieces for a selection made any other way', () => {
@@ -116,7 +116,7 @@ describe('a person\'s own colours', () => {
 
   it('colour the selected words with a code, or else the selected blocks', () => {
     const words = customColourOps(doc, { blocks: ['t2'], range: { block: 't2', start: 4, end: 7 } }, '#2a9d8f')
-    expect(apply(doc, words).doc.block.t2).toMatchObject({ md: 'one [two]{color=#2a9d8f} three' })
+    expect(apply(doc, words).doc.block.get('t2')).toMatchObject({ md: 'one [two]{color=#2a9d8f} three' })
     const blocks = customColourOps(doc, { blocks: ['t1', 't2', 'm1'] }, '#2a9d8f')
     expect(blocks).toEqual([
       { op: 'update', id: 't1', set: { style: { color: '#2a9d8f' } } },
@@ -127,7 +127,7 @@ describe('a person\'s own colours', () => {
   it('stay when the AI, or a named-colour button, changes something else', () => {
     const coloured = apply(doc, customColourOps(doc, { blocks: ['t2'] }, '#2a9d8f')).doc
     const bigger = apply(coloured, styleOps(coloured, { blocks: ['t2'] }, { size: 'l' })).doc
-    expect((bigger.block.t2 as TextBlock).style).toEqual({ color: '#2a9d8f', size: 'l' })
+    expect((bigger.block.get('t2') as TextBlock).style).toEqual({ color: '#2a9d8f', size: 'l' })
   })
 
   it('are read from pasted HTML only when they are named colours or codes', () => {
@@ -141,7 +141,7 @@ describe('a person\'s own colours', () => {
 
 describe('a colour, size or font on words', () => {
   const doc = withText('one two three')
-  const t2 = (ops: ReturnType<typeof sizeOps>, from: Doc = doc) => apply(from, ops).doc.block.t2 as TextBlock
+  const t2 = (ops: ReturnType<typeof sizeOps>, from: Doc = doc) => apply(from, ops).doc.block.get('t2') as TextBlock
   const two = [{ block: 't2', start: 4, end: 7 }]
   const all = [{ block: 't2', start: 0, end: 13 }]
 
@@ -183,7 +183,7 @@ describe('a colour, size or font on words', () => {
 describe('a change of format goes to the words, not the spaces at the ends of a selection', () => {
   // As a double-click on Windows selects a word: with the space after it.
   const doc = withText('one two three ')
-  const t2 = (ops: ReturnType<typeof sizeOps>) => apply(doc, ops).doc.block.t2 as TextBlock
+  const t2 = (ops: ReturnType<typeof sizeOps>) => apply(doc, ops).doc.block.get('t2') as TextBlock
 
   it('trims a range; a range of spaces only stays as it is', () => {
     expect(trimRange(doc, { block: 't2', start: 4, end: 8 })).toEqual({ block: 't2', start: 4, end: 7 })
@@ -204,11 +204,11 @@ describe('underline, subscript and superscript', () => {
 
   it('go on the selected words; subscript and superscript exclude each other, as in Word', () => {
     const sub = apply(doc, wordOps(doc, [{ block: 't2', start: 1, end: 2 }], { sub: true })).doc
-    expect((sub.block.t2 as TextBlock).md).toBe('H[2]{.sub}O and x2')
+    expect((sub.block.get('t2') as TextBlock).md).toBe('H[2]{.sub}O and x2')
     const sup = apply(sub, wordOps(sub, [{ block: 't2', start: 1, end: 2 }], { sup: true })).doc
-    expect((sup.block.t2 as TextBlock).md).toBe('H[2]{.sup}O and x2')
+    expect((sup.block.get('t2') as TextBlock).md).toBe('H[2]{.sup}O and x2')
     const under = apply(doc, wordOps(doc, [{ block: 't2', start: 0, end: 3 }], { underline: true })).doc
-    expect((under.block.t2 as TextBlock).md).toBe('[H2O]{.underline} and x2')
+    expect((under.block.get('t2') as TextBlock).md).toBe('[H2O]{.underline} and x2')
     expect(marksIn(under, { blocks: ['t2'], range: { block: 't2', start: 0, end: 3 } })).toMatchObject({ underline: true, sub: false })
   })
 })
@@ -224,6 +224,6 @@ describe('library fonts', () => {
     ])
     const lora = apply(doc, ops).doc
     const red = apply(lora, styleOps(lora, { blocks: ['t2'] }, { color: 'red' })).doc
-    expect((red.block.t2 as TextBlock).style).toEqual({ font: 'lora', color: 'red' })
+    expect((red.block.get('t2') as TextBlock).style).toEqual({ font: 'lora', color: 'red' })
   })
 })

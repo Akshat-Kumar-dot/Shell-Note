@@ -18,7 +18,7 @@ function line(a: XY, b: XY): XY[] {
 const scribble = (at: XY): XY[] => Array.from({ length: 13 }, (_, i) => ({ x: at.x - 300 + i * 50, y: at.y + (i % 2 === 0 ? -150 : 150) }))
 
 const middleOf = (box: Box): XY => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
-const step = (doc: Doc, id: string): NodeBlock => doc.block[id] as NodeBlock
+const step = (doc: Doc, id: string): NodeBlock => doc.block.get(id) as NodeBlock
 const stroke = (points: readonly XY[], more: Partial<PenStroke> = {}): PenStroke => ({ points, ...more })
 
 describe('a shape held still for', () => {
@@ -111,7 +111,7 @@ describe('a stroke from a step to another', () => {
     expect(penOnBoard(BOARD, 'p1', stroke(line(start, publish)))).toEqual({ kind: 'link', from: 'n1', to: 'n4', ops: [{ op: 'update', id: 'n1', set: { to: [{ node: 'n2' }, { node: 'n4' }] } }] })
     const back = penOnBoard(BOARD, 'p1', stroke(line(publish, start)))
     expect(back).toMatchObject({ kind: 'link', from: 'n4', to: 'n1' })
-    expect(apply(BOARD, back.kind === 'link' ? back.ops : []).doc.block.n4).toMatchObject({ to: [{ node: 'n1' }] })
+    expect(apply(BOARD, back.kind === 'link' ? back.ops : []).doc.block.get('n4')).toMatchObject({ to: [{ node: 'n1' }] })
   })
 
   it('however it bends, when most of it lies outside the two', () => {
@@ -184,10 +184,10 @@ describe('a stroke written on a step', () => {
     // The same place, on the bare board: a block of its own, on no step.
     const free = placeStroke(BOARD, 'p1', inside, { ...at, on: null })
     expect(free.block).toBe('k9')
-    expect(apply(BOARD, free.ops).doc.block.k9).not.toHaveProperty('on')
+    expect(apply(BOARD, free.ops).doc.block.get('k9')).not.toHaveProperty('on')
     // On another step: a block of its own on that step.
     const other = placeStroke(BOARD, 'p1', { pts: [500, 3000, 128, 1500, 3100, 128], ...pen }, { ...at, on: 'n2' })
-    expect(apply(BOARD, other.ops).doc.block.k9).toMatchObject({ type: 'ink', on: 'n2' })
+    expect(apply(BOARD, other.ops).doc.block.get('k9')).toMatchObject({ type: 'ink', on: 'n2' })
     // A page of a note, as ever: no step to keep apart.
     expect(placeStroke(BOARD, 'p1', inside, at).block).toBe('k1')
   })

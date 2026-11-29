@@ -192,7 +192,7 @@ function mostOf(ways: readonly Flow[]): Flow | undefined {
 
 /** The nodes of a page, in the order the page lists them. */
 export function nodesOn(doc: Doc, pageId: Id): NodeBlock[] {
-  return (doc.page[pageId]?.free ?? []).map((id) => doc.block[id]).filter((block): block is NodeBlock => block?.type === 'node')
+  return (doc.page[pageId]?.free ?? []).map((id) => doc.block.get(id)).filter((block): block is NodeBlock => block?.type === 'node')
 }
 
 /** The way a board's flowchart runs, from where its links lead: down when it has none. */
@@ -317,7 +317,7 @@ export function layoutChart(nodes: readonly ({ key: string } & Size)[], links: r
 /** The boxes of everything placed on a page: a frame at least a line tall, since its height is written as it is drawn. */
 function boxesOn(doc: Doc, pageId: Id, except: ReadonlySet<Id> = new Set()): Box[] {
   return (doc.page[pageId]?.free ?? []).flatMap((id) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     // An area is where things are printed from, not a thing in the way: what is placed may go inside it.
     if (!block || except.has(id) || !('page' in block) || block.type === 'area') return []
     return [{ x: block.x, y: block.y, w: block.w, h: block.type === 'frame' ? Math.max(block.h, 600) : block.h }]
@@ -373,7 +373,7 @@ export function moveOps(doc: Doc, ids: Iterable<Id>, dx: number, dy: number): Op
   const nodes = new Set(ids)
   if (dx === 0 && dy === 0) return []
   const ops: Op[] = []
-  for (const block of Object.values(doc.block)) {
+  for (const block of doc.block.list()) {
     const moves = (block.type === 'node' && nodes.has(block.id)) || (block.type === 'ink' && block.on !== undefined && nodes.has(block.on))
     if (moves && 'page' in block) ops.push({ op: 'move', id: block.id, to: { page: block.page, x: block.x + dx, y: block.y + dy } })
   }
@@ -412,7 +412,7 @@ export interface NewStep {
  * never taken: the new step goes aside until it is clear. One change; `id` is the new node's.
  */
 export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewStep, newId: () => Id): { ops: Op[]; id: Id } {
-  const node = doc.block[ref]
+  const node = doc.block.get(ref)
   if (node?.type !== 'node') throw new ValidationError('wrong_type', `${ref} is not a step of a flowchart: a new step goes after or before a node of the board.`, { got: ref })
   const nodes = nodesOn(doc, node.page)
   const byId = new Map(nodes.map((each) => [each.id, each]))
@@ -471,7 +471,7 @@ export function stepOps(doc: Doc, ref: Id, side: 'after' | 'before', step: NewSt
 
   // Never on something else: aside, a step at a time, until it is clear of everything as the moves leave it.
   const others = (doc.page[node.page]?.free ?? []).flatMap((each) => {
-    const block = doc.block[each]
+    const block = doc.block.get(each)
     if (!block || !('page' in block)) return []
     const by = moved.get(block.type === 'ink' && block.on !== undefined ? block.on : each) ?? { dx: 0, dy: 0 }
     return [{ x: block.x + by.dx, y: block.y + by.dy, w: block.w, h: block.type === 'frame' ? Math.max(block.h, 600) : block.h }]

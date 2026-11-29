@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, boardLinks, compileNote, createDoc, fromFiles, idTaken, merge, outline, parseDoc, readBlocks, sameContent, SCHEMA_VERSION, toFiles, writtenVersion, type Block, type Doc, type Op } from '../src/index.js'
 import { BOARD, PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 const page = BOARD.pages[0]!
 /** An area as `add` takes it, round the whole chart of the board. */
@@ -23,7 +23,7 @@ const added = (ops: readonly Op[]): Extract<Block, { type: 'area' }> => {
 describe('file format version 7', () => {
   it('is the version, and opens a version 6 note unchanged but for its version', () => {
     expect(SCHEMA_VERSION).toBe(7)
-    expect(parseDoc({ ...structuredClone(BOARD), v: 6 })).toEqual({ ...BOARD, v: 7 })
+    expect(parseDoc({ ...asJson(BOARD), v: 6 })).toEqual({ ...BOARD, v: 7 })
   })
 
   it('is written only for a board with an area: every other note is written as version 6, as before', () => {
@@ -37,7 +37,7 @@ describe('file format version 7', () => {
 
   it('keeps an area through saving and opening, at the back of the board', () => {
     const back = fromFiles(toFiles(withArea))
-    expect(back.block.a1).toEqual(withArea.block.a1)
+    expect(back.block.get('a1')).toEqual(withArea.block.get('a1'))
     expect(back.page[page]!.free[0]).toBe('a1')
   })
 
@@ -55,14 +55,14 @@ describe('file format version 7', () => {
       expect(sameContent(apply(done.doc, done.inverse).doc, doc)).toBe(true)
       doc = done.doc
     }
-    expect(doc.block.a1).toBeUndefined()
+    expect(doc.block.get('a1')).toBeUndefined()
   })
 
   it('takes nothing with an area taken away, and moves nothing with one moved or sized', () => {
     const moved = apply(withArea, [{ op: 'move', id: 'a1', to: { page, x: 4000, y: 3000, w: 9000, h: 9000 } }]).doc
     const gone = apply(withArea, [{ op: 'remove', id: 'a1' }]).doc
     for (const after of [moved, gone])
-      for (const [id, block] of Object.entries(withArea.block)) if (id !== 'a1') expect(after.block[id]).toBe(block)
+      for (const [id, block] of withArea.block.pairs()) if (id !== 'a1') expect(after.block.get(id)).toBe(block)
   })
 
   it('sits only on a board’s endless page, has a width and a height, and a name of one line', () => {
@@ -71,7 +71,7 @@ describe('file format version 7', () => {
     expect(() => apply(BOARD, [{ op: 'add', block: area('a1', { name: 'Week\n1' }) }])).toThrow(/one line/u)
     expect(() => apply(BOARD, [{ op: 'add', block: area('a1', { name: 'x'.repeat(81) }) }])).toThrow()
     // Sized by update as any block placed on a page is, never to nothing.
-    expect(apply(withArea, [{ op: 'update', id: 'a1', set: { w: 100 } }]).doc.block.a1).toMatchObject({ w: 100 })
+    expect(apply(withArea, [{ op: 'update', id: 'a1', set: { w: 100 } }]).doc.block.get('a1')).toMatchObject({ w: 100 })
     expect(() => apply(withArea, [{ op: 'update', id: 'a1', set: { w: 0 } }])).toThrow(/a width and a height/u)
   })
 
@@ -93,7 +93,7 @@ describe('file format version 7', () => {
   })
 
   it('board: area draws one round what is chosen, a block named, the view, or else everything, behind everything', () => {
-    const [n1, n2, n3] = [BOARD.block.n1!, BOARD.block.n2!, BOARD.block.n3!] as { x: number; y: number; w: number; h: number }[]
+    const [n1, n2, n3] = [BOARD.block.get('n1')!, BOARD.block.get('n2')!, BOARD.block.get('n3')!] as { x: number; y: number; w: number; h: number }[]
     const chosen = added(run(BOARD, { words: 'Week 1' }, { chosen: ['n1', 'n2'] }).ops)
     expect(chosen).toMatchObject({ name: 'Week 1', x: Math.min(n1!.x, n2!.x) - 1000, y: n1!.y - 1000, w: Math.max(n1!.x + n1!.w, n2!.x + n2!.w) - Math.min(n1!.x, n2!.x) + 2000, h: n2!.y + n2!.h - n1!.y + 2000 })
     expect(added(run(BOARD, { block: 'n3' }).ops)).toMatchObject({ x: n3!.x - 1000, y: n3!.y - 1000, w: n3!.w + 2000, h: n3!.h + 2000 })
@@ -125,7 +125,7 @@ describe('file format version 7', () => {
     const renamed = apply(withArea, [{ op: 'update', id: 'a1', set: { name: 'Week 2' } }]).doc
     const moved = apply(withArea, [{ op: 'move', id: 'a1', to: { page, x: 4000, y: 3000 } }]).doc
     const both = merge(renamed, moved, { base: withArea, first: 'mine' }).doc
-    expect(both.block.a1).toMatchObject({ name: 'Week 2', x: 4000, y: 3000 })
+    expect(both.block.get('a1')).toMatchObject({ name: 'Week 2', x: 4000, y: 3000 })
     expect(made).toBe(1)
   })
 })

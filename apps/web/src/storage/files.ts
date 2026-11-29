@@ -23,7 +23,7 @@ interface Permitted {
 
 /** The note as file bytes, with the pictures its image blocks show. Pictures it no longer shows are left out. */
 export async function noteBytes(doc: Doc, assets: AssetStore): Promise<Uint8Array> {
-  const shown = new Set(Object.values(doc.block).flatMap((block) => (block.type === 'image' ? [block.asset] : [])))
+  const shown = new Set(doc.block.list().flatMap((block) => (block.type === 'image' ? [block.asset] : [])))
   const bytes: Record<string, Uint8Array> = {}
   for (const hash of shown) {
     const blob = assets.blob(hash)

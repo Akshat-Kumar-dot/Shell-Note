@@ -11,7 +11,7 @@ const edit = (doc: Doc, ops: unknown, baseRev = doc.rev): Doc => {
   if (!done.result) throw new Error('The edit changed nothing.')
   validateDoc(done.result.doc)
   // One change, undone exactly.
-  expect(Object.keys(apply(done.result.doc, done.result.inverse).doc.block).sort()).toEqual(Object.keys(doc.block).sort())
+  expect(apply(done.result.doc, done.result.inverse).doc.block.ids().sort()).toEqual(doc.block.ids().sort())
   return done.result.doc
 }
 /** The error an edit is refused with. */
@@ -24,8 +24,8 @@ function refusal(run: () => unknown): ValidationError {
   }
   throw new Error('The edit was not refused.')
 }
-const node = (doc: Doc, id: string): NodeBlock => doc.block[id] as NodeBlock
-const added = (before: Doc, after: Doc): NodeBlock[] => Object.values(after.block).filter((block): block is NodeBlock => block.type === 'node' && before.block[block.id] === undefined)
+const node = (doc: Doc, id: string): NodeBlock => doc.block.get(id) as NodeBlock
+const added = (before: Doc, after: Doc): NodeBlock[] => after.block.list().filter((block): block is NodeBlock => block.type === 'node' && before.block.get(block.id) === undefined)
 const apart = (a: NodeBlock, b: NodeBlock): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
 
 describe('a link', () => {
@@ -34,7 +34,7 @@ describe('a link', () => {
     expect(node(after, 'n4').to).toEqual([{ node: 'n1', label: 'again' }])
     expect(outline(after)).toContain('n4 pill Publish → n1 again')
     // Nothing else changed.
-    for (const id of ['n1', 'n2', 'n3', 'k1', 'f1', 't1']) expect({ ...after.block[id], r: 0 }).toEqual({ ...BOARD.block[id], r: 0 })
+    for (const id of ['n1', 'n2', 'n3', 'k1', 'f1', 't1']) expect({ ...after.block.get(id), r: 0 }).toEqual({ ...BOARD.block.get(id), r: 0 })
   })
 
   it('sent again for the same two steps, is that link changed in its place; with on: false, taken away', () => {
@@ -70,7 +70,7 @@ describe('a link', () => {
   it('does not touch a step changed since the board was read', () => {
     // n3 last changed at rev 2.
     expect(refusal(() => editById({ doc: BOARD, ops: [{ op: 'link', from: 'n3', to: 'n1' }], baseRev: 1 })).code).toBe('stale')
-    expect(edit(BOARD, [{ op: 'link', from: 'n4', to: 'n3' }], 1).block.n4).toMatchObject({ to: [{ node: 'n3' }] })
+    expect(edit(BOARD, [{ op: 'link', from: 'n4', to: 'n3' }], 1).block.get('n4')).toMatchObject({ to: [{ node: 'n3' }] })
   })
 })
 
@@ -83,7 +83,7 @@ describe('a step added', () => {
     const down = node(after, 'n3').y - node(BOARD, 'n3').y
     expect(down).toBeGreaterThan(0)
     expect(node(after, 'n4').y - node(BOARD, 'n4').y).toBe(down)
-    expect((after.block.k1 as NodeBlock).y - (BOARD.block.k1 as NodeBlock).y).toBe(down)
+    expect((after.block.get('k1') as NodeBlock).y - (BOARD.block.get('k1') as NodeBlock).y).toBe(down)
     expect(outline(after)).toContain(`n2 box Write the draft → ${step!.id}`)
   })
 
@@ -99,7 +99,7 @@ describe('a step added', () => {
     const [step] = added(BOARD, after)
     expect(step).toMatchObject({ shape: 'circle', md: 'A loose idea' })
     expect(step!.to).toBeUndefined()
-    for (const there of Object.values(BOARD.block)) if (there.type === 'node') expect(apart(step!, there)).toBe(true)
+    for (const there of BOARD.block.list()) if (there.type === 'node') expect(apart(step!, there)).toBe(true)
   })
 
   it('is refused next to what is no step, "here" with a "ref", and on a note that is no board', () => {
@@ -119,7 +119,7 @@ describe('a whole flowchart', () => {
     expect(made.map((each) => [each.shape, each.md])).toEqual([['pill', 'Begin'], ['diamond', 'Ready?'], ['box', 'Go']])
     const [a, b, c] = made
     expect(b!.to).toEqual([{ node: c!.id, label: 'yes' }, { node: a!.id, label: 'no' }])
-    for (const one of made) for (const there of Object.values(BOARD.block)) if (there.type === 'node') expect(apart(one, there)).toBe(true)
+    for (const one of made) for (const there of BOARD.block.list()) if (there.type === 'node') expect(apart(one, there)).toBe(true)
   })
 
   it('is taken in a code fence, as models write it', () => {
@@ -171,7 +171,7 @@ describe('steps removed, and what a step does not do', () => {
   it('takes the links to a removed step and the ink on it, alone or named with it', () => {
     for (const ids of [['n3'], ['n3', 'k1']]) {
       const after = edit(BOARD, [{ op: 'delete', ids }])
-      expect([after.block.n3, after.block.k1]).toEqual([undefined, undefined])
+      expect([after.block.get('n3'), after.block.get('k1')]).toEqual([undefined, undefined])
       expect(node(after, 'n2').to).toBeUndefined()
     }
   })
@@ -183,7 +183,7 @@ describe('steps removed, and what a step does not do', () => {
 
   it('words, a formula or a table put "here" on a board go where it has room', () => {
     const after = edit(BOARD, [{ op: 'insert', at: 'here', kind: 'text', content: 'Due on Friday' }])
-    const frame = Object.values(after.block).find((block) => block.type === 'frame' && BOARD.block[block.id] === undefined)!
+    const frame = after.block.list().find((block) => block.type === 'frame' && BOARD.block.get(block.id) === undefined)!
     expect(frame).toMatchObject({ type: 'frame' })
     expect(outline(after)).toContain('p Due on Friday')
   })

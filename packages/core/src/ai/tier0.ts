@@ -96,7 +96,7 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
   // "the heading" points at the selection. If the selection is not that kind of block, the
   // request means something tier 0 cannot see, so the model takes it.
   for (const match of text.matchAll(POINTER)) {
-    if (!aliases.selected.every((s) => isKind(match[1]!, doc.block[s.id]!) === true)) return undefined
+    if (!aliases.selected.every((s) => isKind(match[1]!, doc.block.get(s.id)!) === true)) return undefined
   }
   text = text.replace(POINTER, ' ')
   // A colour code ("make it #e0563a") is one word of the vocabulary (v1.1).
@@ -143,7 +143,7 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
     }
   }
 
-  const blocks = aliases.selected.map((s) => ({ alias: s.alias, block: doc.block[s.id]! }))
+  const blocks = aliases.selected.map((s) => ({ alias: s.alias, block: doc.block.get(s.id)! }))
   // Tier 0 never guesses: styles and marks apply to text, and colour also to handwriting.
   const textOnly = blocks.every((b) => b.block.type === 'text')
   const colourOnly = Object.keys(style).every((key) => key === 'color') && !step

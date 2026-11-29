@@ -33,7 +33,7 @@ export function inkBlocks(doc: Doc, page: Id): InkBlock[] {
   const free = doc.page[page]?.free ?? []
   const out: InkBlock[] = []
   for (let i = free.length - 1; i >= 0; i--) {
-    const block = doc.block[free[i]!]
+    const block = doc.block.get(free[i]!)
     if (block?.type === 'ink') out.push(block)
   }
   return out

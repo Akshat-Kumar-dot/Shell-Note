@@ -45,7 +45,7 @@ async function kept(page: Page): Promise<void> {
 }
 
 function note(page: Page): Promise<unknown> {
-  return page.evaluate(() => window.__shellnote!.doc)
+  return page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as unknown)
 }
 
 /** A note with a title, a heading, a list, a table and a picture, made by typing and pasting. */

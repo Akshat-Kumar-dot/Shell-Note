@@ -129,7 +129,7 @@ export function userPrompt(input: CallInput): string {
 
   if (aliases.selected.length > 0) {
     lines.push('SELECTED')
-    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words) : blockLine(doc.block[id]!, 300)}`)
+    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words) : blockLine(doc.block.get(id)!, 300)}`)
   }
   if (selection.here) {
     const here = selection.here
@@ -144,7 +144,7 @@ export function userPrompt(input: CallInput): string {
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block[near.id]!, 80)}`)
+    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   if (input.recent && input.recent.length > 0 && refersBack(input.instruction)) lines.push('EARLIER', ...input.recent.slice(-2))
@@ -195,7 +195,7 @@ export function blockLine(block: Block, max: number): string {
  * words "stays at rest" in: "An object at rest stays at rest unless a force…"
  */
 export function wordsLine(doc: Doc, words: WordRange, around = 50): string {
-  const text = textOf(doc.block[words.block])
+  const text = textOf(doc.block.get(words.block))
   let from = Math.max(0, words.start - around)
   let to = Math.min(text.length, words.end + around)
   if (from > 0) from = text.lastIndexOf(' ', from) + 1
@@ -218,10 +218,10 @@ function hereAnchor(selection: Selection): string | undefined {
 
 function pageOf(doc: Doc, id: string | undefined): string | undefined {
   if (id === undefined) return undefined
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   if (!block) return doc.page[id] ? id : undefined
   if ('page' in block) return block.page
-  const frame = doc.block[block.parent]
+  const frame = doc.block.get(block.parent)
   return frame && 'page' in frame ? frame.page : undefined
 }
 

@@ -235,7 +235,7 @@ export class EditorStore {
     this.#doc = result.doc
     this.#history = rebase(this.#history, before, result.doc)
     // What is selected may be gone now.
-    const there = (id: Id): boolean => Object.hasOwn(result.doc.block, id)
+    const there = (id: Id): boolean => result.doc.block.has(id)
     const { blocks, range, words, here } = this.#selection
     const hereStays = here === undefined || ('parent' in here ? there(here.parent) : Object.hasOwn(result.doc.page, here.page))
     if (blocks.some((id) => !there(id)) || (range && !there(range.block)) || words?.some((word) => !there(word.block)) || !hereStays) {

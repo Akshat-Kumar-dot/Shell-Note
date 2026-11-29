@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { apply, idTaken, pack, toMarkdown, unpack, validateDoc, type Block, type Doc, type Stroke } from '../src/index.js'
 import { toText } from '../src/export/text.js'
 import { PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 const HASH = 'a1b2c3d4'
 const pm = { m: 'pp000001', at: 1_762_000_000_000, place: { address: 'https://example.com/private?key=sekret' }, pic: HASH }
@@ -35,16 +35,16 @@ describe('what is kept of a program', () => {
     expectError(() => pack(doc, others), 'bad_doc', new RegExp(HASH, 'u'))
     const bytes = new Uint8Array([1, 2, 3, 4])
     const opened = unpack(pack(doc, { ...others, [HASH]: bytes }))
-    expect(opened.doc.block.k9).toEqual(doc.block.k9)
+    expect(opened.doc.block.get('k9')).toEqual(doc.block.get('k9'))
     expect(opened.assets[HASH]).toEqual(bytes)
   })
 
   it('is checked when a note is read: a stroke’s program and its picture must be there', () => {
     expect(validateDoc(written())).toBeTruthy()
-    const noProgram = structuredClone(written())
+    const noProgram = asJson(written())
     delete noProgram.programs
     expectError(() => validateDoc(noProgram), 'bad_doc', /program pp000001/u)
-    const noPicture = structuredClone(written())
+    const noPicture = asJson(written())
     delete noPicture.asset[HASH]
     expectError(() => validateDoc(noPicture), 'bad_doc', /asset a1b2c3d4/u)
   })

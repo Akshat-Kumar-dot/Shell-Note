@@ -70,7 +70,7 @@ type Area = Extract<Here, { page: Id }>
 /** The block a press landed on: a line of text, a picture, a table, a formula; not a frame, which only holds them. */
 function blockUnder(doc: Doc, target: Element): Id | undefined {
   const id = target.closest<HTMLElement>('[data-id]')?.dataset.id
-  const block = id === undefined ? undefined : doc.block[id]
+  const block = id === undefined ? undefined : doc.block.get(id)
   return block && block.type !== 'frame' ? block.id : undefined
 }
 
@@ -372,7 +372,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
         if (e.type === 'pointercancel' || !store.doc.page[pageId]) return
         if (!dragged) {
           // A click, not a box: it chooses the block under it, or with Shift adds it or lets it go.
-          if (hit === undefined || !store.doc.block[hit]) return
+          if (hit === undefined || !store.doc.block.get(hit)) return
           const blocks = !event.shiftKey ? [hit] : before.includes(hit) ? before.filter((id) => id !== hit) : [...before, hit]
           store.select({ blocks }, 'objects')
           return

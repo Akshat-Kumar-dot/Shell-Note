@@ -42,7 +42,7 @@ export function pictureSize(meta: NewPicture['meta'], page: Pick<SizedPage, 'w' 
 export function pictureOps(doc: Doc, pictures: readonly NewPicture[], spot: PictureSpot, heights: Readonly<Record<Id, number>> = {}): Op[] {
   const ops: Op[] = []
   const fresh = new Set<Id>()
-  const start = 'frame' in spot ? Math.min(spot.at, (doc.block[spot.frame] as Frame).kids.length) : 0
+  const start = 'frame' in spot ? Math.min(spot.at, (doc.block.get(spot.frame) as Frame).kids.length) : 0
   let layout = withHeights(doc, heights)
   pictures.forEach((picture, i) => {
     const step: Op[] = []
@@ -80,13 +80,13 @@ function centredOn(page: SizedPage, x: number, y: number, w: number, h: number):
 /** The document with frames as tall as they are drawn, for finding free space. */
 function withHeights(doc: Doc, heights: Readonly<Record<Id, number>>): Doc {
   const taller = Object.entries(heights).filter(([id, h]) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     return block?.type === 'frame' && h > block.h
   })
   if (taller.length === 0) return doc
-  const block = { ...doc.block }
-  for (const [id, h] of taller) block[id] = { ...(block[id] as Frame), h: Math.round(h) }
-  return { ...doc, block }
+  const block = doc.block.edit()
+  for (const [id, h] of taller) block.set(id, { ...(block.get(id) as Frame), h: Math.round(h) })
+  return { ...doc, block: block.freeze() }
 }
 
 /** The height of each frame on a page as drawn, in document units, when the page is on screen. */
@@ -97,7 +97,7 @@ export function drawnHeights(doc: Doc, pageId: Id): Record<Id, number> {
   const unitsPerPx = page.w / sheet.getBoundingClientRect().width
   const out: Record<Id, number> = {}
   for (const id of page.free) {
-    if (doc.block[id]?.type !== 'frame') continue
+    if (doc.block.get(id)?.type !== 'frame') continue
     const frame = sheet.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(id)}"]`)
     if (frame) out[id] = frame.getBoundingClientRect().height * unitsPerPx
   }
@@ -108,7 +108,7 @@ export function drawnHeights(doc: Doc, pageId: Id): Record<Id, number> {
 export function caretSpot(store: EditorStore): { frame: Id; at: number } | undefined {
   const editor = activeEditor.get()
   const frameId = activeEditor.frame()
-  const frame = frameId === undefined ? undefined : store.doc.block[frameId]
+  const frame = frameId === undefined ? undefined : store.doc.block.get(frameId)
   return editor?.isFocused && frame?.type === 'frame' ? { frame: frame.id, at: caretIndex(editor.state, frame.kids.length) } : undefined
 }
 
@@ -116,7 +116,7 @@ export function caretSpot(store: EditorStore): { frame: Id; at: number } | undef
 export function lastCaretSpot(store: EditorStore): { frame: Id; at: number } | undefined {
   const editor = activeEditor.get()
   const frameId = activeEditor.frame()
-  const frame = frameId === undefined ? undefined : store.doc.block[frameId]
+  const frame = frameId === undefined ? undefined : store.doc.block.get(frameId)
   return editor && frame?.type === 'frame' ? { frame: frame.id, at: caretIndex(editor.state, frame.kids.length) } : undefined
 }
 
@@ -129,7 +129,7 @@ export function pictureSpot(store: EditorStore): PictureSpot {
   const caret = caretSpot(store)
   if (caret) return caret
   const { selection } = store
-  const chosen = selection.blocks.some((id) => store.doc.block[id] !== undefined) || selection.here !== undefined
+  const chosen = selection.blocks.some((id) => store.doc.block.get(id) !== undefined) || selection.here !== undefined
   const page = chosen ? currentPage(store.doc, selection) : store.pageInView
   return { page: page !== undefined && store.doc.page[page] ? page : store.doc.pages[0]! }
 }
@@ -166,7 +166,7 @@ export async function addPictures(store: EditorStore, files: readonly Blob[], sp
   }
   const doc = store.doc
   // The frame or page may have gone while the pictures were read.
-  const there = 'frame' in spot ? doc.block[spot.frame]?.type === 'frame' : sizedPage(doc.page[spot.page]) !== undefined
+  const there = 'frame' in spot ? doc.block.get(spot.frame)?.type === 'frame' : sizedPage(doc.page[spot.page]) !== undefined
   if (pictures.length === 0 || !there) return []
   const ops = pictureOps(doc, pictures, spot, 'page' in spot ? drawnHeights(doc, spot.page) : {})
   store.apply(ops, { origin: 'pictures' })

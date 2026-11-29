@@ -90,7 +90,7 @@ const selectedAlias = (body: Body): string => /^SELECTED\n(\S+)/mu.exec(asked(bo
 const choosing = (body: Body): boolean => body.response_format !== undefined
 
 function note(page: Page): Promise<Doc> {
-  return page.evaluate(() => structuredClone(window.__shellnote!.doc) as unknown as Doc)
+  return page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as Doc)
 }
 
 /**
@@ -151,8 +151,8 @@ async function inBox(page: Page, id: string, box: Area): Promise<boolean> {
   return page.evaluate(
     ({ id, box }) => {
       const doc = window.__shellnote!.doc
-      const block = doc.block[id] as unknown as { parent?: string; x?: number; y?: number; w?: number }
-      const placed = (block.parent ? doc.block[block.parent] : block) as unknown as { page: string; x: number; y: number; w: number }
+      const block = doc.block.get(id) as unknown as { parent?: string; x?: number; y?: number; w?: number }
+      const placed = (block.parent ? doc.block.get(block.parent) : block) as unknown as { page: string; x: number; y: number; w: number }
       return placed.page === box.page && placed.x >= box.x && placed.y >= box.y && placed.x + placed.w <= box.x + box.w && placed.y < box.y + box.h
     },
     { id, box },

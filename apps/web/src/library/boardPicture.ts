@@ -63,7 +63,7 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
   const blocks: FreeBlock[] = []
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const id of page.free) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block) || block.type === 'area') continue
     blocks.push(block)
     left = Math.min(left, block.x)
@@ -137,7 +137,7 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
       g.beginPath()
       for (const node of nodes)
         for (const link of node.to ?? []) {
-          const to = doc.block[link.node]
+          const to = doc.block.get(link.node)
           if (to?.type !== 'node') continue
           g.moveTo(X(node.x + node.w / 2), Y(node.y + node.h / 2))
           g.lineTo(X(to.x + to.w / 2), Y(to.y + to.h / 2))
@@ -234,7 +234,7 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
       } else if (block.type === 'frame') {
         // A text box: its words, as words or grey bars.
         const text = block.kids
-          .map((id) => doc.block[id])
+          .map((id) => doc.block.get(id))
           .flatMap((kid) => (kid?.type === 'text' ? [plainText(parseInline(kid.md))] : []))
           .join(' ')
         const box = { x: X(block.x), y: Y(block.y), w: block.w * scale, h: Math.max(block.h, 900) * scale }

@@ -12,7 +12,7 @@ function edit(state: { doc: Doc; history: History }, ops: Op[], key?: string, at
 }
 
 const type = (at: number, ins: string): Op => ({ op: 'splice', id: 't1', field: 'md', at, del: 0, ins })
-const md = (doc: Doc, id: string) => (doc.block[id] as { md: string }).md
+const md = (doc: Doc, id: string) => (doc.block.get(id) as { md: string }).md
 
 describe('undo and redo', () => {
   it('undo goes back, redo goes forward again', () => {
@@ -21,7 +21,7 @@ describe('undo and redo', () => {
     state = edit(state, [{ op: 'update', id: 't1', set: { role: 'h1' } }])
 
     const back1 = undo(state.history, state.doc)!
-    expect(back1.doc.block.t1).toMatchObject({ role: 'h2' })
+    expect(back1.doc.block.get('t1')).toMatchObject({ role: 'h2' })
     const back2 = undo(back1.history, back1.doc)!
     expect(content(back2.doc)).toStrictEqual(content(base))
     expect(undo(back2.history, back2.doc)).toBeNull()
@@ -75,7 +75,7 @@ describe('merging', () => {
     expect(state.history.done).toHaveLength(2)
     const back = undo(state.history, state.doc)!
     expect(md(back.doc, 't1')).toBe("Newton's laws")
-    expect(back.doc.block.m1).toBeDefined()
+    expect(back.doc.block.get('m1')).toBeDefined()
   })
 
   it('typing after an undo or redo starts a new step', () => {

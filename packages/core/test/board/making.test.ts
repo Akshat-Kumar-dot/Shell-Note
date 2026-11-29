@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { apply, boardLinks, drawnBox, joinNewOps, joinOps, linkRoute, moveEndOps, newStepOp, nodeSize, portOf, toDot, type NodeBlock } from '../../src/index.js'
 import { BOARD } from '../fixtures/index.js'
 
-const node = (doc: typeof BOARD, id: string): NodeBlock => doc.block[id] as NodeBlock
+const node = (doc: typeof BOARD, id: string): NodeBlock => doc.block.get(id) as NodeBlock
 const middle = (box: { x: number; y: number; w: number; h: number }) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
 
 describe('a step drawn by hand', () => {
@@ -38,7 +38,7 @@ describe('a link drawn by hand', () => {
   it('joins one step to another, and nothing when they are one step, joined so already, or not both steps', () => {
     const ops = joinOps(BOARD, 'n4', 'n1')
     expect(ops).toEqual([{ op: 'update', id: 'n4', set: { to: [{ node: 'n1' }] } }])
-    expect(apply(BOARD, ops).doc.block.n4).toMatchObject({ to: [{ node: 'n1' }] })
+    expect(apply(BOARD, ops).doc.block.get('n4')).toMatchObject({ to: [{ node: 'n1' }] })
     expect(joinOps(BOARD, 'n1', 'n1')).toEqual([])
     expect(joinOps(BOARD, 'n1', 'n2')).toEqual([])
     expect(joinOps(BOARD, 'n1', 'f1')).toEqual([])

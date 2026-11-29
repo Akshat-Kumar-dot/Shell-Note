@@ -101,6 +101,6 @@ export function mergeOptions(mine: Lineage, theirs: Lineage): Pick<MergeOptions,
 
 /** The fingerprint of a note's content: the same for two notes that differ only in `rev` and each block's `r`. */
 export async function contentId(doc: Doc): Promise<string> {
-  const content = { ...doc, rev: 0, block: Object.fromEntries(Object.entries(doc.block).map(([id, block]) => [id, { ...block, r: 0 }])) }
+  const content = { ...doc, rev: 0, block: Object.fromEntries(doc.block.pairs().map(([id, block]) => [id, { ...block, r: 0 }])) }
   return (await hashBytes(strToU8(stable(content)))).slice(0, 32)
 }

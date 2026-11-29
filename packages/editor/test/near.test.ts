@@ -102,12 +102,12 @@ describe('what a board’s screen finds near its view', () => {
         expect(drawn).toEqual(boardLinks(doc, page))
         const free = doc.page[page]!.free
         for (const area of areas) {
-          expect(drawing.blocksIn(area)).toEqual(free.filter((id) => overlaps(boxOf(doc.block[id] as FreeBlock), area)))
+          expect(drawing.blocksIn(area)).toEqual(free.filter((id) => overlaps(boxOf(doc.block.get(id) as FreeBlock), area)))
           expect(drawing.linksIn(area)).toEqual(drawn.filter((link) => overlaps(linkBox(link), area)))
           for (const point of [{ x: area.x, y: area.y }, { x: area.x + area.w / 2, y: area.y + area.h / 2 }]) expect(drawing.stepAt(doc, point.x, point.y)?.id).toBe(nodeAt(doc, page, point.x, point.y)?.id)
         }
         const id = free[random(free.length - 1)]!
-        const block = doc.block[id] as FreeBlock
+        const block = doc.block.get(id) as FreeBlock
         const ops: Op[] = random(3) === 0 && block.type === 'node' && free.length > 2 ? [{ op: 'remove', id }] : [{ op: 'move', id, to: { page, x: block.x + (random(60) - 30) * 300, y: block.y + (random(60) - 30) * 300 } }]
         try {
           doc = apply(doc, ops).doc

@@ -30,7 +30,7 @@ function blue(selection: Selection = HEADING): string {
   return JSON.stringify({ ops: [{ op: 'style', ids: [alias], set: [{ color: 'blue' }] }] })
 }
 
-const colour = (store: EditorStore, id: string): string | undefined => (store.doc.block[id] as TextBlock).style?.color
+const colour = (store: EditorStore, id: string): string | undefined => (store.doc.block.get(id) as TextBlock).style?.color
 
 function chosen(selection: Selection = HEADING): EditorStore {
   const store = new EditorStore(PHYSICS)
@@ -62,7 +62,7 @@ describe('an AI edit from the editor', () => {
     expect(edit.entry).toMatchObject({ result: 'failed', error: STALE })
     expect(edit.undo).toBeUndefined()
     expect(colour(store, 't1')).toBeUndefined()
-    expect((store.doc.block.t1 as TextBlock).md).toBe("Newton's three laws")
+    expect((store.doc.block.get('t1') as TextBlock).md).toBe("Newton's three laws")
   })
 
   it('still applies when only another block changed meanwhile', async () => {
@@ -114,7 +114,7 @@ describe('an AI edit from the editor', () => {
     store.apply([{ op: 'update', id: 'm1', set: { tex: 'F = ma' } }], { origin: 'typing' })
     expect(undoEdit(store, edit.undo!)).toBe(true)
     expect(colour(store, 't1')).toBeUndefined()
-    expect((store.doc.block.m1 as { tex: string }).tex).toBe('F = ma')
+    expect((store.doc.block.get('m1') as { tex: string }).tex).toBe('F = ma')
 
     const again = await aiEdit(store, { instruction: 'make the heading blue', model: model([blue()]), tier0: false })
     store.apply([{ op: 'update', id: 't1', set: { md: 'Laws' } }], { origin: 'typing' })
@@ -152,8 +152,8 @@ describe('Ask', () => {
     expect(store.canUndo).toBe(false)
 
     expect(insertAnswer(store, asked.answer, { blocks: ['t2'] })).toBe(true)
-    const kids = (store.doc.block.f1 as { kids: string[] }).kids
-    const after = kids.slice(kids.indexOf('t2') + 1, kids.indexOf('t2') + 4).map((id) => store.doc.block[id] as TextBlock)
+    const kids = (store.doc.block.get('f1') as { kids: string[] }).kids
+    const after = kids.slice(kids.indexOf('t2') + 1, kids.indexOf('t2') + 4).map((id) => store.doc.block.get(id) as TextBlock)
     expect(after.map((block) => [block.role, block.md])).toEqual([
       ['p', 'Inertia keeps things as they are.'],
       ['li', 'at rest'],

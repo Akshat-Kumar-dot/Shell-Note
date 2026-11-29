@@ -35,11 +35,11 @@ function wordsOf(page: Page, text: string): Promise<Box> {
 }
 
 function texts(page: Page): Promise<string[]> {
-  return page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'text' ? [(b as { md: string }).md] : [])))
+  return page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'text' ? [(b as { md: string }).md] : [])))
 }
 
 function idOf(page: Page, text: string): Promise<string> {
-  return page.evaluate((text) => Object.values(window.__shellnote!.doc.block).find((b) => b.type === 'text' && (b as { md: string }).md === text)!.id, text)
+  return page.evaluate((text) => window.__shellnote!.doc.block.list().find((b) => b.type === 'text' && (b as { md: string }).md === text)!.id, text)
 }
 
 async function useTool(page: Page, name: 'Type' | 'Select'): Promise<void> {

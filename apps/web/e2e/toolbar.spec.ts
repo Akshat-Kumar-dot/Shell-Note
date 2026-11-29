@@ -8,8 +8,8 @@ type Block = { id: string; role?: string; md?: string; done?: true; style?: Reco
 function blocks(page: Page): Promise<Block[]> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = doc.block[doc.page[doc.pages[0]!]!.free[0]!] as unknown as { kids: string[] }
-    return frame.kids.map((id) => doc.block[id] as unknown as Block)
+    const frame = doc.block.get(doc.page[doc.pages[0]!]!.free[0]!) as unknown as { kids: string[] }
+    return frame.kids.map((id) => doc.block.get(id) as unknown as Block)
   })
 }
 

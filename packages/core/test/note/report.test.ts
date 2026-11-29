@@ -39,7 +39,7 @@ describe('the change report', () => {
 
   it('warns of a new overlap, and says when one is gone', () => {
     const page = MIXED.pages[0]!
-    const mf = MIXED.block.mf as unknown as { x: number; y: number }
+    const mf = MIXED.block.get('mf') as unknown as { x: number; y: number }
     const over = apply(MIXED, [{ op: 'add', block: { id: 'zz', r: 0, type: 'math', page, x: mf.x, y: mf.y, w: 3000, h: 1000, tex: 'E = mc^2' } }]).doc
     expect(changeReport(MIXED, over)).toContain('⚠ mf overlaps zz now')
     expect(changeReport(over, MIXED)).toContain('mf no longer overlaps zz')

@@ -14,8 +14,9 @@ function served(doc: Doc, ops: unknown[], at: number): { doc: Doc; item: { entry
   const result = editById({ doc, ops, baseRev: doc.rev }).result!
   const after: Record<string, string | null> = {}
   for (const id of result.changed) {
-    if (result.doc.block[id]) after[id] = blockPrint(result.doc.block[id])
-    else if (doc.block[id]) after[id] = null
+    const block = result.doc.block.get(id)
+    if (block) after[id] = blockPrint(block)
+    else if (doc.block.get(id)) after[id] = null
   }
   return { doc: result.doc, item: { entry: entry(at), undo: { inverse: result.inverse, rev: result.doc.rev, after } } }
 }
@@ -23,7 +24,7 @@ function served(doc: Doc, ops: unknown[], at: number): { doc: Doc; item: { entry
 /** This device's copy after it took in the server's: the same note, under its own count of changes. */
 const takenIn = (mine: Doc, theirs: Doc): Doc => become(mine, theirs).doc
 /** The app's copy, some changes of its own ahead of the server's count. */
-const APP = apply(apply(PHYSICS, [{ op: 'update', id: 't2', set: { md: 'x' } }]).doc, [{ op: 'update', id: 't2', set: { md: (PHYSICS.block.t2 as TextBlock).md } }]).doc
+const APP = apply(apply(PHYSICS, [{ op: 'update', id: 't2', set: { md: 'x' } }]).doc, [{ op: 'update', id: 't2', set: { md: (PHYSICS.block.get('t2') as TextBlock).md } }]).doc
 
 describe('the server\'s entries in a note\'s log', () => {
   it('join it once each, in the order things happened, and only when they are the server\'s', () => {
@@ -51,8 +52,8 @@ describe('an assistant\'s edit', () => {
     expect(mine.rev).not.toBe(edit.item.undo.rev)
     // Applied as the log's Undo applies it, the note is as it was.
     const back = apply(mine, item!.undo!.inverse, { baseRev: item!.undo!.rev }).doc
-    expect((back.block.t1 as TextBlock).style).toBeUndefined()
-    expect(Object.keys(back.block).sort()).toEqual(Object.keys(PHYSICS.block).sort())
+    expect((back.block.get('t1') as TextBlock).style).toBeUndefined()
+    expect(back.block.ids().sort()).toEqual(PHYSICS.block.ids().sort())
     // A column laid out again since (its height) does not stand in the way: its blocks are what must be as they were left.
     const laidOut = apply(mine, [{ op: 'update', id: 'f1', set: { h: 12345 } }]).doc
     expect(withAssistants([], [edit.item], laidOut)![0]!.undo).toBeDefined()

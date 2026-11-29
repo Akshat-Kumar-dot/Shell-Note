@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, fromFiles, parseDoc, SCHEMA_VERSION, toFiles, validateDoc, type Block, type Doc, type Stroke } from '../src/index.js'
 import { PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 const program = { id: 'pp000001', program: 'POWERPNT.EXE', title: 'Lecture 4.pptx - PowerPoint', places: [{ place: { slide: 256, n: 3 }, words: 'Waves carry energy' }] } as const
 
@@ -25,7 +25,7 @@ describe('file format version 4', () => {
   })
 
   it('opens a version 3 note unchanged but for its version', () => {
-    const old = { ...structuredClone(PHYSICS), v: 3 }
+    const old = { ...asJson(PHYSICS), v: 3 }
     expect(parseDoc(old)).toEqual({ ...PHYSICS, v: SCHEMA_VERSION })
   })
 
@@ -39,7 +39,7 @@ describe('file format version 4', () => {
     expect(validateDoc(doc)).toBe(doc)
     const back = fromFiles(toFiles(doc))
     expect(back.programs).toEqual([program])
-    expect(back.block.k9).toEqual(doc.block.k9)
+    expect(back.block.get('k9')).toEqual(doc.block.get('k9'))
   })
 
   it('refuses a place that is none of a program’s', () => {

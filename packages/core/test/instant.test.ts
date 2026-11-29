@@ -26,8 +26,8 @@ function note(): Doc {
 const NOTE = note()
 const edit = (id: string, instruction: string, acceptSuggestion = false) => runEdit({ doc: NOTE, selection: { blocks: [id] }, instruction, model: NO_MODEL, ...(acceptSuggestion ? { acceptSuggestion } : {}) })
 const preview = (id: string, instruction: string) => instantPreview({ doc: NOTE, selection: { blocks: [id] }, instruction })
-const words = (doc: Doc, id: string): string => plainText(parseInline((doc.block[id] as { md: string }).md))
-const rows = (doc: Doc): string[][] => (doc.block.tb as { rows: string[][] }).rows
+const words = (doc: Doc, id: string): string => plainText(parseInline((doc.block.get(id) as { md: string }).md))
+const rows = (doc: Doc): string[][] => (doc.block.get('tb') as { rows: string[][] }).rows
 
 describe('a request said any way runs its instant function, with no model', () => {
   it('find and replace, however it is put', async () => {
@@ -43,27 +43,27 @@ describe('a request said any way runs its instant function, with no model', () =
       expect(out, request).toMatchObject({ tier: 0, calls: 0, tokensIn: 0 })
       // Every match, each keeping its formatting.
       expect(words(out.doc, 'pa'), request).toBe('Akshat sold the most this quarter, and Akshat also led the team.')
-      expect((out.doc.block.pa as { md: string }).md).toContain('**Akshat**')
+      expect((out.doc.block.get('pa') as { md: string }).md).toContain('**Akshat**')
     }
   })
 
   it('a change of look inside a longer sentence', async () => {
     const red = await edit('hd', 'hey can you make this heading red because it is the important one')
-    expect(red.doc.block.hd).toMatchObject({ style: { color: 'red' } })
+    expect(red.doc.block.get('hd')).toMatchObject({ style: { color: 'red' } })
     // Three ways of saying "bigger" in one request are one step bigger, not three.
     const bigger = await edit('hd', 'the font here is way too small, people at the back cannot read it, make it bigger')
-    expect(bigger.doc.block.hd).toMatchObject({ style: { size: 'l' } })
+    expect(bigger.doc.block.get('hd')).toMatchObject({ style: { size: 'l' } })
     const bold = await edit('pa', 'please make the whole paragraph bold, it needs to stand out more')
-    expect((bold.doc.block.pa as { md: string }).md).toBe('**Smith sold the most this quarter, and Smith also led the team.**')
+    expect((bold.doc.block.get('pa') as { md: string }).md).toBe('**Smith sold the most this quarter, and Smith also led the team.**')
     const two = await edit('pa', 'could you please underline all of this and make it green')
-    expect(two.doc.block.pa).toMatchObject({ style: { color: 'green' } })
-    expect((two.doc.block.pa as { md: string }).md).toMatch(/^\[.*\]\{\.underline\}$/u)
+    expect(two.doc.block.get('pa')).toMatchObject({ style: { color: 'green' } })
+    expect((two.doc.block.get('pa') as { md: string }).md).toMatch(/^\[.*\]\{\.underline\}$/u)
     for (const out of [red, bigger, bold, two]) expect(out).toMatchObject({ tier: 0, calls: 0 })
   })
 
   it('"too big" asks for smaller, and "too small" for bigger', async () => {
-    expect((await edit('hd', 'this heading is too big')).doc.block.hd).toMatchObject({ style: { size: 's' } })
-    expect((await edit('hd', 'it is too small')).doc.block.hd).toMatchObject({ style: { size: 'l' } })
+    expect((await edit('hd', 'this heading is too big')).doc.block.get('hd')).toMatchObject({ style: { size: 's' } })
+    expect((await edit('hd', 'it is too small')).doc.block.get('hd')).toMatchObject({ style: { size: 'l' } })
   })
 
   it('table changes said in a sentence', async () => {
@@ -83,9 +83,9 @@ describe('a request said any way runs its instant function, with no model', () =
   it('several changes in one request, as one undo step', async () => {
     const out = await edit('hd', 'make the title blue and replace sales with revenue')
     expect(out).toMatchObject({ tier: 0, calls: 0 })
-    expect(out.doc.block.hd).toMatchObject({ style: { color: 'blue' } })
+    expect(out.doc.block.get('hd')).toMatchObject({ style: { color: 'blue' } })
     expect(words(out.doc, 'hd')).toBe('Revenue report')
-    expect(apply(out.doc, out.inverse).doc.block.hd).toMatchObject({ md: 'Sales report' })
+    expect(apply(out.doc, out.inverse).doc.block.get('hd')).toMatchObject({ md: 'Sales report' })
   })
 })
 

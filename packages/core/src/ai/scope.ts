@@ -29,9 +29,9 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
   }
   if (box && JSON.stringify(before.pages) !== JSON.stringify(after.pages)) return 'New things go only into the box, never onto another page.'
 
-  for (const id of new Set([...Object.keys(before.block), ...Object.keys(after.block)])) {
-    const old = before.block[id]
-    const now = after.block[id]
+  for (const id of new Set([...before.block.ids(), ...after.block.ids()])) {
+    const old = before.block.get(id)
+    const now = after.block.get(id)
     if (old && now) {
       if (same(old, now) || whole.has(id)) continue
       if (madeRoom(old, now, before, after)) continue
@@ -50,12 +50,12 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
     if (old && !now) {
       if (whole.has(id)) continue
       // Ink written on a step that was removed goes with it.
-      if (old.type === 'ink' && old.on !== undefined && whole.has(old.on) && after.block[old.on] === undefined) continue
+      if (old.type === 'ink' && old.on !== undefined && whole.has(old.on) && after.block.get(old.on) === undefined) continue
       const words = pieces.get(id)
       // Deleting all of a block's words takes the block along.
       if (words && old.type === 'text' && onlyWords(old.md, words)) continue
       // A frame goes when all its blocks have gone; they are checked one by one.
-      if (old.type === 'frame' && old.kids.every((kid) => after.block[kid] === undefined)) continue
+      if (old.type === 'frame' && old.kids.every((kid) => after.block.get(kid) === undefined)) continue
       return 'Only what is selected may be removed.'
     }
     if (!old && now) {
@@ -76,12 +76,12 @@ function madeRoom(old: Block, now: Block, before: Doc, after: Doc): boolean {
   if (old.type !== now.type || (old.type !== 'node' && old.type !== 'ink') || !('page' in now) || old.page !== now.page) return false
   const page = before.page[old.page]
   if (!page || !isEndless(page)) return false
-  const lasts = (id: Id): boolean => before.block[id] !== undefined && after.block[id] !== undefined
+  const lasts = (id: Id): boolean => before.block.get(id) !== undefined && after.block.get(id) !== undefined
   /** The links as they lead among the steps that stay, followed through new steps; each keeps its own words. */
   const among = (links: readonly Link[] | undefined, seen: ReadonlySet<Id>): Link[] =>
     (links ?? []).flatMap((link) => {
       if (lasts(link.node)) return [link]
-      const through = before.block[link.node] === undefined ? after.block[link.node] : undefined
+      const through = before.block.get(link.node) === undefined ? after.block.get(link.node) : undefined
       if (through?.type !== 'node' || seen.has(through.id)) return []
       return among(through.to, new Set([...seen, through.id])).map((onward) => ({ ...link, node: onward.node }))
     })
@@ -102,18 +102,18 @@ function same(a: Block, b: Block): boolean {
 function placed(block: Block, before: Doc, after: Doc, whole: Set<Id>, pieces: Map<Id, WordRange[]>, near: Set<Id>, box: Extract<Here, { page: Id }> | undefined, spot?: Extract<Here, { parent: Id }>): string | null {
   if ('parent' in block) {
     // In a new frame: the frame is checked itself.
-    if (before.block[block.parent] === undefined) return null
-    const kids = (after.block[block.parent] as Frame).kids
+    if (before.block.get(block.parent) === undefined) return null
+    const kids = (after.block.get(block.parent) as Frame).kids
     const at = kids.indexOf(block.id)
     const old = (from: number, step: number): Id | undefined => {
-      for (let i = from; i >= 0 && i < kids.length; i += step) if (before.block[kids[i]!] !== undefined) return kids[i]
+      for (let i = from; i >= 0 && i < kids.length; i += step) if (before.block.get(kids[i]!) !== undefined) return kids[i]
       return undefined
     }
     const previous = old(at - 1, -1)
     const following = old(at + 1, 1)
     const chosen = (id: Id | undefined): boolean => id !== undefined && (whole.has(id) || pieces.has(id))
     // Blocks that stood where the new one stands, and have gone: convert puts new blocks in the place of chosen ones.
-    const was = (before.block[block.parent] as Frame).kids
+    const was = (before.block.get(block.parent) as Frame).kids
     const from = previous === undefined ? -1 : was.indexOf(previous)
     const to = following === undefined ? was.length : was.indexOf(following)
     if (was.slice(from + 1, to < 0 ? was.length : to).some(chosen)) return null
@@ -127,7 +127,7 @@ function placed(block: Block, before: Doc, after: Doc, whole: Set<Id>, pieces: M
   const inside = block.page === box.page && block.x >= box.x && block.y >= box.y && block.x + block.w <= box.x + box.w && (block.h === 0 || block.y + block.h <= box.y + box.h)
   // Or right below a block the box holds that is placed on the page, such as a picture, in its column.
   const below = [...whole].some((id) => {
-    const held = before.block[id]
+    const held = before.block.get(id)
     return held !== undefined && 'page' in held && held.page === block.page && held.x === block.x && held.w === block.w && block.y >= held.y + held.h
   })
   return inside || below ? null : 'New things go only into the box, or right below what it holds.'

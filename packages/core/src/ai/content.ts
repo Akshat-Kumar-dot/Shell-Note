@@ -41,7 +41,7 @@ export function contentTask(input: {
   const ask = `ASK\n${instruction.trim()}`
   switch (op.op) {
     case 'rewrite': {
-      const block = doc.block[aliases.id(op.id)]!
+      const block = doc.block.get(aliases.id(op.id))!
       switch (block.type) {
         case 'text': {
           // Words chosen inside the block are rewritten alone (protocol v1.1).
@@ -75,7 +75,7 @@ export function contentTask(input: {
       // In a Select box, new things follow what it holds (v1.1); new words join the chosen words' paragraph.
       const anchor = op.at === 'here' && inBox(selection) ? boxAnchor(doc, aliases) : undefined
       if (anchor?.words && op.kind === 'text') {
-        const block = doc.block[anchor.id]
+        const block = doc.block.get(anchor.id)
         const md = block?.type === 'text' ? block.md : ''
         return {
           kind: 'text',
@@ -85,22 +85,22 @@ export function contentTask(input: {
           },
         }
       }
-      const around = aliases.near.map((n) => `${n.side}: ${blockLine(doc.block[n.id]!, 200)}`)
-      const ref = op.ref !== undefined ? doc.block[aliases.id(op.ref)] : anchor ? doc.block[anchor.id] : undefined
+      const around = aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
+      const ref = op.ref !== undefined ? doc.block.get(aliases.id(op.ref)) : anchor ? doc.block.get(anchor.id) : undefined
       const context = [...(ref ? [`NEXT TO: ${blockLine(ref, 300)}`] : []), ...around].join('\n')
       // A step of a board is words, as a paragraph's; a flowchart is a diagram (v1.2).
       const kind: ContentKind = op.kind === 'step' ? 'text' : op.kind === 'flowchart' ? 'diagram' : op.kind
       return { kind, prompt: { system: topic(kind), user: `${context ? `${context}\n` : ''}${ask}` } }
     }
     case 'convert': {
-      const text = op.ids.map((alias) => blockLine(doc.block[aliases.id(alias)]!, 2000)).join('\n')
+      const text = op.ids.map((alias) => blockLine(doc.block.get(aliases.id(alias))!, 2000)).join('\n')
       const into = op.into
       const kind: ContentKind = into === 'list' || into === 'steps' ? 'items' : into === 'paragraph' ? 'text' : into
       return { kind, prompt: { system: kind === 'items' ? ITEMS : topic(kind), user: `BLOCKS\n${text}\n${ask}` } }
     }
     case 'mark': {
       if (op.link !== true || input.href !== undefined) return undefined
-      const block = doc.block[aliases.id(op.id)]
+      const block = doc.block.get(aliases.id(op.id))
       const range = aliases.words(op.id)
       const words = range ? textOf(block).slice(range.start, range.end) : textOf(block)
       return { kind: 'link', prompt: { system: LINK, user: `TEXT\n${words}\n${ask}` } }

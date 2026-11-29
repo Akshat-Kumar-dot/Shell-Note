@@ -28,8 +28,8 @@ describe('a frame that runs past the bottom margin', () => {
     const ops = overflowOps(doc, frame, bottoms(3))
     const after = apply(doc, ops).doc
     expect(after.pages).toHaveLength(2)
-    const first = after.block[frame] as Frame
-    const next = after.block[first.next!] as Frame
+    const first = after.block.get(frame) as Frame
+    const next = after.block.get(first.next!) as Frame
     expect(first.kids).toEqual(['t0', 't1', 't2'])
     expect(next.kids).toEqual(['t3', 't4'])
     // At the top of the new page, as wide as the frame it continues.
@@ -41,7 +41,7 @@ describe('a frame that runs past the bottom margin', () => {
     const once = apply(doc, overflowOps(doc, frame, bottoms(4))).doc
     const twice = apply(once, overflowOps(once, frame, bottoms(3))).doc
     expect(twice.pages).toHaveLength(2)
-    expect((twice.block[(twice.block[frame] as Frame).next!] as Frame).kids).toEqual(['t3', 't4'])
+    expect((twice.block.get((twice.block.get(frame) as Frame).next!) as Frame).kids).toEqual(['t3', 't4'])
   })
 
   it('uses the next page when it is empty, and never pushes the first line, however tall', () => {
@@ -56,7 +56,7 @@ describe('a frame that runs past the bottom margin', () => {
 describe("a frame's height", () => {
   it('is written as drawn when it is more than 1 mm off', () => {
     const { doc, frame } = fiveLines()
-    const f = doc.block[frame] as Frame
+    const f = doc.block.get(frame) as Frame
     expect(heightOp(f, 50)).toBeUndefined()
     expect(heightOp(f, 3456.4)).toEqual({ op: 'update', id: frame, set: { h: 3456 } })
   })

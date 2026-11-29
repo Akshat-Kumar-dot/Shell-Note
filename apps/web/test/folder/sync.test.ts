@@ -8,8 +8,8 @@ import { BIN } from '@shellnote/library/layout'
 import { Clock, Cloud, device, edit, restarted, type Device } from '../../../../packages/library/test/devices.js'
 
 const text = (id: string, parent: string, md: string, at?: number): Op => ({ op: 'add', block: { id, r: 0, type: 'text', parent, role: 'p', indent: 0, md }, ...(at === undefined ? {} : { at }) })
-const words = (doc: Doc): string[] => Object.values(doc.block).flatMap((block) => (block.type === 'text' ? [block.md] : []))
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+const words = (doc: Doc): string[] => doc.block.list().flatMap((block) => (block.type === 'text' ? [block.md] : []))
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 const live = async (on: Device) => (await on.library.list()).notes.filter((note) => note.deleted === undefined)
 const paths = async (on: Device): Promise<string[]> => (await on.folder.list()).map((info) => info.path).filter((path) => !path.startsWith('.shellnote')).sort()
 
@@ -20,7 +20,7 @@ async function pair(conflicts: 'copies' | 'overwrites' = 'copies') {
   const laptop = device(clock)
   const phone = device(clock)
   const note = await laptop.library.newNote(null)
-  const frame = Object.keys((await laptop.library.open(note.id)).doc.block)[0]!
+  const frame = (await laptop.library.open(note.id)).doc.block.ids()[0]!
   await edit(laptop, note.id, { op: 'update', id: note.id, set: { title: 'Trip' } }, text('a', frame, 'Pack the tent and the stove.'), text('b', frame, 'Leave on Friday morning.'))
   await cloud.settle(laptop, phone)
   return { clock, cloud, laptop, phone, id: note.id, frame }
@@ -187,7 +187,7 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
         if (what <= 1) {
           const line = `${on === laptop ? 'laptop' : 'phone'} wrote line ${step}`
           written.push(line)
-          const at = random(((await on.library.open(id)).doc.block[frame] as Frame).kids.length + 1)
+          const at = random(((await on.library.open(id)).doc.block.get(frame) as Frame).kids.length + 1)
           await edit(on, id, text(`${on === laptop ? 'l' : 'p'}${step}`, frame, line, at))
         } else if (what === 2) await cloud.sync(on.folder)
         else if (what === 3) await on.library.sync()

@@ -98,9 +98,9 @@ export function BoardRow({ store }: { store: EditorStore }) {
   const choose = (next: Tool, input: Record<string, unknown> = {}): void => void commands.do('tool.choose', { tool: next, ...input })
 
   // The one step chosen, and the link chosen, for their own buttons.
-  const one = store.selectionKind === 'objects' && selection.blocks.length === 1 ? doc.block[selection.blocks[0]!] : undefined
+  const one = store.selectionKind === 'objects' && selection.blocks.length === 1 ? doc.block.get(selection.blocks[0]!) : undefined
   const step = one?.type === 'node' ? one : undefined
-  const from = link ? doc.block[link.from] : undefined
+  const from = link ? doc.block.get(link.from) : undefined
   const chosen = link && from?.type === 'node' ? from.to?.find((each) => each.node === link.to) : undefined
 
   /** A press on the Step tool's button: it takes the tool up; in hand already, it opens its shapes. */

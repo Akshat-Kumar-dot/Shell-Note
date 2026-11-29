@@ -451,7 +451,7 @@ describe('tidying ink in a note', () => {
       last = { block: placed.block, at: 1200 + k * 500 }
     })
     const before = writingOn(doc, page)
-    expect(before.map((ref) => (doc.block[ref.block] as { on?: string }).on)).toEqual(['st1', 'st1', undefined, undefined])
+    expect(before.map((ref) => (doc.block.get(ref.block) as { on?: string }).on)).toEqual(['st1', 'st1', undefined, undefined])
     const now = writingOn(step(doc, tidyNoteOps(doc)).doc, page)
     const middle = (refs: typeof now) => bandOf(refs.map((r) => r.page))!.middle
     expect(Math.abs(middle(now.slice(0, 2)) - middle(now.slice(2)))).toBeGreaterThan(90)

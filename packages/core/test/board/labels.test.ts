@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, boardLinks, chartOps, labelSize, linkKey, placeLabels, readFlowchart, type Box, type Doc, type Route } from '../../src/index.js'
 import { BOARD } from '../fixtures/index.js'
+import { Blocks } from '../../src/blocks.js'
 
 const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 const down = (x: number, from: number, to: number): Pick<Route, 'kind' | 'points'> => ({ kind: 'angled', points: [{ x, y: from }, { x, y: to }] })
@@ -45,14 +46,14 @@ describe('a board’s links, as drawn', () => {
     const links = boardLinks(BOARD, 'p1')
     expect(links.map((link) => linkKey(link.from, link.to))).toEqual(['n1>n2', 'n2>n3', 'n3>n4', 'n3>n2'])
     expect(links.find((link) => link.to === 'n2' && link.from === 'n3')!.route.kind).toBe('curved')
-    const steps = Object.values(BOARD.block).filter((block) => block.type === 'node') as Box[]
+    const steps = BOARD.block.list().filter((block) => block.type === 'node') as Box[]
     for (const link of links.filter((one) => one.link.label !== undefined)) for (const step of steps) expect(overlap(link.label!, step)).toBe(false)
     expect(links.filter((link) => link.label !== undefined).map((link) => link.link.label)).toEqual(['yes', 'no'])
   })
 
   it('keep two ways back of a chart in lanes of their own, their words apart', () => {
     const chart = readFlowchart('flowchart TD\n  A[Draft] --> B[Review] --> C{Passed?}\n  C -->|yes| D[Publish]\n  C -->|no| A\n  D -->|next post| A')
-    const board: Doc = { ...BOARD, block: {}, page: { p1: { id: 'p1', endless: true, bg: 'dots', free: [] } } }
+    const board: Doc = { ...BOARD, block: Blocks.of({}), page: { p1: { id: 'p1', endless: true, bg: 'dots', free: [] } } }
     let n = 0
     const doc = apply(board, chartOps(board, 'p1', chart, () => `x${++n}`).ops).doc
     const labelled = boardLinks(doc, 'p1').filter((link) => link.label !== undefined)
@@ -62,12 +63,12 @@ describe('a board’s links, as drawn', () => {
 
   it('never let two ways back share a lane when a step moved aside pushes both out', () => {
     const chart = readFlowchart('flowchart TD\n  A([Start]) --> B[Write] --> C[Review] --> D{Passed?}\n  D -->|yes| E([Publish])\n  D -->|no| B\n  E -.->|next post| A')
-    const board: Doc = { ...BOARD, block: {}, page: { p1: { id: 'p1', endless: true, bg: 'dots', free: [] } } }
+    const board: Doc = { ...BOARD, block: Blocks.of({}), page: { p1: { id: 'p1', endless: true, bg: 'dots', free: [] } } }
     let n = 0
     const made = chartOps(board, 'p1', chart, () => `x${++n}`)
     const drawn = apply(board, made.ops).doc
     // Review, taken out to the right of the column a little further each time, into where the ways back pass.
-    const review = drawn.block[made.made.get('C')!] as Box & { page: string }
+    const review = drawn.block.get(made.made.get('C')!) as Box & { page: string }
     const lanes = (dx: number): number[] => {
       const moved = apply(drawn, [{ op: 'move', id: made.made.get('C')!, to: { page: 'p1', x: review.x + dx, y: review.y } }]).doc
       const back = boardLinks(moved, 'p1').filter((link) => link.route.from === link.route.to)

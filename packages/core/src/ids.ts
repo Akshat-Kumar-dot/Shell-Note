@@ -20,7 +20,7 @@ export function newId(isTaken: (id: string) => boolean = () => false): string {
 
 /** True when `id` is already the document's own id, or a page or block id in it. */
 export function idTaken(doc: Doc, id: string): boolean {
-  return id === doc.id || has(doc.page, id) || has(doc.block, id) || (doc.media?.some((m) => m.id === id) ?? false) || (doc.clips?.some((c) => c.id === id) ?? false) || (doc.programs?.some((p) => p.id === id) ?? false)
+  return id === doc.id || has(doc.page, id) || doc.block.has(id) || (doc.media?.some((m) => m.id === id) ?? false) || (doc.clips?.some((c) => c.id === id) ?? false) || (doc.programs?.some((p) => p.id === id) ?? false)
 }
 
 function randomId(): string {

@@ -23,6 +23,16 @@ const NO_NODE = 'packages/core must also run in browsers. Pass Node behaviour in
 const NO_IO = 'packages/core is pure logic: no storage, network or host access. Pass it in from the caller.'
 const NO_HOST = 'packages/library runs in a browser and in Node alike. Pass files and anything of the host in from the caller.'
 
+// A note's blocks are kept in parts (packages/core/src/blocks.ts). Read as a plain object, they would read as nothing,
+// and the type checker sees none of these: so the code says where a note is read as data, its blocks one plain object.
+const PLAIN_BLOCKS = "A note's blocks are kept in parts: read them with get, has, list, ids or pairs (packages/core/src/blocks.ts). A note read as data (a file, JSON) says so here."
+const plainBlocks = [
+  "CallExpression[callee.object.name='Object'][callee.property.name=/^(values|keys|entries|assign|hasOwn|getOwnPropertyNames)$/] > MemberExpression.arguments[property.name='block']",
+  "ForInStatement > MemberExpression.right[property.name='block']",
+  "BinaryExpression[operator='in'] > MemberExpression.right[property.name='block']",
+  "CallExpression[callee.name='has'] > MemberExpression.arguments[property.name='block']",
+].map((selector) => ({ selector, message: PLAIN_BLOCKS }))
+
 export default defineConfig(
   globalIgnores(['**/dist/', '**/dist-check/', '**/dist-desktop/', '**/src-tauri/target/', '**/src-tauri/gen/', '**/coverage/']),
   js.configs.recommended,
@@ -47,6 +57,11 @@ export default defineConfig(
     // The editor and the app run in the browser.
     files: ['packages/editor/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    // A note's blocks are read through their own ways in all the code that runs.
+    files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...plainBlocks] },
   },
   {
     // The app's configs and end-to-end tests run in Node.

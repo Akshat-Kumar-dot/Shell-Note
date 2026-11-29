@@ -60,7 +60,7 @@ describe('Stop', () => {
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t1'] }, instruction: 'make the heading stand out', model, tier0: false, signal: stop.signal })
     stop.abort()
     expect(out.stopped).toBeUndefined()
-    expect(out.doc.block.t1).toMatchObject({ style: { color: 'red' } })
+    expect(out.doc.block.get('t1')).toMatchObject({ style: { color: 'red' } })
   })
 })
 
@@ -89,7 +89,7 @@ describe('Insert answer', () => {
     let n = 0
     const ops = answerOps(PHYSICS, { blocks: ['t2'] }, answer, () => `new${String(++n).padStart(5, '0')}`)
     const doc = apply(PHYSICS, ops).doc
-    const made = Object.values(doc.block).find((block) => block.type === 'diagram' && !PHYSICS.block[block.id])
+    const made = doc.block.list().find((block) => block.type === 'diagram' && !PHYSICS.block.get(block.id))
     expect(made).toMatchObject({ type: 'diagram', lang: 'mermaid', src: 'flowchart TD\n  A[Push] --> B[Moves]\n\n  B --> C[Stops]' })
   })
 
@@ -97,15 +97,15 @@ describe('Insert answer', () => {
     let n = 0
     const newId = (): string => `ans${n++}`
     const after = apply(PHYSICS, answerOps(PHYSICS, { blocks: ['t2'] }, answer, newId)).doc
-    expect((after.block.f1 as Frame).kids).toEqual(['t1', 't2', 'ans0', 'ans1', 'ans2', 'ans3', 'ans4', 'ans5', 'ans6', 'm1'])
-    expect(after.block.ans5).toMatchObject({ type: 'table', head: true, rows: [['Law', 'Says'], ['1', 'inertia']] })
+    expect((after.block.get('f1') as Frame).kids).toEqual(['t1', 't2', 'ans0', 'ans1', 'ans2', 'ans3', 'ans4', 'ans5', 'ans6', 'm1'])
+    expect(after.block.get('ans5')).toMatchObject({ type: 'table', head: true, rows: [['Law', 'Says'], ['1', 'inertia']] })
 
     const box = { page: 'p1', x: 2000, y: 23000, w: 8000, h: 3000 }
     const selection = { blocks: [], here: box }
     const filled = apply(PHYSICS, answerOps(PHYSICS, selection, 'Short answer.', newId)).doc
-    const frame = Object.values(filled.block).find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
+    const frame = filled.block.list().find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
     expect(frame).toMatchObject({ page: 'p1', x: 2000, y: 23000, w: 8000 })
-    expect(filled.block[frame.kids[0]!]).toMatchObject({ md: 'Short answer.' })
+    expect(filled.block.get(frame.kids[0]!)).toMatchObject({ md: 'Short answer.' })
     expect(outsideScope(PHYSICS, filled, selection, makeAliases(PHYSICS, selection))).toBeNull()
     expect(answerOps(PHYSICS, { blocks: [] }, 'Nowhere to go.', newId)).toEqual([])
   })

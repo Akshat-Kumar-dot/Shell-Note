@@ -9,7 +9,7 @@ test.use({ viewport: { width: 1280, height: 1000 } })
 
 type Block = { id: string; type: string; md?: string; style?: Record<string, string>; rows?: string[][]; caption?: string }
 
-const blocks = (page: Page): Promise<Block[]> => page.evaluate(() => Object.values(window.__shellnote!.doc.block) as unknown as Block[])
+const blocks = (page: Page): Promise<Block[]> => page.evaluate(() => window.__shellnote!.doc.block.list() as unknown as Block[])
 const texts = async (page: Page): Promise<Block[]> => (await blocks(page)).filter((b) => b.type === 'text')
 
 async function start(page: Page): Promise<void> {

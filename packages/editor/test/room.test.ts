@@ -31,7 +31,7 @@ function page(): Doc {
   ]).doc
 }
 
-const yOf = (doc: Doc, id: string): number => (doc.block[id] as { y: number }).y
+const yOf = (doc: Doc, id: string): number => (doc.block.get(id) as { y: number }).y
 
 describe('a frame that grows', () => {
   it('moves what is just below it down, keeping its gap, and what that reaches in turn', () => {
@@ -58,11 +58,11 @@ describe('a frame that grows', () => {
     const doc = apply(base, [{ op: 'add', block: { id: 'kk', r: 0, type: 'ink', page: base.pages[0]!, x: 2500, y: 24000, w: 3000, h: 1000, strokes: [{ pts: [0, 0, 128, 3000, 1000, 128], color: 'ink', width: 'm' }] } as Block }]).doc
     const store = new EditorStore(doc)
     store.apply(roomOps(doc, 'ff', 22500), { origin: 'layout' })
-    const ink = store.doc.block.kk as Extract<Block, { type: 'ink' }>
+    const ink = store.doc.block.get('kk') as Extract<Block, { type: 'ink' }>
     expect(store.doc.pages).toHaveLength(2)
     expect(ink).toMatchObject({ page: store.doc.pages[1], y: 2000 })
     expect(store.undo()).toBe(true)
-    expect(store.doc.block.kk).toMatchObject({ page: doc.pages[0], y: 24000 })
+    expect(store.doc.block.get('kk')).toMatchObject({ page: doc.pages[0], y: 24000 })
     expect(store.doc.pages).toHaveLength(1)
   })
 

@@ -4,7 +4,7 @@ import { expect, test, type Page } from './fixtures.js'
 import { chooseTool, penRow, textRow } from './shell.js'
 
 /** The open note's own state, as the workspace gives it to the checks. */
-const store = (page: Page) => page.evaluate(() => ({ tool: window.__shellnote!.store.tool, inks: Object.values(window.__shellnote!.doc.block).filter((b) => (b as { type: string }).type === 'ink').length }))
+const store = (page: Page) => page.evaluate(() => ({ tool: window.__shellnote!.store.tool, inks: window.__shellnote!.doc.block.list().filter((b) => (b as { type: string }).type === 'ink').length }))
 
 /** A pen's touch along these points of the screen: pressed at the first, lifted at the last. */
 async function pen(page: Page, points: readonly { x: number; y: number }[]): Promise<void> {

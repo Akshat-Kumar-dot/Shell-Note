@@ -68,6 +68,7 @@ import {
   tidyStrokeOps,
   triplesOf,
   writtenOn,
+  type Block,
   type Box,
   type Doc,
   type Id,
@@ -510,7 +511,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
     let writing: { sheet: string; refs: InkRef[] } | undefined
     /** Whose writing an ink block's is: its page's; on a board, the step it is written on, or the bare board's. */
     const writingOf = (page: Id, block: Id): string => {
-      const ink = store.doc.block[block]
+      const ink = store.doc.block.get(block)
       return board && ink?.type === 'ink' && ink.on !== undefined ? `${page} ${ink.on}` : page
     }
     /** The timer that levels the line being written after a rest (REST). */
@@ -715,7 +716,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
      * browser is idle, so the pen is never kept waiting.
      */
     const wrote = (d: Drawing, block: Id, index: number): void => {
-      const b = store.doc.block[block]
+      const b = store.doc.block.get(block)
       const stroke = b?.type === 'ink' ? b.strokes[index] : undefined
       if (b?.type !== 'ink' || !stroke || !isWriting(stroke)) return
       const whose = writingOf(d.sheet.id, block)
@@ -745,7 +746,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
      */
     const tidyAtLift = (d: Drawing, blockId: Id): void => {
       if (d.settings.neaten !== 'word' && d.settings.neaten !== 'line') return
-      const block = store.doc.block[blockId]
+      const block = store.doc.block.get(blockId)
       if (block?.type !== 'ink') return
       const index = block.strokes.length - 1
       const stroke = block.strokes[index]
@@ -1064,13 +1065,13 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // A stroke that lay across a page's line has been moved by the page rule (core's settle), or cut: it is kept as
       // drawn, where the rule put it. The lift's corrections (a line straightened, an arrow joined, a word tidied) are
       // worked out where the pen was, so they are for strokes that stayed there.
-      const landed = store.doc.block[placed.block]
+      const landed = store.doc.block.get(placed.block)
       const lastKept = landed?.type === 'ink' ? landed.strokes.at(-1) : undefined
       const stayed = landed?.type === 'ink' && landed.page === d.sheet.id && lastKept !== undefined && landed.x + lastKept.pts[0]! === stroke.pts[0] && landed.y + lastKept.pts[1]! === stroke.pts[1]
       if (!stayed) return clearSoon()
       if (!d.snapped && joinArrow(d, before, placed.block)) return clearSoon()
       // The correction is a second undo step: one undo gives back the stroke as drawn.
-      const block = store.doc.block[placed.block]
+      const block = store.doc.block.get(placed.block)
       const fixed = correction(d, event.timeStamp, block?.type === 'ink' ? nearBoxes(block, block.strokes.length - 1) : [])
       if (fixed && block?.type === 'ink') {
         const done = apply(editInk(store.doc, block.id, { replace: new Map([[block.strokes.length - 1, [shifted({ ...fixed, ...d.look, ...(d.vt ? { vt: d.vt } : {}), ...(stroke.pm ? { pm: stroke.pm } : {}) }, -block.x, -block.y)]]]) }))
@@ -1079,7 +1080,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
         if (done && !d.snapped) corrected.current = { doc: store.doc, points: onScreen(d.points, screenFactor(d.sheet)) }
       }
       if (!fixed && !d.snapped) tidyAtLift(d, placed.block)
-      const now = store.doc.block[placed.block]
+      const now = store.doc.block.get(placed.block)
       if (now?.type === 'ink') {
         previous = { sheet: d.sheet.id, block: now.id, index: now.strokes.length - 1, page: pagePoints(now, now.strokes.at(-1)!) }
         wrote(d, now.id, now.strokes.length - 1)
@@ -1121,7 +1122,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       const fresh = (): Id => newId((id) => idTaken(store.doc, id))
       const placed = placeStroke(doc, page, stroke, { now: d.started, last: last.current, newId: fresh, on: writtenOn(doc, page, d.points) ?? null })
       if (apply(placed.ops)) {
-        const ink = store.doc.block[placed.block]
+        const ink = store.doc.block.get(placed.block)
         const gone = ink?.type === 'ink' ? editInk(store.doc, ink.id, { replace: new Map([[ink.strokes.length - 1, []]]) }) : []
         const colour = d.look.color === 'ink' ? undefined : d.look.color
         apply([...gone, ...(result.kind === 'step' ? [newStepOp(page, result.box, result.shape, fresh(), colour)] : result.ops)])
@@ -1157,8 +1158,8 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
     const joinArrow = (d: Drawing, before: Previous | undefined, placedIn: Id): boolean => {
       if (!before || before.sheet !== d.sheet.id || d.look.tool === 'highlighter' || d.settings.lines !== 'auto') return false
       const doc = store.doc
-      const lineBlock = doc.block[before.block]
-      const headBlock = doc.block[placedIn]
+      const lineBlock = doc.block.get(before.block)
+      const headBlock = doc.block.get(placedIn)
       if (lineBlock?.type !== 'ink' || headBlock?.type !== 'ink') return false
       const { index } = before
       const line = lineBlock.strokes[index]
@@ -1185,7 +1186,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
     }
 
     /** The boxes, on the page, of the strokes written just before one in its block: what a comma is measured against. */
-    const nearBoxes = (block: Extract<Doc['block'][string], { type: 'ink' }>, index: number): Box[] =>
+    const nearBoxes = (block: Extract<Block, { type: 'ink' }>, index: number): Box[] =>
       block.strokes.slice(Math.max(0, index - 8), index).map((stroke) => {
         const b = strokeBox(stroke)
         return { x: b.x + block.x, y: b.y + block.y, w: b.w, h: b.h }

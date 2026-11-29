@@ -35,7 +35,7 @@ const inView = (places: Required<Pick<Places, 'note'>>): number => {
 
 /** This note's own pictures, so that one named is moved, never added again (pictures.ts). */
 const ownPictures = (doc: Doc): PictureSource[] =>
-  Object.values(doc.block).flatMap((block) => {
+  doc.block.list().flatMap((block) => {
     const meta = block.type === 'image' ? doc.asset[block.asset] : undefined
     return block.type === 'image' && meta ? [{ hash: block.asset, meta, note: doc.title, here: block.id, ...(block.alt ? { alt: block.alt } : {}), ...(block.caption ? { caption: block.caption } : {}) }] : []
   })
@@ -60,7 +60,7 @@ export function defineContent(commands: Commands): void {
       // On a board: a step added with no place named goes after the one step chosen; anything else new near the
       // middle of the view.
       const board = doc.kind === 'board' ? boardScreen() : undefined
-      const chosen = store.selectionKind === 'objects' && store.selection.blocks.length === 1 && doc.block[store.selection.blocks[0]!]?.type === 'node' ? store.selection.blocks[0] : undefined
+      const chosen = store.selectionKind === 'objects' && store.selection.blocks.length === 1 && doc.block.get(store.selection.blocks[0]!)?.type === 'node' ? store.selection.blocks[0] : undefined
       const afterChosen = spec.name === 'board.add' && input.after === undefined && input.before === undefined && chosen !== undefined ? { after: chosen } : {}
       const compiled = compileNote(doc, spec.name, { ...(input as NoteInput), ...afterChosen, ...(after ? { after } : {}) }, {
         page: request.page ?? inView(places),

@@ -46,7 +46,7 @@ export function boardSheets(doc: Doc, chosen: readonly Id[] = []): PrintSheet[] 
   const areas: { area: AreaBlock; stack: number }[] = []
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   page.free.forEach((id, stack) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block)) return
     if (block.type === 'area') areas.push({ area: block, stack })
     else {

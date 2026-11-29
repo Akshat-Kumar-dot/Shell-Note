@@ -187,7 +187,7 @@ function BoardRows({ store }: { store: EditorStore }) {
   const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
   const step = useSyncExternalStore(typingStep.subscribe, typingStep.snapshot)
   const frame = activeEditor.frame()
-  const words = step !== undefined && store.doc.block[step]?.type === 'node' ? 'step' : store.selectionKind === 'text' && frame !== undefined && store.doc.block[frame]?.type === 'frame' ? 'box' : undefined
+  const words = step !== undefined && store.doc.block.get(step)?.type === 'node' ? 'step' : store.selectionKind === 'text' && frame !== undefined && store.doc.block.get(frame)?.type === 'frame' ? 'box' : undefined
   return <div className="sh-rows">{words ? <TextRow store={store} onBoard={words} /> : isInkTool(tool) ? <PenBar store={store} onBoard /> : <BoardRow store={store} />}</div>
 }
 
@@ -239,7 +239,7 @@ function TextRow({ store, onBoard }: { store: EditorStore; onBoard?: 'box' | 'st
   const block = firstText(doc, { blocks: shown.blocks })
   const words = shown.pieces.length > 0
   const marks = marksOver(doc, shown.pieces)
-  const chosen = selection.blocks.length === 1 ? doc.block[selection.blocks[0]!] : undefined
+  const chosen = selection.blocks.length === 1 ? doc.block.get(selection.blocks[0]!) : undefined
   const picture = chosen?.type === 'image' || chosen?.type === 'table' ? chosen : undefined
   const table = chosen?.type === 'table' ? chosen : undefined
   const [fonts, setFonts] = useState(myFonts)
@@ -312,7 +312,7 @@ function TextRow({ store, onBoard }: { store: EditorStore; onBoard?: 'box' | 'st
   }
   /** A picture's or table's description: plain words for screen readers and the AI, not shown on the page. */
   const describe = (id: Id, alt: string): void => {
-    const now = store.doc.block[id]
+    const now = store.doc.block.get(id)
     if ((now?.type === 'image' || now?.type === 'table') && (now.alt ?? '') !== alt) run([{ op: 'update', id, set: { alt: alt === '' ? null : alt } }], `alt:${id}`)
   }
   /** A table of the size picked on the grid, at the caret, or where it last was, with the caret in its first cell. */

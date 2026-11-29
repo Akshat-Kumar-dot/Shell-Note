@@ -10,8 +10,8 @@ type Table = { id: string; type: 'table'; parent: string; rows: string[][]; cols
 type Frame = { id: string; type: 'frame'; page: string; kids: string[] }
 
 const table = (page: Page): Promise<Table | undefined> =>
-  page.evaluate(() => Object.values(window.__shellnote!.doc.block).find((b) => b.type === 'table') as unknown as Table | undefined)
-const block = (page: Page, id: string): Promise<Frame | Table | undefined> => page.evaluate((id) => window.__shellnote!.doc.block[id] as unknown as Frame | Table | undefined, id)
+  page.evaluate(() => window.__shellnote!.doc.block.list().find((b) => b.type === 'table') as unknown as Table | undefined)
+const block = (page: Page, id: string): Promise<Frame | Table | undefined> => page.evaluate((id) => window.__shellnote!.doc.block.get(id) as unknown as Frame | Table | undefined, id)
 const chosen = (page: Page) => page.evaluate(() => ({ kind: window.__shellnote!.store.selectionKind, blocks: window.__shellnote!.store.selection.blocks }))
 
 /** A new note: two lines, then a table of two columns with words in its cells. */

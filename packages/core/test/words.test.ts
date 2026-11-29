@@ -18,14 +18,15 @@ import {
   type WordRange,
 } from '../src/index.js'
 import { PHYSICS } from './fixtures/index.js'
+import { Blocks } from '../src/blocks.js'
 
 /** t2 reads "An object at rest stays at rest unless a force acts on it.", with "force" in bold. */
 function piece(text: string, doc: Doc = PHYSICS, block = 't2'): WordRange {
-  const start = plainText(parseInline((doc.block[block] as TextBlock).md)).indexOf(text)
+  const start = plainText(parseInline((doc.block.get(block) as TextBlock).md)).indexOf(text)
   return { block, start, end: start + text.length }
 }
 
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 const box = { page: 'p1', x: 2000, y: 2000, w: 17000, h: 3000 }
 
 function scripted(replies: string[], caps: Partial<Caps> = {}): Model & { asked: CompleteRequest[] } {
@@ -66,7 +67,7 @@ describe('words chosen inside a block', () => {
   it('show the model the words and the text around them', () => {
     const user = userPrompt({ doc: PHYSICS, selection: inBox, aliases: makeAliases(PHYSICS, inBox), instruction: 'bold these' })
     expect(user).toContain('SELECTED\na h2 Newton\'s laws\nb words "object" in: "An object at rest stays at rest unless a force acts on it."\nc words "force" in: ')
-    const long: Doc = { ...PHYSICS, block: { ...PHYSICS.block, t2: { ...(PHYSICS.block.t2 as TextBlock), md: `${'Words that run on and on. '.repeat(6)}The key point is here. ${'More words after it, many of them. '.repeat(4)}` } } }
+    const long: Doc = { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t2: { ...(PHYSICS.block.get('t2') as TextBlock), md: `${'Words that run on and on. '.repeat(6)}The key point is here. ${'More words after it, many of them. '.repeat(4)}` } }) }
     const aliases = makeAliases(long, { blocks: [], range: piece('key point', long) })
     expect(userPrompt({ doc: long, selection: { blocks: [], range: piece('key point', long) }, aliases, instruction: 'x' })).toContain(
       'a words "key point" in: "…that run on and on. Words that run on and on. The key point is here. More words after it, many of them. More words…"',
@@ -89,7 +90,7 @@ describe('words chosen inside a block', () => {
     const red = await runEdit({ doc: PHYSICS, selection: inBox, instruction: 'make these words red', model: scripted(['{"ops":[{"op":"style","ids":["b"],"set":[{"color":"red"}]}]}']) })
     expect(md(red.doc, 't2')).toBe('An [object]{color=red} at rest stays at rest unless a [**force**]{color=red} acts on it.')
     // "These" is everything in the box, the whole heading too.
-    expect(red.doc.block.t1).toMatchObject({ style: { color: 'red' } })
+    expect(red.doc.block.get('t1')).toMatchObject({ style: { color: 'red' } })
 
     const first = await runEdit({ doc: PHYSICS, selection: inBox, instruction: 'make only the first word red', model: scripted(['{"ops":[{"op":"mark","id":"b","set":[{"color":"red"}]}]}']) })
     expect(md(first.doc, 't2')).toBe('An [object]{color=red} at rest stays at rest unless a **force** acts on it.')
@@ -109,7 +110,7 @@ describe('words chosen inside a block', () => {
   it('are cut out by delete as Delete does: whole words take one space along', async () => {
     const out = await runEdit({ doc: PHYSICS, selection: inBox, instruction: 'remove these words', model: scripted(['{"ops":[{"op":"delete","ids":["b"]}]}']), tier0: false })
     expect(plainText(parseInline(md(out.doc, 't2')))).toBe('An at rest stays at rest unless a acts on it.')
-    expect(out.doc.block.t1).toEqual(PHYSICS.block.t1)
+    expect(out.doc.block.get('t1')).toEqual(PHYSICS.block.get('t1'))
   })
 
   it('are never moved, converted or calculated: those take whole blocks', () => {

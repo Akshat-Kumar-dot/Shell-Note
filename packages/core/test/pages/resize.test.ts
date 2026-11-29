@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, isPlacedBlock, liesInOneBand, resizeOps, SCHEMA_VERSION, sheetOf, sheetSize, sized, validateDoc, type Block, type Doc, type FreeBlock, type InkBlock } from '../../src/index.js'
 import { sameContent } from '../../src/sync/diff.js'
+import { Blocks } from '../../src/blocks.js'
 
 function note(blocks: Block[], size = { w: 21000, h: 29700 }): Doc {
   const doc: Doc = {
@@ -12,7 +13,7 @@ function note(blocks: Block[], size = { w: 21000, h: 29700 }): Doc {
     rev: 0,
     pages: ['p1'],
     page: { p1: { id: 'p1', ...size, bg: 'ruled', free: blocks.map((b) => b.id) } },
-    block: Object.fromEntries(blocks.map((b) => [b.id, b])),
+    block: Blocks.of(Object.fromEntries(blocks.map((b) => [b.id, b]))),
     asset: { a1b2c3d4: { mime: 'image/png', w: 400, h: 300, bytes: 4 } },
     rules: [],
   }
@@ -23,7 +24,7 @@ const frame: Block = { id: 'f', r: 0, type: 'frame', page: 'p1', x: 2000, y: 200
 const picture: Block = { id: 'g', r: 0, type: 'image', page: 'p1', x: 2000, y: 8000, w: 17000, h: 9000, asset: 'a1b2c3d4' }
 const ink: InkBlock = { id: 'k', r: 0, type: 'ink', page: 'p1', x: 4000, y: 20000, w: 6000, h: 2000, strokes: [{ pts: [0, 0, 128, 6000, 2000, 128], color: 'blue', width: 'm' }] }
 
-const at = (doc: Doc, id: string): FreeBlock => doc.block[id] as FreeBlock
+const at = (doc: Doc, id: string): FreeBlock => doc.block.get(id) as FreeBlock
 
 describe('the sheets', () => {
   it('knows each page size either way up, and none for a size of its own', () => {
@@ -46,10 +47,10 @@ describe('changing the page size', () => {
     const g = at(after, 'g')
     expect(g.w).toBe(Math.round(17000 * s))
     expect(g.h).toBe(Math.round(9000 * s))
-    const k = after.block.k as InkBlock
+    const k = after.block.get('k') as InkBlock
     expect(k.strokes[0]!.pts).toEqual([0, 0, 128, Math.round(6000 * s), Math.round(2000 * s), 128])
     expect(k.strokes[0]!.color).toBe('blue')
-    for (const block of Object.values(after.block)) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
+    for (const block of after.block.list()) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
   })
 
   it('to a bigger sheet: nothing grows, and the column widens', () => {
@@ -64,7 +65,7 @@ describe('changing the page size', () => {
     const after = apply(doc, resizeOps(doc, sheetSize('A4', 'across'))).doc
     for (const id of after.pages) expect(after.page[id]).toMatchObject({ w: 29700, h: 21000 })
     expect(at(after, 'f').w).toBe(29700 - 4000)
-    for (const block of Object.values(after.block)) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
+    for (const block of after.block.list()) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
   })
 
   it('is one change that undo takes back exactly, and nothing when the pages are that size already', () => {

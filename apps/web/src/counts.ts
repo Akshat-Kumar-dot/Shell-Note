@@ -34,7 +34,7 @@ export function countsOf(doc: Doc): Counts {
   if (counts === undefined) {
     let words = 0
     let steps = 0
-    for (const block of Object.values(doc.block)) {
+    for (const block of doc.block.list()) {
       words += wordsIn(block)
       if (block.type === 'node') steps++
     }
@@ -44,7 +44,7 @@ export function countsOf(doc: Doc): Counts {
   return counts
 }
 
-const blockIn = (doc: Doc, id: Id): Block | undefined => (Object.hasOwn(doc.block, id) ? doc.block[id] : undefined)
+const blockIn = (doc: Doc, id: Id): Block | undefined => (doc.block.has(id) ? doc.block.get(id) : undefined)
 
 /**
  * The counts of `after`, the note `before` became by a change, from those of `before`: each block the change named in

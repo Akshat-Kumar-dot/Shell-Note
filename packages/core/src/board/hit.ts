@@ -64,7 +64,7 @@ export function insideShape(shape: NodeShape, box: Box, x: number, y: number): b
 export function nodeAt(doc: Doc, pageId: Id, x: number, y: number, except?: ReadonlySet<Id>): NodeBlock | undefined {
   const free = doc.page[pageId]?.free ?? []
   for (let i = free.length - 1; i >= 0; i--) {
-    const block = doc.block[free[i]!]
+    const block = doc.block.get(free[i]!)
     if (block?.type === 'node' && !except?.has(block.id) && insideShape(block.shape, block, x, y)) return block
   }
   return undefined

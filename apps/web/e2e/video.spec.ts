@@ -304,7 +304,7 @@ test('a stroke written beside a playing video keeps its time; the ⏱ beside the
   const [x, y] = [sheet.x + 120, sheet.y + 220]
   await writeWord(page, x, y)
   const id = await page.evaluate(() => window.__shellnote!.doc.media![0]!.id)
-  await expect.poll(() => page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'ink' ? b.strokes.map((s) => s.vt) : [])))).toEqual([1, 2, 3].map(() => ({ m: id, t: 830 })))
+  await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes.map((s) => s.vt) : [])))).toEqual([1, 2, 3].map(() => ({ m: id, t: 830 })))
 
   // Beside the line, its time; tapped with the video elsewhere and paused, it plays from there.
   const mark = page.getByRole('button', { name: 'Play the video from 1:23' })
@@ -318,7 +318,7 @@ test('a stroke written beside a playing video keeps its time; the ⏱ beside the
   await expect.poll(() => player(page, (p) => p.getCurrentTime())).toBe(83)
   await expect(page.getByRole('button', { name: 'Pause the video' })).toBeVisible()
   // The ⏱ was pressed, not written on.
-  expect(await page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
+  expect(await page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
 
   // With the panel closed, a tap opens it, and the new player starts from there once ready.
   await page.getByRole('button', { name: 'Close the video' }).click()
@@ -380,7 +380,7 @@ test('a hard part marked from the panel becomes a ▶ right of the writing: a ta
   await expect.poll(async () => ((await clips()) as { y: number }[])[0]!.y - before).toBeGreaterThan(100 * per - 30)
   expect(((await clips()) as { y: number }[])[0]!.y - before).toBeLessThan(100 * per + 30)
   await expect.poll(() => player(page, (p) => p.getPlayerState())).toBe(2)
-  expect(await page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
+  expect(await page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
 
   await mark.hover()
   await page.getByRole('button', { name: 'Take out the mark at 1:05' }).click()
@@ -575,7 +575,7 @@ test.describe('on a phone upright', () => {
     // On the note, above Beside: the panel under the note on a phone.
     const pages = await box(page, '.sh-notes-row .pages-area')
     await writeWord(page, 170, pages.bottom - 50)
-    await expect.poll(() => page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
+    await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes : [])).length)).toBe(3)
     const mark = page.getByRole('button', { name: /^Play the video from 1:23/u })
     await expect(mark).toBeVisible()
 
@@ -600,7 +600,7 @@ test('a line’s times come off with its ×, one undo step, and the ⏱ can all 
   const sheet = (await page.locator('.nw-page').first().boundingBox())!
   const [x, y] = [sheet.x + 120, sheet.y + 220]
   await writeWord(page, x, y)
-  const times = () => page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((b) => (b.type === 'ink' ? b.strokes.map((s) => s.vt) : [])))
+  const times = () => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes.map((s) => s.vt) : [])))
   const mark = page.getByRole('button', { name: /^Play the video from 1:23/ })
   await expect(mark).toBeVisible()
 

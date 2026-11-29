@@ -2,7 +2,7 @@
 import fc from 'fast-check'
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { apply, fromFiles, pack, SCHEMA_VERSION, toFiles, unpack, type Doc } from '../src/index.js'
+import { apply, Blocks, fromFiles, pack, SCHEMA_VERSION, toFiles, unpack, type Block, type Doc } from '../src/index.js'
 import { isRecord } from '../src/util.js'
 import { Namer, planTransaction, transactions } from './arbitraries.js'
 import { FIXTURES, MIXED, PHYSICS } from './fixtures/index.js'
@@ -15,6 +15,7 @@ function imagesFor(doc: Doc): Record<string, Uint8Array> {
 
 /** The same value with every object's keys in reverse order. */
 function reversed(value: unknown): unknown {
+  if (value instanceof Blocks) return Blocks.from(value.list().reverse().map((block) => reversed(block) as Block))
   if (Array.isArray(value)) return value.map(reversed)
   if (!isRecord(value)) return value
   return Object.fromEntries(Object.entries(value).reverse().map(([key, inner]) => [key, reversed(inner)]))

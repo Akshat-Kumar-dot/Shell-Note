@@ -4,13 +4,14 @@
 import { describe, expect, it } from 'vitest'
 import { apply, createDoc, fromFiles, MAX_BLOCKS, toFiles, ValidationError, type Block, type Doc, type Op } from '../src/index.js'
 import { expectError } from './helpers.js'
+import { Blocks } from '../src/blocks.js'
 
 /** A note's files with `count` paragraphs written into its first page's file, as a crafted file would have them. */
 function filesWith(count: number): Record<string, string> {
   const doc = createDoc({ title: 'Many' })
   const files = toFiles(doc)
   const page = `pages/${doc.pages[0]}.json`
-  const frame = Object.values(doc.block).find((block) => block.type === 'frame')!
+  const frame = doc.block.list().find((block) => block.type === 'frame')!
   const blocks = JSON.parse(files[page]!) as { block: Record<string, unknown> }
   for (let i = 0; i < count; i++) {
     const id = `b${i.toString(36)}`
@@ -43,15 +44,15 @@ describe('the most blocks a note holds', () => {
 
   it('a note that is full takes no more blocks, so it never outgrows its own file', () => {
     const doc = createDoc({ title: 'Full' })
-    const frame = Object.values(doc.block).find((block) => block.type === 'frame')!
+    const frame = doc.block.list().find((block) => block.type === 'frame')!
     // As many blocks as a note may hold, put there without the checks, as no person could by hand.
-    const block: Record<string, Block> = { ...doc.block }
+    const block: Record<string, Block> = { ...doc.block.toJSON() }
     for (let i = Object.keys(block).length; i < MAX_BLOCKS; i++) block[`f${i.toString(36)}`] = { id: `f${i.toString(36)}`, r: 0, type: 'text', parent: frame.id, role: 'p', indent: 0, md: '' } as Block
-    const full: Doc = { ...doc, block }
+    const full: Doc = { ...doc, block: Blocks.of(block) }
     const one: Op = { op: 'add', block: { id: 'onemore1', r: 0, type: 'text', parent: frame.id, role: 'p', indent: 0, md: 'One more.' } as Block }
     expectError(() => apply(full, [one]), 'bad_doc')
     // One short of full, it takes one.
     const fewer = Object.fromEntries(Object.entries(block).filter(([id]) => id !== `f${(MAX_BLOCKS - 1).toString(36)}`))
-    expect(Object.keys(apply({ ...doc, block: fewer }, [one]).doc.block)).toHaveLength(MAX_BLOCKS)
+    expect(apply({ ...doc, block: Blocks.of(fewer) }, [one]).doc.block.ids()).toHaveLength(MAX_BLOCKS)
   })
 })

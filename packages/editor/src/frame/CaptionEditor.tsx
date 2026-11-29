@@ -63,7 +63,7 @@ export function CaptionEditor({ id, store }: { id: Id; store: EditorStore }) {
 }
 
 function captionOf(doc: Doc, id: Id): string {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   return block?.type === 'image' ? (block.caption ?? '') : ''
 }
 

@@ -55,7 +55,7 @@ function stepsHeld(doc: Doc): NodeBlock[] {
     const page = doc.page[id]
     if (!page || !isEndless(page)) continue
     for (const one of page.free) {
-      const block = doc.block[one]
+      const block = doc.block.get(one)
       if (block?.type === 'node') steps.push(block)
     }
   }
@@ -152,7 +152,7 @@ function stepOf(doc: Doc, written: string | number | undefined, what: string): N
   if (written === undefined || String(written).trim() === '') throw new Error(`Name the ${what}: its id, or words such as "the step Review".`)
   const found = referOnBoard(doc, String(written))
   if (!found.ok) throw new Error(found.why)
-  const block = doc.block[found.id]!
+  const block = doc.block.get(found.id)!
   if (block.type !== 'node') throw new Error(`${found.id} is not a step of the flowchart: ${what === 'step' ? 'name a step' : 'a link joins two steps'}.`)
   return block
 }
@@ -286,7 +286,7 @@ const AREA_MARGIN = 1000
 function boxRound(doc: Doc, page: Id, ids: Iterable<Id>): { x: number; y: number; w: number; h: number } | undefined {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const id of ids) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block) || block.page !== page || block.type === 'area') continue
     left = Math.min(left, block.x)
     top = Math.min(top, block.y)
@@ -305,7 +305,7 @@ function areaOf(doc: Doc, page: Id, input: NoteInput, context: NoteContext, fres
   const words = input.words === undefined ? undefined : cut(oneLine(input.words), MAX_AREA_NAME).trim()
   const named = input.block === undefined ? undefined : referOnBoard(doc, String(input.block))
   if (named && !named.ok) throw new Error(named.why)
-  const target = named?.ok ? doc.block[named.id] : undefined
+  const target = named?.ok ? doc.block.get(named.id) : undefined
   if (target?.type === 'area') {
     if (words === undefined || words === '') throw new Error(`Say the area's new name on the line under the command: board: area block=${target.id}, then its name.`)
     if (words === target.name) return { ops: [], made: [], said: `the area ${target.id} is called that already: nothing changed` }
@@ -343,7 +343,7 @@ function otherOnBoard(doc: Doc, command: string, input: NoteInput, context: Note
     case 'text.rewrite': {
       if (input.block === undefined) return undefined
       const found = referOnBoard(doc, input.block)
-      const step = found.ok ? doc.block[found.id] : undefined
+      const step = found.ok ? doc.block.get(found.id) : undefined
       if (step?.type !== 'node') return undefined
       if (input.words === undefined || input.words.trim() === '') throw new Error('No words: write the step\'s words on the line under the command, then a line end (block.remove takes the step away).')
       const md = oneLine(input.words)
@@ -353,7 +353,7 @@ function otherOnBoard(doc: Doc, command: string, input: NoteInput, context: Note
     case 'block.move': {
       if (input.block === undefined) return undefined
       const found = referOnBoard(doc, input.block)
-      if (found.ok && doc.block[found.id]?.type === 'node') throw new Error(`${found.id} is a step: its place follows its links. board: link changes where a step leads, board: tidy lays the flowchart out again; on the screen a person drags it anywhere.`)
+      if (found.ok && doc.block.get(found.id)?.type === 'node') throw new Error(`${found.id} is a step: its place follows its links. board: link changes where a step leads, board: tidy lays the flowchart out again; on the screen a person drags it anywhere.`)
       return undefined
     }
     case 'diagram.add': {

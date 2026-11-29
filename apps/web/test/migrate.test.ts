@@ -8,7 +8,7 @@ import { migrateOldNote, sameDoc, type MigrationIO, type OldNote } from '../src/
 import type { NoteEntry } from '@shellnote/library'
 
 /** Storage in memory, which records what was asked of it, in order. */
-function memory(old: OldNote | undefined | 'damaged', change: (doc: Doc) => unknown = (doc) => structuredClone(doc)) {
+function memory(old: OldNote | undefined | 'damaged', change: (doc: Doc) => unknown = (doc) => JSON.parse(JSON.stringify(doc)) as unknown) {
   const calls: string[] = []
   const docs = new Map<string, unknown>()
   const entries = new Map<string, NoteEntry>()
@@ -59,7 +59,7 @@ describe('moving the old note into the library', () => {
   })
 
   it('does not mark the move done when the copy reads back different, so it is tried again next time', async () => {
-    const store = memory(withPicture(), (doc) => ({ ...structuredClone(doc), title: 'Something else' }))
+    const store = memory(withPicture(), (doc) => ({ ...(JSON.parse(JSON.stringify(doc)) as object), title: 'Something else' }))
     await expect(migrateOldNote(store.io, 5)).rejects.toThrow(/did not read back the same/u)
     expect(store.done()).toBeUndefined()
   })
@@ -85,7 +85,7 @@ describe('moving the old note into the library', () => {
 
   it('never copies the old note over a library copy that is as new or newer, as after a copy the browser closed before marking done', async () => {
     const store = memory(withPicture())
-    const edited = { ...structuredClone(MIXED), rev: MIXED.rev + 3, title: 'Edited since' }
+    const edited = { ...(JSON.parse(JSON.stringify(MIXED)) as object), rev: MIXED.rev + 3, title: 'Edited since' }
     store.docs.set(MIXED.id, edited)
     store.entries.set(MIXED.id, { id: MIXED.id } as NoteEntry)
     expect(await migrateOldNote(store.io, 5)).toEqual({ state: 'moved', note: MIXED.id })

@@ -2,24 +2,31 @@
 // thing, and every block sits in exactly one place. apply() keeps these rules
 // one operation at a time; this checks a document read from outside (a file,
 // another program) and backs the property tests.
-import { isEndless, type Block, type Doc } from '../schema/doc.js'
+import { Blocks } from '../blocks.js'
+import { isEndless, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
 import { has } from '../util.js'
 
 const MAX_PROBLEMS = 50
 
-/** Every structural problem in `doc`, as short sentences. Empty means consistent. */
-export function structureProblems(doc: Doc): string[] {
+/**
+ * Every structural problem in `note`, as short sentences. Empty means consistent. A note read from outside has its
+ * blocks as one plain object, read by their keys, each checked against its id; one in the app has them in parts.
+ */
+export function structureProblems(note: Doc | PlainDoc): string[] {
+  // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object, read by key
+  const keyed: [string, Block][] = note.block instanceof Blocks ? note.block.pairs() : Object.entries(note.block)
+  const doc = { ...note, block: note.block instanceof Blocks ? note.block : byKey(note.block) }
   const problems: string[] = []
   const problem = (text: string): void => {
     if (problems.length < MAX_PROBLEMS) problems.push(text)
   }
 
   // Keys match ids, and ids are unique across the document, its pages and blocks.
-  if (has(doc.page, doc.id) || has(doc.block, doc.id)) problem(`the document id ${doc.id} is also used inside it`)
+  if (has(doc.page, doc.id) || doc.block.has(doc.id)) problem(`the document id ${doc.id} is also used inside it`)
   for (const [key, page] of Object.entries(doc.page)) {
     if (page.id !== key) problem(`page key ${key} holds page ${page.id}`)
   }
-  for (const [key, block] of Object.entries(doc.block)) {
+  for (const [key, block] of keyed) {
     if (block.id !== key) problem(`block key ${key} holds block ${block.id}`)
     if (has(doc.page, key)) problem(`id ${key} is used by a page and a block`)
     if (block.r > doc.rev) problem(`block ${key} has r ${block.r}, later than the document rev ${doc.rev}`)
@@ -41,7 +48,7 @@ export function structureProblems(doc: Doc): string[] {
   const listedFree = new Map<string, number>()
   for (const page of Object.values(doc.page)) {
     for (const id of page.free) {
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       if (!block) problem(`page ${page.id} lists ${id}, which does not exist`)
       else if (!('page' in block)) problem(`page ${page.id} lists ${id}, which sits in a frame`)
       else if (block.page !== page.id) problem(`page ${page.id} lists ${id}, which is on page ${block.page}`)
@@ -49,10 +56,10 @@ export function structureProblems(doc: Doc): string[] {
     }
   }
   const listedKid = new Map<string, number>()
-  for (const frame of Object.values(doc.block)) {
+  for (const frame of doc.block.list()) {
     if (frame.type !== 'frame') continue
     for (const id of frame.kids) {
-      const kid = doc.block[id]
+      const kid = doc.block.get(id)
       if (!kid) problem(`frame ${frame.id} lists ${id}, which does not exist`)
       else if (!('parent' in kid)) problem(`frame ${frame.id} lists ${id}, which is placed on a page`)
       else if (kid.parent !== frame.id) problem(`frame ${frame.id} lists ${id}, whose frame is ${kid.parent}`)
@@ -60,13 +67,13 @@ export function structureProblems(doc: Doc): string[] {
     }
   }
 
-  for (const block of Object.values(doc.block)) {
+  for (const block of doc.block.list()) {
     if ('page' in block) {
       if (!has(doc.page, block.page)) problem(`block ${block.id} is on page ${block.page}, which does not exist`)
       const n = listedFree.get(block.id) ?? 0
       if (n !== 1) problem(`block ${block.id} is listed ${n} times in its page's free list`)
     } else {
-      const parent = doc.block[block.parent]
+      const parent = doc.block.get(block.parent)
       if (parent?.type !== 'frame') problem(`block ${block.id} names ${block.parent} as its frame, which is not a frame`)
       const n = listedKid.get(block.id) ?? 0
       if (n !== 1) problem(`block ${block.id} is listed ${n} times in its frame's kids`)
@@ -82,10 +89,10 @@ export function structureProblems(doc: Doc): string[] {
   if (doc.kind === 'board' && (doc.pages.length !== 1 || endless.length !== 1)) problem('a board has one page, and it is endless')
   if (doc.kind !== 'board' && endless.length > 0) problem(`page ${endless[0]} is endless, and the note is not a board`)
   const nodeOn = (id: string, page: string): boolean => {
-    const target = has(doc.block, id) ? doc.block[id] : undefined
+    const target = doc.block.has(id) ? doc.block.get(id) : undefined
     return target?.type === 'node' && target.page === page
   }
-  for (const block of Object.values(doc.block)) {
+  for (const block of doc.block.list()) {
     if (block.type === 'node') {
       const page = has(doc.page, block.page) ? doc.page[block.page] : undefined
       if (page && !isEndless(page)) problem(`node ${block.id} is on page ${block.page}, which is not a board's endless page`)
@@ -102,7 +109,7 @@ export function structureProblems(doc: Doc): string[] {
   // asset there, a mark on a video and a page.
   const mediaIds = new Set<string>()
   for (const item of [...(doc.media ?? []), ...(doc.clips ?? []), ...(doc.programs ?? [])]) {
-    if (mediaIds.has(item.id) || item.id === doc.id || has(doc.page, item.id) || has(doc.block, item.id)) problem(`the id ${item.id} of a video, a mark or a program is used twice`)
+    if (mediaIds.has(item.id) || item.id === doc.id || has(doc.page, item.id) || doc.block.has(item.id)) problem(`the id ${item.id} of a video, a mark or a program is used twice`)
     mediaIds.add(item.id)
   }
   for (const item of doc.media ?? []) {
@@ -114,7 +121,7 @@ export function structureProblems(doc: Doc): string[] {
   }
 
   // A line written beside a program: its program there, and its picture.
-  for (const block of Object.values(doc.block)) {
+  for (const block of doc.block.list()) {
     if (block.type !== 'ink') continue
     for (const stroke of block.strokes) {
       if (!stroke.pm) continue
@@ -125,16 +132,16 @@ export function structureProblems(doc: Doc): string[] {
 
   // Continuation frames (`next`) form simple chains: no branches, no loops.
   const continuedFrom = new Set<string>()
-  for (const frame of Object.values(doc.block)) {
+  for (const frame of doc.block.list()) {
     if (frame.type !== 'frame' || frame.next === undefined) continue
-    const target = doc.block[frame.next]
+    const target = doc.block.get(frame.next)
     if (frame.next === frame.id) problem(`frame ${frame.id} continues in itself`)
     else if (target?.type !== 'frame') problem(`frame ${frame.id} continues in ${frame.next}, which is not a frame`)
     if (continuedFrom.has(frame.next)) problem(`two frames continue in ${frame.next}`)
     continuedFrom.add(frame.next)
   }
   const looped = new Set<string>()
-  for (const start of Object.values(doc.block)) {
+  for (const start of doc.block.list()) {
     if (start.type !== 'frame' || looped.has(start.id)) continue
     const seen = new Set<string>()
     let at: Block | undefined = start
@@ -145,9 +152,18 @@ export function structureProblems(doc: Doc): string[] {
         break
       }
       seen.add(at.id)
-      at = doc.block[at.next]
+      at = doc.block.get(at.next)
     }
   }
 
   return problems
+}
+
+/** A note’s blocks as a plain object, read as the note reads them in parts: by key, and in order. */
+function byKey(plain: Readonly<Record<string, Block>>): Pick<Blocks, 'get' | 'has' | 'list'> {
+  return {
+    get: (id) => (has(plain, id) ? plain[id] : undefined),
+    has: (id) => has(plain, id),
+    list: () => Object.values(plain),
+  }
 }

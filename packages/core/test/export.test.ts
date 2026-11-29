@@ -54,7 +54,7 @@ describe('list numbering, shared with the editor', () => {
   it('numbers as the exports do, block by block', () => {
     const numbering = listNumbering()
     const blocks = apply(EMPTY, [text('a', 'oli', 'one'), text('b', 'oli', 'inner', 1), text('c', 'oli', 'two'), text('d', 'li', 'bullet'), text('e', 'p', 'break')]).doc.block
-    expect(['a', 'b', 'c', 'd', 'e'].map((id) => numbering.next(blocks[id]!))).toEqual([
+    expect(['a', 'b', 'c', 'd', 'e'].map((id) => numbering.next(blocks.get(id)!))).toEqual([
       { kind: 'ordered', level: 0, number: 1, starts: true },
       { kind: 'ordered', level: 1, number: 1, starts: false },
       { kind: 'ordered', level: 0, number: 2, starts: false },
@@ -68,7 +68,7 @@ describe('list numbering, shared with the editor', () => {
     // Tab, then a numbered list: both items sit at indent 1 with nothing above them.
     const numbering = listNumbering()
     const blocks = apply(EMPTY, [text('a', 'oli', 'first', 1), text('b', 'oli', 'second', 1), text('c', 'oli', 'deeper', 3), text('d', 'oli', 'back', 2), text('e', 'oli', 'third', 1)]).doc.block
-    expect(['a', 'b', 'c', 'd', 'e'].map((id) => numbering.next(blocks[id]!)).map(({ level, number }) => [level, number])).toEqual([
+    expect(['a', 'b', 'c', 'd', 'e'].map((id) => numbering.next(blocks.get(id)!)).map(({ level, number }) => [level, number])).toEqual([
       [0, 1],
       [0, 2],
       // Deeper by two indents, but one level: never more than one at a time.

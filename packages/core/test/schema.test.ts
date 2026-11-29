@@ -5,8 +5,8 @@ import { DELETE, edited, expectError } from './helpers.js'
 
 describe('the document schema', () => {
   it('accepts the example document from the brief', () => {
-    expect(validateDoc(physics)).toBe(physics)
-    expect(parseDoc(physics)).toBe(physics)
+    expect(validateDoc(physics)).toEqual(physics)
+    expect(parseDoc(physics)).toEqual(physics)
   })
 
   it('creates a new document: one page, one empty frame inside the margins', () => {
@@ -16,7 +16,7 @@ describe('the document schema', () => {
     const page = doc.page[doc.pages[0]!]!
     expect(page).toMatchObject({ w: 21000, h: 29700, bg: 'blank' })
     expect(page.free).toHaveLength(1)
-    expect(doc.block[page.free[0]!]).toMatchObject({ type: 'frame', x: 2000, y: 2000, w: 17000, kids: [] })
+    expect(doc.block.get(page.free[0]!)).toMatchObject({ type: 'frame', x: 2000, y: 2000, w: 17000, kids: [] })
     expect(new Set([doc.id, page.id, page.free[0]]).size).toBe(3)
   })
 

@@ -32,19 +32,19 @@ describe('a picture turned into a table or text', () => {
     expect(write[0]!.content).toContain('The picture is attached: write what it shows.')
     expect((write[1]!.content as Part[])[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } })
     // The picture stays; the table goes in a new frame just below it, in its column.
-    expect(out.doc.block.g1).toEqual(PHYSICS.block.g1)
-    const frame = Object.values(out.doc.block).find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
+    expect(out.doc.block.get('g1')).toEqual(PHYSICS.block.get('g1'))
+    const frame = out.doc.block.list().find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
     expect(frame).toMatchObject({ page: 'p1', x: 11000, w: 8000 })
     expect(frame.y).toBeGreaterThanOrEqual(12000 + 6000)
-    expect(out.doc.block[frame.kids[0]!]).toMatchObject({ type: 'table', rows: [['Force', 'Arrow'], ['Weight', 'down'], ['Normal', 'up']] })
+    expect(out.doc.block.get(frame.kids[0]!)).toMatchObject({ type: 'table', rows: [['Force', 'Arrow'], ['Weight', 'down'], ['Normal', 'up']] })
   })
 
   it('puts the result right after a picture in a text column', async () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"after","ref":"a","kind":"text"}]}', 'A sine wave, its period marked.'], { opSet: 'small' })
     const out = await runEdit({ doc: MIXED, selection: { blocks: ['ic'] }, instruction: 'write what this picture shows', model, picture })
     expect(((model.asked[1]!.messages[1]!.content as Part[])[1] as Extract<Part, { type: 'image_url' }>).image_url.url).toBe('data:image/png;base64,AAAA')
-    const kids = (out.doc.block.fa as Frame).kids
-    expect(out.doc.block[kids[kids.indexOf('ic') + 1]!]).toMatchObject({ type: 'text', md: 'A sine wave, its period marked.' })
+    const kids = (out.doc.block.get('fa') as Frame).kids
+    expect(out.doc.block.get(kids[kids.indexOf('ic') + 1]!)).toMatchObject({ type: 'text', md: 'A sine wave, its period marked.' })
   })
 
   it('in a Select box that holds the picture, goes just below it', async () => {
@@ -54,7 +54,7 @@ describe('a picture turned into a table or text', () => {
     const out = await runEdit({ doc: MIXED, selection: { blocks: ['gi'], here }, instruction: 'make a table from this photo', model, picture })
     expect(((model.asked[1]!.messages[1]!.content as Part[])[1] as Extract<Part, { type: 'image_url' }>).image_url.url).toBe('data:image/jpeg;base64,BBBB')
     expect(out.error).toBeUndefined()
-    const frame = Object.values(out.doc.block).find((b): b is Frame => b.type === 'frame' && b.page === 'w2' && b.id !== 'fc')!
+    const frame = out.doc.block.list().find((b): b is Frame => b.type === 'frame' && b.page === 'w2' && b.id !== 'fc')!
     expect(frame).toMatchObject({ x: 2000, w: 9000 })
     expect(frame.y).toBeGreaterThanOrEqual(6000 + 6000)
   })
@@ -82,7 +82,7 @@ describe('a picture turned into a table or text', () => {
     expect(model.asked[0]!.messages[1]!.content).toContain('PICTURE: sent with the request')
     expect((model.asked[1]!.messages[1]!.content as Part[])[1]).toEqual({ type: 'image_url', image_url: { url: sent } })
     // The table fills the box; no picture is added.
-    const added = Object.values(out.doc.block).filter((b) => !PHYSICS.block[b.id])
+    const added = out.doc.block.list().filter((b) => !PHYSICS.block.get(b.id))
     expect(added.map((b) => b.type).sort()).toEqual(['frame', 'table'])
     const frame = added.find((b): b is Frame => b.type === 'frame')!
     expect(frame).toMatchObject({ page: 'p1', x: 2000, y: 22000 })
@@ -100,7 +100,7 @@ describe('a picture turned into a table or text', () => {
     const into = scripted(['{"ops":[{"op":"insert","at":"here","kind":"diagram"}]}', 'flowchart LR\n  1 --> 2'])
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: [], here: box }, instruction: 'hey make this nodal graph', model: into, attachment: sent, tier0: false })
     expect(offered(into.asked[0]!)).toEqual(['insert'])
-    expect(Object.values(out.doc.block).find((b) => !PHYSICS.block[b.id] && b.type === 'diagram')).toMatchObject({ src: 'flowchart LR\n  1 --> 2' })
+    expect(out.doc.block.list().find((b) => !PHYSICS.block.get(b.id) && b.type === 'diagram')).toMatchObject({ src: 'flowchart LR\n  1 --> 2' })
     // With a block chosen, the picture may change it: every operation is offered, none too.
     const onto = scripted(['{"ops":[{"op":"none","why":"No."}]}'])
     await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'add what this picture says', model: onto, attachment: sent, tier0: false })

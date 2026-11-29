@@ -63,10 +63,10 @@ export function noteWords(doc: Doc): string {
   const pieces = [kept(doc.title)]
   let length = pieces[0]!.length
   // The blocks in the note's own order, and no further than the most that is kept.
-  for (const id in doc.block) {
+  for (const id of doc.block.ids()) {
     if (length >= MOST_WORDS) break
-    if (!Object.hasOwn(doc.block, id)) continue
-    const piece = givenBy(doc.block[id]!)
+    if (!doc.block.has(id)) continue
+    const piece = givenBy(doc.block.get(id)!)
     if (piece === null) continue
     pieces.push(piece)
     length += 1 + piece.length

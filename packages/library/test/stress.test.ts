@@ -7,7 +7,7 @@ import { expect, it } from 'vitest'
 import { Clock, Cloud, device, edit, type Device } from './devices.js'
 
 const text = (id: string, parent: string, md: string, at?: number): Op => ({ op: 'add', block: { id, r: 0, type: 'text', parent, role: 'p', indent: 0, md }, ...(at === undefined ? {} : { at }) })
-const words = (doc: Doc): string[] => Object.values(doc.block).flatMap((block) => (block.type === 'text' ? [block.md] : []))
+const words = (doc: Doc): string[] => doc.block.list().flatMap((block) => (block.type === 'text' ? [block.md] : []))
 
 for (const conflicts of ['copies', 'overwrites'] as const) {
   it(`ends the same on every device with nothing lost, when the cloud service ${conflicts === 'copies' ? 'keeps conflicted copies' : 'lets the later file overwrite'}`, async () => {
@@ -18,7 +18,7 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
       const names = ['laptop', 'phone', 'pad']
       const note = await devices[0]!.library.newNote(null)
       const id = note.id
-      const frame = Object.keys((await devices[0]!.library.open(id)).doc.block)[0]!
+      const frame = (await devices[0]!.library.open(id)).doc.block.ids()[0]!
       await cloud.settle(...devices)
       let seed = 1000 + run * 77 + (conflicts === 'copies' ? 1 : 2)
       const random = (n: number): number => {
@@ -36,7 +36,7 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
           if (what <= 2) {
             const line = `${names[d]} wrote line ${step}`
             const doc = (await on.library.open(id)).doc
-            const kids = (doc.block[frame] as Frame | undefined)?.kids
+            const kids = (doc.block.get(frame) as Frame | undefined)?.kids
             if (!kids) continue
             const bid = `${names[d]![0]}${run}x${step}`
             await edit(on, id, text(bid, frame, line, random(kids.length + 1)))
@@ -45,7 +45,7 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
             const ids = [...mine[d]!.keys()]
             const bid = ids[random(ids.length)]!
             const doc = (await on.library.open(id)).doc
-            if (!doc.block[bid]) continue
+            if (!doc.block.get(bid)) continue
             const next = `${mine[d]!.get(bid)} +${step}`
             await edit(on, id, { op: 'update', id: bid, set: { md: next } })
             mine[d]!.set(bid, next)
@@ -53,7 +53,7 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
             const ids = [...mine[d]!.keys()]
             const bid = ids[random(ids.length)]!
             const doc = (await on.library.open(id)).doc
-            if (!doc.block[bid]) continue
+            if (!doc.block.get(bid)) continue
             await edit(on, id, { op: 'remove', id: bid })
             mine[d]!.delete(bid)
           } else if (what === 5) {

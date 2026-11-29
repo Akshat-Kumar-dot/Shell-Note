@@ -95,7 +95,7 @@ const sameTargets = (a: NodeBlock, b: NodeBlock): boolean => {
 
 const freeOn = (block: Block | undefined, pageId: Id): FreeBlock | undefined => (block && 'page' in block && block.page === pageId ? block : undefined)
 const nodeOn = (doc: Doc, pageId: Id, id: Id): NodeBlock | undefined => {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   return block?.type === 'node' && block.page === pageId ? block : undefined
 }
 
@@ -214,7 +214,7 @@ function routeAgain(chart: Chart, steps: ReadonlyMap<Id, Change>, doc: Doc, page
 function changesOf(before: Doc, doc: Doc, pageId: Id, was: Page, now: Page): Map<Id, Change> | undefined {
   const out = new Map<Id, Change>()
   const look = (id: Id): void => {
-    const [a, b] = [before.block[id], doc.block[id]]
+    const [a, b] = [before.block.get(id), doc.block.get(id)]
     if (a !== b) out.set(id, { was: freeOn(a, pageId), now: freeOn(b, pageId) })
   }
   if (was.free === now.free) {
@@ -228,11 +228,11 @@ function changesOf(before: Doc, doc: Doc, pageId: Id, was: Page, now: Page): Map
       look(a[i]!)
       i++
       j++
-    } else if (i < a.length && !freeOn(doc.block[a[i]!], pageId)) {
-      out.set(a[i]!, { was: freeOn(before.block[a[i]!], pageId) })
+    } else if (i < a.length && !freeOn(doc.block.get(a[i]!), pageId)) {
+      out.set(a[i]!, { was: freeOn(before.block.get(a[i]!), pageId) })
       i++
-    } else if (j < b.length && !freeOn(before.block[b[j]!], pageId)) {
-      out.set(b[j]!, { now: freeOn(doc.block[b[j]!], pageId) })
+    } else if (j < b.length && !freeOn(before.block.get(b[j]!), pageId)) {
+      out.set(b[j]!, { now: freeOn(doc.block.get(b[j]!), pageId) })
       j++
     } else return undefined
   }
@@ -312,7 +312,7 @@ export class BoardLinks {
         for (const node of nodes) this.#chartOf.set(node.id, chart)
       }
       for (const id of page.free) {
-        const box = keepOf(freeOn(doc.block[id], pageId))
+        const box = keepOf(freeOn(doc.block.get(id), pageId))
         if (box) this.#words.keep(id, box)
       }
       const said: string[] = []

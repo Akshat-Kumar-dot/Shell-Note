@@ -135,12 +135,12 @@ export interface Rewritten {
  * and indent of the block it follows (or of the first, at the start); `roleOf` may give each its own.
  */
 export function rewriteBlocks(doc: Doc, ids: readonly string[], parts: readonly string[], taken: (id: string) => boolean, roleOf?: (part: number) => Pick<Text, 'role' | 'indent'>): Rewritten {
-  const blocks = ids.map((id) => doc.block[id])
+  const blocks = ids.map((id) => doc.block.get(id))
   if (blocks.length === 0 || blocks.some((block) => block?.type !== 'text')) throw new Error('Only text blocks are rewritten by their words: a heading, a paragraph, a quote or a list.')
   const texts = blocks as Text[]
   const parent = texts[0]!.parent
   if (texts.some((block) => block.parent !== parent)) throw new Error('The blocks rewritten together must be in one text frame.')
-  const frame = doc.block[parent]
+  const frame = doc.block.get(parent)
   if (frame?.type !== 'frame') throw new Error(`Block ${texts[0]!.id} is in no text frame.`)
   const words = texts.map((block) => plainText(parseInline(block.md)))
   const pairs = common(words.map((one) => one.replace(/\s+/gu, ' ').trim()), parts.map((one) => one.replace(/\s+/gu, ' ').trim()))

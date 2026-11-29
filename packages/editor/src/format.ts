@@ -53,7 +53,7 @@ export function boxPieces(doc: Doc, selection: Selection): WordRange[] {
 export function chosenPieces(doc: Doc, selection: Selection): WordRange[] {
   if (selection.range) return []
   const whole = selection.blocks.flatMap((id): WordRange[] => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     return block?.type === 'text' && block.md !== '' ? [{ block: id, start: 0, end: textLength(block.md) }] : []
   })
   return [...whole, ...(selection.words ?? [])].map((piece) => trimRange(doc, piece))
@@ -66,7 +66,7 @@ export function chosenPieces(doc: Doc, selection: Selection): WordRange[] {
  * spaces only stays as it is.
  */
 export function trimRange(doc: Doc, range: WordRange): WordRange {
-  const block = doc.block[range.block]
+  const block = doc.block.get(range.block)
   if (block?.type !== 'text') return range
   const text = plainText(parseInline(block.md))
   let { start, end } = range
@@ -84,7 +84,7 @@ export function wordOps(doc: Doc, pieces: readonly WordRange[], change: WordChan
 
 /** A change to a range of a block's words, through core's markRange. */
 function rangeOps(doc: Doc, range: WordRange, change: MarkChange): Op[] {
-  const block = doc.block[range.block]
+  const block = doc.block.get(range.block)
   if (block?.type !== 'text') return []
   const md = markRange(block.md, range.start, range.end, change)
   return md === block.md ? [] : [spliceFor(block.id, 'md', block.md, md)]
@@ -106,7 +106,7 @@ function wordStyleOps(doc: Doc, pieces: readonly WordRange[], key: 'color' | 'si
     ops.push(...more)
   }
   for (const piece of pieces) {
-    const block = now.block[piece.block]
+    const block = now.block.get(piece.block)
     if (block?.type !== 'text') continue
     const length = textLength(block.md)
     // All its words, spaces at the ends of the line aside, as trimRange leaves them.
@@ -160,8 +160,8 @@ function overPieces(doc: Doc, pieces: readonly WordRange[], make: (doc: Doc, sel
     if (ops.length > 0) now = apply(now, ops).doc
   }
   return [...new Set(pieces.map((piece) => piece.block))].flatMap((id): Op[] => {
-    const before = doc.block[id]
-    const after = now.block[id]
+    const before = doc.block.get(id)
+    const after = now.block.get(id)
     return before?.type === 'text' && after?.type === 'text' && before.md !== after.md ? [spliceFor(id, 'md', before.md, after.md)] : []
   })
 }
@@ -179,7 +179,7 @@ export function styleOps(doc: Doc, selection: Selection, change: BlockChange): O
   // (to core, selected words are words, not a block); a colour goes to the selected words.
   const target: Selection = colourOnly ? selection : { blocks: selection.blocks }
   const aliases = makeAliases(doc, target)
-  const ids = aliases.selected.filter(({ id }) => doc.block[id]?.type === 'text' || (colourOnly && doc.block[id]?.type === 'ink')).map(({ alias }) => alias)
+  const ids = aliases.selected.filter(({ id }) => doc.block.get(id)?.type === 'text' || (colourOnly && doc.block.get(id)?.type === 'ink')).map(({ alias }) => alias)
   if (ids.length === 0) return []
   return compile({ op: 'style', ids, ...change } as AiOp, { doc, aliases, selection: target, newId: fresh(doc) })
 }
@@ -204,13 +204,13 @@ export function customColourOps(doc: Doc, selection: Selection, color: AnyColor)
   if (pieces.length > 0) return overPieces(doc, pieces, (now, piece) => customColourOps(now, piece, color))
   const range = selection.range
   if (range && range.start < range.end) {
-    const block = doc.block[range.block]
+    const block = doc.block.get(range.block)
     if (block?.type !== 'text') return []
     const md = markRange(block.md, range.start, range.end, { color })
     return md === block.md ? [] : [spliceFor(block.id, 'md', block.md, md)]
   }
   return selection.blocks.flatMap((id): Op[] => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type !== 'text' || block.style?.color === color) return []
     return [{ op: 'update', id, set: { style: { ...block.style, color } } }]
   })
@@ -219,7 +219,7 @@ export function customColourOps(doc: Doc, selection: Selection, color: AnyColor)
 /** A library font, such as lora, for the selected text blocks. The AI's style takes the four font styles only, so these operations are made here. */
 export function customFontOps(doc: Doc, selection: Selection, font: string): Op[] {
   return selection.blocks.flatMap((id): Op[] => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type !== 'text' || block.style?.font === font) return []
     return [{ op: 'update', id, set: { style: { ...block.style, font } } }]
   })
@@ -245,12 +245,12 @@ export function marksIn(doc: Doc, selection: Selection): WordMarks {
 
 /** Which marks every word of these pieces has. Nothing when they hold no words. */
 export function marksOver(doc: Doc, chosen: readonly WordRange[]): WordMarks {
-  const pieces = chosen.filter((piece) => piece.start < piece.end && doc.block[piece.block]?.type === 'text')
+  const pieces = chosen.filter((piece) => piece.start < piece.end && doc.block.get(piece.block)?.type === 'text')
   if (pieces.length === 0) return NONE
   const all: WordMarks = { bold: true, italic: true, strike: true, code: true, highlight: true, underline: true, sub: true, sup: true }
   for (const range of pieces) {
     let at = 0
-    for (const run of toRuns((doc.block[range.block] as TextBlock).md)) {
+    for (const run of toRuns((doc.block.get(range.block) as TextBlock).md)) {
       // Positions as core counts them: text by its characters, a formula as $tex$.
       const length = 'text' in run ? run.text.length : run.math.length + 2
       if (at < range.end && at + length > range.start) {
@@ -273,7 +273,7 @@ export function marksOver(doc: Doc, chosen: readonly WordRange[]): WordMarks {
 export function styleOver(doc: Doc, pieces: readonly WordRange[], key: 'color' | 'size' | 'font'): string | undefined {
   let found: string | undefined
   for (const piece of pieces) {
-    const block = doc.block[piece.block]
+    const block = doc.block.get(piece.block)
     if (block?.type !== 'text') continue
     const line = block.style?.[key] ?? (key === 'color' ? 'ink' : key === 'size' ? 'm' : 'sans')
     let at = 0
@@ -293,7 +293,7 @@ export function styleOver(doc: Doc, pieces: readonly WordRange[], key: 'color' |
 /** The first selected text block, whose role and style the toolbar shows. */
 export function firstText(doc: Doc, selection: Selection): TextBlock | undefined {
   for (const id of selection.blocks) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type === 'text') return block
   }
   return undefined

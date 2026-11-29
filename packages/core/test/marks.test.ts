@@ -20,7 +20,7 @@ import {
 } from '../src/index.js'
 import { PHYSICS } from './fixtures/index.js'
 
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 function words(text: string, doc: Doc = PHYSICS): Selection {
   const start = plainText(parseInline(md(doc, 't2'))).indexOf(text)
   return { blocks: [], range: { block: 't2', start, end: start + text.length } }
@@ -75,7 +75,7 @@ describe('a colour code in the request', () => {
   it('is used exactly, on a block or on words, by tier 0 or by the model', async () => {
     const heading = await runEdit({ doc: PHYSICS, selection: { blocks: ['t1'] }, instruction: 'make the heading #E0563A', model: scripted([]) })
     expect(heading).toMatchObject({ tier: 0 })
-    expect(heading.doc.block.t1).toMatchObject({ style: { color: '#e0563a' } })
+    expect(heading.doc.block.get('t1')).toMatchObject({ style: { color: '#e0563a' } })
     const model = scripted(['{"ops":[{"op":"mark","id":"a","set":[{"color":"#2a9d8f"}]}]}'])
     const word = await runEdit({ doc: PHYSICS, selection: words('object'), instruction: 'give it the colour #2a9d8f, my highlight colour', model, tier0: false })
     expect(md(word.doc, 't2')).toBe('An [object]{color=#2a9d8f} at rest stays at rest unless a **force** acts on it.')
@@ -85,8 +85,8 @@ describe('a colour code in the request', () => {
     const selection: Selection = { blocks: ['k1'] }
     const aliases = makeAliases(PHYSICS, selection)
     const coded = compile({ op: 'style', ids: ['a'], color: '#e0563a' }, { doc: PHYSICS, aliases, selection, newId: () => 'n1' })
-    expect(apply(PHYSICS, coded).doc.block.k1).toMatchObject({ strokes: [{ color: '#e0563a' }] })
+    expect(apply(PHYSICS, coded).doc.block.get('k1')).toMatchObject({ strokes: [{ color: '#e0563a' }] })
     const blue = compile({ op: 'style', ids: ['a'], color: 'blue' }, { doc: PHYSICS, aliases, selection, newId: () => 'n1' })
-    expect(apply(PHYSICS, blue).doc.block.k1).toMatchObject({ strokes: [{ color: 'blue' }] })
+    expect(apply(PHYSICS, blue).doc.block.get('k1')).toMatchObject({ strokes: [{ color: 'blue' }] })
   })
 })

@@ -24,7 +24,7 @@ export function freeSpace(doc: Doc, page: Id, x: number, y: number, w: number, h
   if (!sheet) return undefined
   const others = sheet.free
     .filter((id) => !ignore.includes(id))
-    .map((id) => doc.block[id] as FreeBlock)
+    .map((id) => doc.block.get(id) as FreeBlock)
     .filter((b) => b.x < x + w && x < b.x + b.w)
     .sort((a, b) => a.y - b.y)
   const endless = isEndless(sheet)

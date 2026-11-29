@@ -128,7 +128,7 @@ function messageFor(outcome: EditOutcome): string {
 }
 
 const textOf = (doc: Doc, id: Id): string | undefined => {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   return block?.type === 'text' ? plainText(parseInline(block.md)) : undefined
 }
 
@@ -143,7 +143,7 @@ function keepChosen(store: EditorStore, before: Doc): void {
   const same = (piece: WordRange): boolean => textOf(doc, piece.block) !== undefined && textOf(doc, piece.block) === textOf(before, piece.block)
   const words = selection.words?.filter(same)
   const next: Selection = {
-    blocks: selection.blocks.filter((id) => doc.block[id] !== undefined),
+    blocks: selection.blocks.filter((id) => doc.block.get(id) !== undefined),
     ...(selection.range && same(selection.range) ? { range: selection.range } : {}),
     ...(words && words.length > 0 ? { words } : {}),
     ...(selection.here ? { here: selection.here } : {}),
@@ -203,7 +203,7 @@ export function undoEdit(store: EditorStore, undo: Undo): boolean {
  * URL, or else the first picture chosen in the note.
  */
 export async function aiAsk(store: EditorStore, options: { question: string; model: Model; signal?: AbortSignal; picture?: string; progress?: (progress: StepProgress) => void }): Promise<AskOutcome> {
-  const chosen = store.selection.blocks.map((id) => store.doc.block[id]).find((block) => block?.type === 'image')
+  const chosen = store.selection.blocks.map((id) => store.doc.block.get(id)).find((block) => block?.type === 'image')
   const picture = !options.model.caps.vision ? undefined : (options.picture ?? (chosen?.type === 'image' ? await pictureData(store, chosen.asset) : undefined))
   return runAsk({
     doc: store.doc,

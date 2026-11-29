@@ -32,7 +32,7 @@ export function tableEditOps(instruction: string, input: { doc: Doc; aliases: Al
   const { doc, aliases } = input
   if (aliases.selected.length !== 1 || aliases.selected[0]!.words !== undefined) return undefined
   const { alias, id } = aliases.selected[0]!
-  const table = doc.block[id]
+  const table = doc.block.get(id)
   if (table?.type !== 'table') return undefined
   const text = instruction.trim().replace(/[.!]+$/u, '').replace(/\s+/gu, ' ').replace(LEAD, '')
   const head = table.head === true

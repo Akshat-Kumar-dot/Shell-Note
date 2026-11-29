@@ -1,6 +1,7 @@
 // A frame that grows moves what lies below it down, out of its way, in the same
 // undo step as the change that made it grow, so a paragraph an AI makes longer
 // never runs over a table placed under it.
+import { docOf, type PlainDoc } from '@shellnote/core'
 import { expect, test, type Page } from './fixtures.js'
 
 test.use({ viewport: { width: 1280, height: 1200 } })
@@ -8,7 +9,7 @@ test.use({ viewport: { width: 1280, height: 1200 } })
 type Placed = { y: number; h: number }
 
 function placed(page: Page, id: string): Promise<Placed> {
-  return page.evaluate((id) => window.__shellnote!.doc.block[id] as unknown as Placed, id)
+  return page.evaluate((id) => window.__shellnote!.doc.block.get(id) as unknown as Placed, id)
 }
 
 /** Where a block is drawn on the screen: its top and bottom edges. */
@@ -25,7 +26,7 @@ test('a frame made taller moves the frame below it down, and one undo puts both 
     const store = window.__shellnote!.store
     const pageId = store.doc.pages[0]!
     const id = store.doc.page[pageId]!.free[0]!
-    const frame = store.doc.block[id] as unknown as { x: number; y: number; w: number }
+    const frame = store.doc.block.get(id) as unknown as { x: number; y: number; w: number }
     store.apply([
       { op: 'add', block: { id: 'under', r: 0, type: 'frame', page: pageId, x: frame.x, y: frame.y + 2500, w: frame.w, h: 1000, kids: [] } },
       { op: 'add', block: { id: 'below1', r: 0, type: 'text', parent: 'under', role: 'p', indent: 0, md: 'The table that was placed under it' }, at: 0 },
@@ -34,7 +35,7 @@ test('a frame made taller moves the frame below it down, and one undo puts both 
   })
   await expect(page.locator('.nw-page [data-id="below1"]')).toBeVisible()
   const before = await placed(page, 'under')
-  const doc = await page.evaluate(() => structuredClone(window.__shellnote!.doc))
+  const doc = docOf(await page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as PlainDoc))
 
   // Six lines go into the first frame at once, as an AI edit puts them: it grows past the frame under it.
   await page.evaluate((first) => {
@@ -50,6 +51,6 @@ test('a frame made taller moves the frame below it down, and one undo puts both 
   await page.locator('.nw-desk').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await placed(page, 'under')).y).toBe(before.y)
-  const back = await page.evaluate(() => window.__shellnote!.doc.block)
-  expect(Object.keys(back).sort()).toEqual(Object.keys(doc.block).sort())
+  const back = await page.evaluate(() => window.__shellnote!.doc.block.ids())
+  expect(back.sort()).toEqual(doc.block.ids().sort())
 })

@@ -20,11 +20,11 @@ function chosen(page: Page): Promise<{ selection: Picked; kind: string }> {
 }
 
 function blockIds(page: Page): Promise<string[]> {
-  return page.evaluate(() => Object.keys(window.__shellnote!.doc.block))
+  return page.evaluate(() => window.__shellnote!.doc.block.ids())
 }
 
 function md(page: Page, id: string): Promise<string> {
-  return page.evaluate((id) => (window.__shellnote!.doc.block[id] as unknown as { md: string }).md, id)
+  return page.evaluate((id) => (window.__shellnote!.doc.block.get(id) as unknown as { md: string }).md, id)
 }
 
 /** A point on the first page, in millimetres from its top-left corner (A4, 210 by 297 mm), as screen pixels. */
@@ -141,7 +141,7 @@ const textOf = (blocks: Letters[], piece: Piece): string => blocks.find((b) => b
 async function typeParagraph(page: Page): Promise<string> {
   await page.locator('.nw-frame .ProseMirror').first().click()
   await page.keyboard.insertText(Array.from({ length: 120 }, (_, i) => `w${String(i + 1).padStart(3, '0')}`).join(' '))
-  return page.evaluate(() => Object.values(window.__shellnote!.doc.block).find((b) => b.type === 'text')!.id)
+  return page.evaluate(() => window.__shellnote!.doc.block.list().find((b) => b.type === 'text')!.id)
 }
 
 
@@ -165,7 +165,7 @@ test('a Select box takes the pictures and handwriting inside it, starting even o
   await expect(page.locator('.nw-box[data-selected]')).toHaveCount(2)
   await expect(page.locator('.nw-region')).toHaveCount(1)
   // The picture was not moved by the press that started the box.
-  const g1 = await page.evaluate(() => window.__shellnote!.doc.block.g1 as unknown as { x: number; y: number })
+  const g1 = await page.evaluate(() => window.__shellnote!.doc.block.get('g1') as unknown as { x: number; y: number })
   expect([g1.x, g1.y]).toEqual([11000, 12000])
 
   await page.keyboard.press('Delete')
@@ -269,7 +269,7 @@ test('a Select box over part of a long word takes just the letters under it; Ctr
   }
   const ids = await page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = Object.values(doc.block).find((b) => b.type === 'frame' && (b as unknown as { kids: string[] }).kids.length > 0)
+    const frame = doc.block.list().find((b) => b.type === 'frame' && (b as unknown as { kids: string[] }).kids.length > 0)
     return (frame as unknown as { kids: string[] }).kids
   })
   expect(await Promise.all(ids.map((id) => md(page, id)))).toEqual(typed)
@@ -366,11 +366,11 @@ test('with the Free cursor, a click on bare paper puts a caret there; typing mak
   await page.keyboard.type('Second line')
   const frames = await page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    return Object.values(doc.block)
+    return doc.block.list()
       .filter((b) => b.type === 'frame')
       .map((b) => {
         const f = b as unknown as { id: string; x: number; y: number; kids: string[] }
-        return { x: f.x, y: f.y, words: f.kids.map((id) => (doc.block[id] as unknown as { md: string }).md) }
+        return { x: f.x, y: f.y, words: f.kids.map((id) => (doc.block.get(id) as unknown as { md: string }).md) }
       })
   })
   const made = frames.find((f) => f.words.length > 0)!

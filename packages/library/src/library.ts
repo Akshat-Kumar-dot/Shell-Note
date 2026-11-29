@@ -488,7 +488,7 @@ export class FolderLibrary implements LibraryStore {
     const opened = await this.#open(path, true)
     if (typeof opened === 'string') return
     if (same && !inBin(path)) {
-      const doc = { ...opened.doc, id: newId((id) => this.#notes.has(id) || Object.hasOwn(opened.doc.block, id) || Object.hasOwn(opened.doc.page, id)) }
+      const doc = { ...opened.doc, id: newId((id) => this.#notes.has(id) || opened.doc.block.has(id) || Object.hasOwn(opened.doc.page, id)) }
       await this.#keepAssets(Object.entries(opened.assets))
       const fresh: NoteState = { id: doc.id, path, ...listing(doc), created: this.#now(), edited: this.#now(), cid: await contentId(doc), at: this.#now(), seen: { [this.#device]: doc.rev }, dirty: true }
       await this.#keep(fresh, doc)
@@ -878,7 +878,7 @@ export class FolderLibrary implements LibraryStore {
       let doc: Doc
       if (from) {
         // The same file opened twice gives two notes, so the two stay apart.
-        const taken = new Set([...this.#notes.keys(), ...Object.keys(from.doc.block), ...from.doc.pages])
+        const taken = new Set([...this.#notes.keys(), ...from.doc.block.ids(), ...from.doc.pages])
         doc = this.#notes.has(from.doc.id) ? { ...from.doc, id: newId((id) => taken.has(id)) } : from.doc
         for (const [hash, bytes] of from.assets) await this.#keepAssets([[hash, new Uint8Array(await bytes.arrayBuffer())]])
       } else {

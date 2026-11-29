@@ -9,8 +9,8 @@ type Kid = { id: string; type: string; md?: string; rows?: string[][]; head?: tr
 function kids(page: Page): Promise<Kid[]> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = doc.block[doc.page[doc.pages[0]!]!.free[0]!] as unknown as { kids: string[] }
-    return frame.kids.map((id) => doc.block[id] as unknown as Kid)
+    const frame = doc.block.get(doc.page[doc.pages[0]!]!.free[0]!) as unknown as { kids: string[] }
+    return frame.kids.map((id) => doc.block.get(id) as unknown as Kid)
   })
 }
 

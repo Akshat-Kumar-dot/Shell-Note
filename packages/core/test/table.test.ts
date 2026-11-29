@@ -60,7 +60,7 @@ describe('writing a pipe table', () => {
 describe('a table block', () => {
   it('sits in a frame, with rows of equal length, each cell on one line', () => {
     const { doc, frame } = withTable()
-    expect((doc.block[frame] as Frame).kids).toEqual(['tb'])
+    expect((doc.block.get(frame) as Frame).kids).toEqual(['tb'])
     const page = doc.pages[0]!
     const loose = { id: 't2', r: 0, type: 'table', page, x: 0, y: 0, w: 100, h: 100, rows: [['a']] } as unknown as Block
     expectError(() => apply(doc, [{ op: 'add', block: loose }]), 'bad_shape', /sit inside a frame/)
@@ -84,10 +84,10 @@ describe('a table block', () => {
       { op: 'update', id: 'tb', set: { rows: [['Name', 'Age'], ['Ann', '32']], head: null } },
       { op: 'splice', id: 'tb', field: 'caption', at: 0, del: 0, ins: 'Ages in **2026**' },
     ])
-    expect(edited.doc.block.tb).toMatchObject({ rows: [['Name', 'Age'], ['Ann', '32']], caption: 'Ages in **2026**' })
-    expect(edited.doc.block.tb).not.toHaveProperty('head')
+    expect(edited.doc.block.get('tb')).toMatchObject({ rows: [['Name', 'Age'], ['Ann', '32']], caption: 'Ages in **2026**' })
+    expect(edited.doc.block.get('tb')).not.toHaveProperty('head')
     // Undo is a change of its own, so only r differs.
-    expect(apply(edited.doc, edited.inverse).doc.block.tb).toEqual({ ...doc.block.tb, r: expect.any(Number) })
+    expect(apply(edited.doc, edited.inverse).doc.block.get('tb')).toEqual({ ...doc.block.get('tb'), r: expect.any(Number) })
   })
 
   it('comes from an editor as an update of its cells and header, and a splice of its caption', () => {
@@ -105,7 +105,7 @@ describe("a table's size and look (file format version 2)", () => {
   it('keeps column shares in thousandths, one for each column, adding up to 1000', () => {
     const { doc } = withTable()
     const sized = apply(doc, [{ op: 'update', id: 'tb', set: { cols: [700, 300], width: 600, look: 'banded' } }]).doc
-    expect(sized.block.tb).toMatchObject({ cols: [700, 300], width: 600, look: 'banded' })
+    expect(sized.block.get('tb')).toMatchObject({ cols: [700, 300], width: 600, look: 'banded' })
     expectError(() => apply(doc, [{ op: 'update', id: 'tb', set: { cols: [700, 200] } }]), 'bad_shape', /adding up to 1000/)
     expectError(() => apply(doc, [{ op: 'update', id: 'tb', set: { cols: [1000] } }]), 'bad_shape', /one share for each column/)
     expectError(() => apply(doc, [{ op: 'update', id: 'tb', set: { cols: [700.5, 299.5] } }]), 'bad_shape')
@@ -113,7 +113,7 @@ describe("a table's size and look (file format version 2)", () => {
     expectError(() => apply(doc, [{ op: 'update', id: 'tb', set: { look: 'grid' } }]), 'bad_shape')
     // A column taken away takes its share along, in the same update.
     expectError(() => apply(sized, [{ op: 'update', id: 'tb', set: { rows: [['Name'], ['Ann']] } }]), 'bad_shape', /one share for each column/)
-    expect(apply(sized, [{ op: 'update', id: 'tb', set: { rows: [['Name'], ['Ann']], cols: [1000] } }]).doc.block.tb).toMatchObject({ cols: [1000] })
+    expect(apply(sized, [{ op: 'update', id: 'tb', set: { rows: [['Name'], ['Ann']], cols: [1000] } }]).doc.block.get('tb')).toMatchObject({ cols: [1000] })
   })
 
   it('comes from an editor in the same update as its cells, and goes back to the defaults with null', () => {
@@ -131,9 +131,9 @@ describe("a table's size and look (file format version 2)", () => {
       { op: 'add', block: { id: 'f2', r: 0, type: 'frame', page: 'p2', x: 2000, y: 2000, w: 17000, h: 0, kids: [] } as Block },
     ]).doc
     const moved = apply(doc, [{ op: 'move', id: 'tb', to: { parent: 'f2', at: 0 } }])
-    expect(moved.doc.block.tb).toMatchObject({ parent: 'f2', cols: [700, 300], width: 600, look: 'header' })
-    expect((moved.doc.block[frame] as Frame).kids).toEqual([])
-    expect(apply(moved.doc, moved.inverse).doc.block.tb).toMatchObject({ parent: frame, cols: [700, 300] })
+    expect(moved.doc.block.get('tb')).toMatchObject({ parent: 'f2', cols: [700, 300], width: 600, look: 'header' })
+    expect((moved.doc.block.get(frame) as Frame).kids).toEqual([])
+    expect(apply(moved.doc, moved.inverse).doc.block.get('tb')).toMatchObject({ parent: frame, cols: [700, 300] })
   })
 })
 
@@ -171,6 +171,6 @@ describe('a table in the exports and the outline', () => {
 
   it('shows its size and first row in the outline, and the whole table to the AI', () => {
     expect(outline(doc)).toContain('tb table 2x2 Name | Age')
-    expect(blockLine(doc.block.tb!, 200)).toBe('table | Name | Age | / | --- | --- | / | **Ann** [red]{color=red} | 31 |')
+    expect(blockLine(doc.block.get('tb')!, 200)).toBe('table | Name | Age | / | --- | --- | / | **Ann** [red]{color=red} | 31 |')
   })
 })

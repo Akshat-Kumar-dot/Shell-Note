@@ -1,6 +1,7 @@
 import { newId } from './ids.js'
 import { SCHEMA_VERSION, type Doc, type Page } from './schema/doc.js'
 import { MARGIN, PAGE_SIZES, type PageSize } from './units.js'
+import { Blocks } from './blocks.js'
 
 export interface NewDoc {
   title?: string
@@ -29,7 +30,7 @@ export function createDoc(options: NewDoc = {}): Doc {
       rev: 0,
       pages: [pageId],
       page: { [pageId]: { id: pageId, endless: true, bg: options.bg ?? 'dots', free: [] } },
-      block: {},
+      block: Blocks.of({}),
       asset: {},
       rules: [],
     }
@@ -44,7 +45,7 @@ export function createDoc(options: NewDoc = {}): Doc {
     page: {
       [pageId]: { id: pageId, w: size.w, h: size.h, bg: options.bg ?? 'blank', free: [frameId] },
     },
-    block: {
+    block: Blocks.of({
       // A frame's h is a layout cache: the editor writes it after measuring the text.
       [frameId]: {
         id: frameId,
@@ -57,7 +58,7 @@ export function createDoc(options: NewDoc = {}): Doc {
         h: 0,
         kids: [],
       },
-    },
+    }),
     asset: {},
     rules: [],
   }

@@ -22,7 +22,7 @@ import { MIXED, PHYSICS } from './fixtures/index.js'
 
 /** A selection of words inside a block, found by their text. */
 function words(block: string, text: string, doc = PHYSICS): NonNullable<Selection['range']> {
-  const b = doc.block[block]
+  const b = doc.block.get(block)
   const plain = b?.type === 'text' ? plainText(parseInline(b.md)) : ''
   const start = plain.indexOf(text)
   return { block, start, end: start + text.length }

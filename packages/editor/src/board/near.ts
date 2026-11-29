@@ -63,7 +63,7 @@ export class Drawing {
     if (!blocks) {
       this.#blocks = new Squares(SQUARE)
       for (const id of free) {
-        const block = doc.block[id]
+        const block = doc.block.get(id)
         if (block && 'page' in block) this.#blocks.set(id, boxOf(block), id)
       }
     } else
@@ -112,7 +112,7 @@ export class Drawing {
     let best: NodeBlock | undefined
     let place = -1
     this.#blocks.some({ x, y, w: 0, h: 0 }, (id) => {
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       if (block?.type === 'node' && !except?.has(id) && insideShape(block.shape, block, x, y) && this.#placeOf(id) > place) {
         best = block
         place = this.#placeOf(id)
@@ -128,7 +128,7 @@ export class Drawing {
    */
   onBlock(doc: Doc, point: Point): boolean {
     return this.#blocks.some({ x: point.x, y: point.y, w: 0, h: 0 }, (id) => {
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       if (!block || !('page' in block) || block.type === 'node' || block.type === 'ink' || block.type === 'area') return false
       const b = boxOf(block)
       return point.x >= b.x && point.x <= b.x + b.w && point.y >= b.y && point.y <= b.y + b.h

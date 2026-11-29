@@ -24,7 +24,7 @@ const SLACK = 100
  * or of a new page after this one; it is as wide as this frame.
  */
 export function overflowOps(doc: Doc, frameId: Id, bottoms: ReadonlyMap<Id, number>): Op[] {
-  const frame = doc.block[frameId]
+  const frame = doc.block.get(frameId)
   if (frame?.type !== 'frame') return []
   const page = sized(doc.page[frame.page]!)
   const limit = page.h - MARGIN
@@ -74,13 +74,13 @@ const KEEP_GAP = 500
  * (core's settle), as the store applies these moves.
  */
 export function roomOps(doc: Doc, frameId: Id, h: number): Op[] {
-  const frame = doc.block[frameId]
+  const frame = doc.block.get(frameId)
   if (frame?.type !== 'frame' || h <= frame.h) return []
   const page = sized(doc.page[frame.page]!)
   const sideBySide = (a: { x: number; w: number }, b: { x: number; w: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w
   const below = page.free
     .flatMap((id) => {
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       return block && 'page' in block && block.id !== frameId && block.y >= frame.y + frame.h && sideBySide(block, frame) ? [block] : []
     })
     .sort((a, b) => a.y - b.y)
@@ -120,7 +120,7 @@ function measure(doc: Doc, frame: Frame): { height: number; bottoms: Map<Id, num
 function settle(store: EditorStore, frameIds: readonly Id[]): void {
   for (const id of frameIds) {
     const doc = store.doc
-    const frame = doc.block[id]
+    const frame = doc.block.get(id)
     if (frame?.type !== 'frame') continue
     const drawn = measure(doc, frame)
     if (!drawn) continue
@@ -140,7 +140,7 @@ function settle(store: EditorStore, frameIds: readonly Id[]): void {
       console.warn('shellnote: the page layout could not be settled', error)
       continue
     }
-    const target = (store.doc.block[id] as Frame).next
+    const target = (store.doc.block.get(id) as Frame).next
     if (caret && caretBlock && target && pushed.some((op) => op.op === 'move' && op.id === caretBlock)) {
       const offset = caret.depth === 1 ? caret.parentOffset : 0
       store.focusRequest = { frame: target, block: caretBlock, offset }
@@ -168,7 +168,7 @@ export function useOverflow(store: EditorStore | undefined): void {
         return
       }
       for (const id of change.changed) {
-        const block = change.doc.block[id]
+        const block = change.doc.block.get(id)
         if (block?.type === 'frame') frames.add(id)
         else if (block && 'parent' in block) frames.add(block.parent)
       }

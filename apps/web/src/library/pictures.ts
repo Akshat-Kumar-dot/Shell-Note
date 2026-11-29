@@ -22,7 +22,7 @@ export function libraryPictures(library: LibraryStore, open: string | undefined)
         } catch {
           continue
         }
-        for (const block of Object.values(note.doc.block)) {
+        for (const block of note.doc.block.list()) {
           if (block.type !== 'image') continue
           const meta = note.doc.asset[block.asset]
           const blob = note.assets.get(block.asset)

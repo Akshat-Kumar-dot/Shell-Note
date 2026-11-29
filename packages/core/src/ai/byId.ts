@@ -20,7 +20,7 @@ import { linearise } from '../linearise.js'
 import { checkInline } from '../markdown/inline.js'
 import { parsePipeTable } from '../markdown/table.js'
 import { settle } from '../pages/settle.js'
-import type { Doc, Id } from '../schema/doc.js'
+import type { Block, Doc, Id } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { BOARD_OPS, OP_SETS, type AiOp, type Scope } from '../schema/protocol.js'
 import type { Selection } from '../select/selection.js'
@@ -92,8 +92,8 @@ export function editById(input: IdEdit): IdEdited {
   const colors = new Set<string>()
   const hrefs: (string | undefined)[] = []
   let here: { parent: Id; at: number } | undefined
-  const block = (id: unknown, index: number): Doc['block'][string] => {
-    const found = typeof id === 'string' && Object.hasOwn(doc.block, id) ? doc.block[id] : undefined
+  const block = (id: unknown, index: number): Block => {
+    const found = typeof id === 'string' && doc.block.has(id) ? doc.block.get(id) : undefined
     if (!found) throw at(teach('unknown_id', `There is no block ${JSON.stringify(typeof id === 'string' ? id.slice(0, 80) : id)} in this note. ${NEEDS_ID}`, { got: id }), index)
     return found
   }
@@ -250,7 +250,7 @@ export function editById(input: IdEdit): IdEdited {
 function contentKind(doc: Doc, op: AiOp): ContentKind | undefined {
   switch (op.op) {
     case 'rewrite': {
-      const block = doc.block[op.id]
+      const block = doc.block.get(op.id)
       if (!block || block.type === 'frame' || block.type === 'area') return undefined
       return block.type === 'image' ? 'alt' : block.type === 'ink' || block.type === 'node' ? 'text' : block.type
     }
@@ -271,7 +271,7 @@ function contentProblem(doc: Doc, op: AiOp, kind: ContentKind, text: string, mer
   if (op.op === 'insert' && op.kind === 'flowchart') return null
   if (kind === 'diagram') {
     // A diagram being changed may keep the kind it has.
-    const changing = op.op === 'rewrite' ? doc.block[op.id] : undefined
+    const changing = op.op === 'rewrite' ? doc.block.get(op.id) : undefined
     return diagramHint(text, changing?.type === 'diagram' ? diagramKind(changing.src) : undefined) ?? mermaid?.(text) ?? null
   }
   if (kind === 'table' && !parsePipeTable(text)) return 'Write the table as a Markdown pipe table: one row per line, the cells between | signs, a line of dashes under the header.'

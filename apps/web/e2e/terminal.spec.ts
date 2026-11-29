@@ -315,7 +315,7 @@ test("the app's own AI answers the terminal under high review; the scratch pad, 
   // Done by code with no model, one undo step; the AI's undo takes it back.
   await run('select.blocks blocks=[p2]', '✓ chosen: p2')
   await run('ai.instant request="make it red"', /✓ changed, one undo step \(ai\.undo takes it back\): done without a model/u)
-  expect(await page.evaluate(() => JSON.stringify(window.__shellnote!.doc.block['p2']))).toMatch(/red|#d/u)
+  expect(await page.evaluate(() => JSON.stringify(window.__shellnote!.doc.block.get('p2')))).toMatch(/red|#d/u)
   await run('ai.undo', `✓ undone: the AI's change "make it red"`)
   await run('ai.undo', 'The AI has made no change to undo in this note.')
 
@@ -330,7 +330,7 @@ test("the app's own AI answers the terminal under high review; the scratch pad, 
   // Where it goes: after what is chosen (with nothing chosen and the page in view full, it says so).
   await run('select.blocks blocks=[l3]', '✓ chosen: l3')
   await run('pad.put', '✓ "the kinds of waves" put into the note, one undo step; it stays on the scratch pad')
-  expect(await page.evaluate(() => Object.values(window.__shellnote!.doc.block).some((b) => b.type === 'table'))).toBe(true)
+  expect(await page.evaluate(() => window.__shellnote!.doc.block.list().some((b) => b.type === 'table'))).toBe(true)
   await run('pad.remove made="the kinds of waves"', '✓ "the kinds of waves" taken off the scratch pad')
   await run('pad.remove', 'The scratch pad is empty')
 
@@ -516,7 +516,7 @@ test('a model given a request writes lines that run one block at a time, sees th
 const frameWords = (page: Page, frame: string): Promise<string[]> =>
   page.evaluate((id) => {
     const doc = window.__shellnote!.doc
-    return ((doc.block[id] as { kids: string[] }).kids ?? []).map((kid) => (doc.block[kid] as { md?: string }).md ?? '')
+    return ((doc.block.get(id) as { kids: string[] }).kids ?? []).map((kid) => (doc.block.get(kid) as { md?: string }).md ?? '')
   }, frame)
 
 test("the note's text written from the terminal: words on the lines under a line, up to end; one request one Undo (note control, step 2)", async ({ page }) => {

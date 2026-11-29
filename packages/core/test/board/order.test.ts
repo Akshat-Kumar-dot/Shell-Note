@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { apply, chartOps, chartsIn, createDoc, linearise, outline, readFlowchart, readingOrder, toMarkdown, toText, validateDoc, type Block, type Doc, type Op } from '../../src/index.js'
 import { BOARD, PHYSICS } from '../fixtures/index.js'
+import { cloneDoc } from '../helpers.js'
 
 /** A board with a chart on it, its nodes named n1, n2… in the order the chart names them. */
 function boardOf(src: string): Doc {
@@ -59,13 +60,13 @@ describe('a board’s reading order', () => {
   })
 
   it('reads a chain of fifty thousand nodes, as many as a note holds, without fault', () => {
-    const doc = structuredClone(createDoc({ board: true })) as Doc
+    const doc = cloneDoc(createDoc({ board: true }))
     const page = doc.pages[0]!
     const count = 49_999
     // Placed bottom to top, so the places say the opposite of the links.
     for (let i = 0; i < count; i++) {
       const id = `n${i.toString(36)}`
-      doc.block[id] = { id, r: 0, type: 'node', page, x: 0, y: (count - i) * 2000, w: 4000, h: 1600, shape: 'box', md: id, ...(i + 1 < count ? { to: [{ node: `n${(i + 1).toString(36)}` }] } : {}) } as Block
+      doc.block = doc.block.with({ id, r: 0, type: 'node', page, x: 0, y: (count - i) * 2000, w: 4000, h: 1600, shape: 'box', md: id, ...(i + 1 < count ? { to: [{ node: `n${(i + 1).toString(36)}` }] } : {}) } as Block)
       doc.page[page]!.free.push(id)
     }
     const read = order(doc)
@@ -104,23 +105,23 @@ describe('a board in the outline and the exports', () => {
 describe('a board read only as far as it is read', () => {
   /** A random board: steps on few spots (so some lie on the very same), links any way, ink on steps and loose, text boxes, the page's list in any order. */
   const boardOfRandom = (steps: readonly { at: number; to: readonly number[] }[], loose: readonly number[], inked: readonly number[], shuffle: readonly number[]): Doc => {
-    const doc = structuredClone(createDoc({ board: true })) as Doc
+    const doc = cloneDoc(createDoc({ board: true }))
     const page = doc.pages[0]!
     const ids = steps.map((_, i) => `n${i}`)
     steps.forEach(({ at, to }, i) => {
       const links = [...new Set(to.map((t) => ids[t % ids.length]!))].filter((id) => id !== ids[i]).slice(0, 4)
-      doc.block[ids[i]!] = { id: ids[i]!, r: 0, type: 'node', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 4000, h: 1600, shape: 'box', md: ids[i]!, ...(links.length > 0 ? { to: links.map((node) => ({ node })) } : {}) } as Block
+      doc.block = doc.block.with({ id: ids[i]!, r: 0, type: 'node', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 4000, h: 1600, shape: 'box', md: ids[i]!, ...(links.length > 0 ? { to: links.map((node) => ({ node })) } : {}) } as Block)
       doc.page[page]!.free.push(ids[i]!)
     })
     inked.forEach((on, i) => {
       const id = `k${i}`
       const node = ids[on % ids.length]
-      doc.block[id] = { id, r: 0, type: 'ink', page, x: (on % 3) * 6000, y: (on % 5) * 3000, w: 1000, h: 500, strokes: [{ pts: [0, 0, 128, 500, 400, 128], color: 'red', width: 'm' }], ...(on % 4 === 0 ? {} : { on: node }) } as Block
+      doc.block = doc.block.with({ id, r: 0, type: 'ink', page, x: (on % 3) * 6000, y: (on % 5) * 3000, w: 1000, h: 500, strokes: [{ pts: [0, 0, 128, 500, 400, 128], color: 'red', width: 'm' }], ...(on % 4 === 0 ? {} : { on: node }) } as Block)
       doc.page[page]!.free.push(id)
     })
     loose.forEach((at, i) => {
       const id = `f${i}`
-      doc.block[id] = { id, r: 0, type: 'frame', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 6000, h: 900, kids: [] } as Block
+      doc.block = doc.block.with({ id, r: 0, type: 'frame', page, x: (at % 3) * 6000, y: Math.floor(at / 3) * 3000, w: 6000, h: 900, kids: [] } as Block)
       doc.page[page]!.free.push(id)
     })
     const free = doc.page[page]!.free

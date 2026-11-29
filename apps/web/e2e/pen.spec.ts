@@ -11,7 +11,7 @@ type Ink = { id: string; strokes: { pts: number[]; tool?: string; straight?: tru
 
 /** Every ink block of the note, with its strokes. */
 const inks = (page: Page): Promise<Ink[]> =>
-  page.evaluate(() => Object.values(window.__shellnote!.doc.block).filter((block) => block.type === 'ink') as unknown as Ink[])
+  page.evaluate(() => window.__shellnote!.doc.block.list().filter((block) => block.type === 'ink') as unknown as Ink[])
 /** Ink blocks the sample did not have. */
 const added = async (page: Page, before: readonly Ink[]): Promise<Ink[]> => (await inks(page)).filter((ink) => !before.some((old) => old.id === ink.id))
 const strokeCount = async (page: Page): Promise<number> => (await inks(page)).reduce((sum, ink) => sum + ink.strokes.length, 0)
@@ -659,7 +659,7 @@ async function smoothingOff(page: Page): Promise<void> {
 
 /** The new ink's strokes as points on the page, in 0.01 mm. */
 async function onPage(page: Page, before: readonly Ink[]): Promise<[number, number][][]> {
-  const blocks = (await page.evaluate((ids) => Object.values(window.__shellnote!.doc.block).filter((b) => b.type === 'ink' && !ids.includes(b.id)), before.map((b) => b.id))) as unknown as { x: number; y: number; strokes: { pts: number[] }[] }[]
+  const blocks = (await page.evaluate((ids) => window.__shellnote!.doc.block.list().filter((b) => b.type === 'ink' && !ids.includes(b.id)), before.map((b) => b.id))) as unknown as { x: number; y: number; strokes: { pts: number[] }[] }[]
   return blocks.flatMap((b) => b.strokes.map((s) => Array.from({ length: s.pts.length / 3 }, (_, i): [number, number] => [b.x + s.pts[3 * i]!, b.y + s.pts[3 * i + 1]!])))
 }
 

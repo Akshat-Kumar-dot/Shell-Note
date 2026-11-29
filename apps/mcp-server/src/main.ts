@@ -102,7 +102,10 @@ export async function restored(host: FolderHost, note: string, at: number): Prom
   const kept = await host.restore(note, at)
   if (kept.changed.length === 0) return 'The note already is as that copy has it. Nothing was changed.'
   const after: Record<string, string | null> = {}
-  for (const id of kept.changed) if (kept.doc.block[id]) after[id] = blockPrint(kept.doc.block[id])
+  for (const id of kept.changed) {
+    const block = kept.doc.block.get(id)
+    if (block) after[id] = blockPrint(block)
+  }
   await host.record(note, {
     entry: { at: started, source: 'mcp', model: 'shellnote-mcp --restore', rulebook: RULEBOOK.version, instruction: `Brought back as it was on ${when(at)} UTC.`, targets: [], ops: [], result: 'applied', tier: 1, calls: 0, retries: 0, tokensIn: 0, tokensOut: 0, ms: Math.max(0, Date.now() - started) },
     undo: { inverse: kept.inverse, rev: kept.doc.rev, after },

@@ -3,12 +3,13 @@
 import { describe, expect, it } from 'vitest'
 import { apply, ValidationError, type Block, type Doc, type Op } from '@shellnote/core'
 import { BOARD, MIXED } from '../../../packages/core/test/fixtures/index.js'
+import { cloneDoc } from '../../../packages/core/test/helpers.js'
 import { countChange, countsOf, wordsIn } from '../src/counts.js'
 
 /** Every block counted again, as the status line counted before. */
 const whole = (doc: Doc): { words: number; steps: number } => ({
-  words: Object.values(doc.block).reduce((sum, block) => sum + wordsIn(block), 0),
-  steps: Object.values(doc.block).filter((block) => block.type === 'node').length,
+  words: doc.block.list().reduce((sum, block) => sum + wordsIn(block), 0),
+  steps: doc.block.list().filter((block) => block.type === 'node').length,
 })
 
 /** A seeded random number from 0 up to 1, the same for the same seed. */
@@ -27,7 +28,7 @@ const WORDS = ['one', 'two words', '  spaced  out ', 'Σίσυφος', 'x', '', 
 /** A random change to `doc`: words typed or cut in a block, a block added or taken away. */
 function changeOf(doc: Doc, random: () => number, n: number): Op[] {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
-  const blocks = Object.values(doc.block)
+  const blocks = doc.block.list()
   const said = blocks.filter((block): block is Extract<Block, { md: string }> => 'md' in block && typeof block.md === 'string')
   const kind = random()
   if (kind < 0.45 && said.length > 0) {
@@ -73,7 +74,7 @@ describe("the status line's counts", () => {
 
   it('of a note never counted are counted whole, from no change', () => {
     const after = apply(BOARD, [{ op: 'splice', id: 'n1', field: 'md', at: 0, del: 0, ins: 'Now ' }])
-    const fresh = structuredClone(BOARD)
+    const fresh = cloneDoc(BOARD)
     countChange(fresh, after.doc, after.changed)
     expect(countsOf(after.doc)).toEqual(whole(after.doc))
   })

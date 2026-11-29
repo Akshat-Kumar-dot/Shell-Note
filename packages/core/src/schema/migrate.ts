@@ -10,6 +10,7 @@ type RawDoc = Record<string, unknown>
  * change adds one entry and raises SCHEMA_VERSION.
  */
 const MIGRATIONS: Partial<Record<number, (doc: RawDoc) => RawDoc>> = {
+  // eslint-disable-next-line no-restricted-syntax -- a note of version 1 as data: its blocks one plain object
   1: (doc) => (isRecord(doc.block) ? { ...doc, block: Object.fromEntries(Object.entries(doc.block).map(([id, block]) => [id, upgradeBlock(block)])) } : doc),
   // Version 2 to 3 (the pen): everything version 2 holds means the same in version 3.
   2: (doc) => doc,

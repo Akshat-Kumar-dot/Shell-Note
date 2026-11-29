@@ -116,7 +116,7 @@ function drawnSize(doc: Doc, figure: Element, drop: Drop): { w: number; h: numbe
 export function dropAt(doc: Doc, id: Id, x: number, y: number): { drop: Drop; line: Line } | undefined {
   const hits = document.elementsFromPoint(x, y)
   const frameEl = hits.map((el) => el.closest<HTMLElement>('.nw-frame[data-id]')).find((el) => el !== null)
-  const frame = frameEl ? doc.block[frameEl.dataset.id!] : undefined
+  const frame = frameEl ? doc.block.get(frameEl.dataset.id!) : undefined
   if (frameEl && frame?.type === 'frame') {
     const box = frameEl.getBoundingClientRect()
     // Among the frame's other blocks: before the first whose middle is below the pointer.
@@ -152,9 +152,9 @@ export function dropAt(doc: Doc, id: Id, x: number, y: number): { drop: Drop; li
  * goes too, unless text flows through it from page to page.
  */
 export function moveOps(doc: Doc, id: Id, drop: Drop, size?: { w: number; h: number }): Op[] {
-  const object = doc.block[id]
+  const object = doc.block.get(id)
   if ((object?.type !== 'table' && object?.type !== 'diagram') || !('parent' in object)) return []
-  const from = doc.block[object.parent] as Frame
+  const from = doc.block.get(object.parent) as Frame
   const ops: Op[] = []
   let to: Id | undefined
   if ('frame' in drop) {
@@ -175,7 +175,7 @@ export function moveOps(doc: Doc, id: Id, drop: Drop, size?: { w: number; h: num
     ops.push({ op: 'add', block: { id: to, r: 0, type: 'frame', page: drop.page, x: drop.x, y: drop.y, w: drop.w, h: 0, kids: [] } as Block })
     ops.push({ op: 'move', id, to: { parent: to, at: 0 } })
   }
-  const linked = from.next !== undefined || Object.values(doc.block).some((block) => block.type === 'frame' && block.next === from.id)
+  const linked = from.next !== undefined || doc.block.list().some((block) => block.type === 'frame' && block.next === from.id)
   if (from.id !== to && from.kids.length === 1 && !linked) ops.push({ op: 'remove', id: from.id })
   return ops
 }

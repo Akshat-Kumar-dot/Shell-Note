@@ -74,7 +74,7 @@ const roundOf = (corners: readonly At[]): At[] => corners.flatMap((at, i) => lin
 
 /** The board's ink, each block as the step it is written on, or null for the bare board. */
 const inkOn = (page: Page): Promise<(string | null)[]> =>
-  page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((block) => (block.type === 'ink' ? [(block as { on?: string }).on ?? null] : [])))
+  page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((block) => (block.type === 'ink' ? [(block as { on?: string }).on ?? null] : [])))
 
 /** Whether the pen's live layers, over the board, show anything. */
 const liveInk = (page: Page): Promise<boolean> =>

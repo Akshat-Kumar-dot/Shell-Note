@@ -130,7 +130,7 @@ function textOf(doc: Doc, written: string | undefined, context: NoteContext, wha
   if (written === undefined) throw new Error(`Name the ${what}: block=… (its id, $1, or words such as "the second paragraph").`)
   const found = referTo(doc, written, context)
   if (!found.ok) throw new Error(found.why)
-  const block = doc.block[found.id]!
+  const block = doc.block.get(found.id)!
   if (block.type !== 'text') throw new Error(`${found.id} is ${block.type === 'frame' ? 'a text frame' : `a ${block.type}`}, not text: this works on a heading, a paragraph, a quote or a list's item.`)
   return block
 }
@@ -140,7 +140,7 @@ function blockOfType<T extends BlockType>(doc: Doc, written: string | undefined,
   if (written === undefined) throw new Error(`Name the ${what}: block=… (its id, $1, or words such as "the ${what}").`)
   const found = referTo(doc, written, context)
   if (!found.ok) throw new Error(found.why)
-  const block = doc.block[found.id]!
+  const block = doc.block.get(found.id)!
   if (block.type !== type) throw new Error(`${found.id} is ${/^[aeiou]/iu.test(kindOf(block)) ? 'an' : 'a'} ${kindOf(block)}, not a ${what}.`)
   return block as Extract<Block, { type: T }>
 }
@@ -190,9 +190,9 @@ function placeOf(doc: Doc, input: NoteInput, context: NoteContext): Place {
   if (near !== undefined) {
     const found = referTo(doc, near, context)
     if (!found.ok) throw new Error(found.why)
-    const block = doc.block[found.id]!
+    const block = doc.block.get(found.id)!
     if (!('parent' in block)) throw new Error(`${found.id} is placed on the page, not in the text: put it after or before a block of the text (boxes come with a later step).`)
-    const frame = doc.block[block.parent]
+    const frame = doc.block.get(block.parent)
     if (frame?.type !== 'frame') throw new Error(`${found.id} is in no text frame.`)
     const index = frame.kids.indexOf(found.id)
     return input.after !== undefined
@@ -206,13 +206,13 @@ function placeOf(doc: Doc, input: NoteInput, context: NoteContext): Place {
   const end = input.at !== 'top'
   const edge = end ? inText.at(-1) : inText[0]
   if (edge) {
-    const block = doc.block[edge.id]!
-    const frame = doc.block[(block as Text).parent] as Extract<Block, { type: 'frame' }>
+    const block = doc.block.get(edge.id)!
+    const frame = doc.block.get((block as Text).parent) as Extract<Block, { type: 'frame' }>
     const index = frame.kids.indexOf(edge.id)
     return end ? { parent: frame.id, at: index + 1, ...(block.type === 'text' ? { after: block } : {}), said: `at the end of page ${page}` } : { parent: frame.id, at: index, said: `at the top of page ${page}` }
   }
   const empty = facts.emptyFrames[0]
-  if (empty) return { parent: empty.id, at: end ? (doc.block[empty.id] as Extract<Block, { type: 'frame' }>).kids.length : 0, said: `on page ${page}` }
+  if (empty) return { parent: empty.id, at: end ? (doc.block.get(empty.id) as Extract<Block, { type: 'frame' }>).kids.length : 0, said: `on page ${page}` }
   throw new Error(`Page ${page} has no text frame to write in (boxes come with a later step).`)
 }
 
@@ -220,7 +220,7 @@ function placeOf(doc: Doc, input: NoteInput, context: NoteContext): Place {
 function ids(doc: Doc, context: NoteContext): () => string {
   const made = new Set<string>()
   return () => {
-    const id = newId((one) => (context.taken ? context.taken(one) : one in doc.block || one === doc.id || one in doc.page) || made.has(one))
+    const id = newId((one) => (context.taken ? context.taken(one) : doc.block.has(one) || one === doc.id || one in doc.page) || made.has(one))
     made.add(id)
     return id
   }
@@ -244,10 +244,10 @@ function pageIndex(doc: Doc, written: string | number): number {
 
 /** A block's box as the page has it: its own when placed on the page, else as drawn; and the page it is on. */
 function boxOfBlock(doc: Doc, id: string, context: NoteContext): { box: { x: number; y: number; w: number; h: number }; page: string } {
-  const block = doc.block[id]!
+  const block = doc.block.get(id)!
   if ('page' in block && block.type !== 'frame') return { box: { x: block.x, y: block.y, w: block.w, h: block.h }, page: block.page }
   const seen = context.drawn?.get(id)
-  const parent = 'parent' in block ? doc.block[block.parent] : block
+  const parent = 'parent' in block ? doc.block.get(block.parent) : block
   const page = seen?.page ?? (parent && 'page' in parent ? parent.page : undefined)
   if (!seen || page === undefined) throw new Error(`${id} is not drawn now, so where it is on its page is not known: screen.page draws its page.`)
   return { box: { x: seen.x, y: seen.y, w: seen.w, h: seen.h }, page }
@@ -322,11 +322,11 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       // After the item named by after=, or at the end of the list block= is in.
       const named = textOf(doc, input.after ?? input.block, context, 'list')
       if (!LIST_ROLES.has(named.role)) throw new Error(`${named.id} is a ${WHAT[named.role]}, not a list's item: list.add makes a new list.`)
-      const frame = doc.block[named.parent] as Extract<Block, { type: 'frame' }>
+      const frame = doc.block.get(named.parent) as Extract<Block, { type: 'frame' }>
       let index = frame.kids.indexOf(named.id)
       // A list is the run of items of one role: a numbered list after a list of points is another list.
-      if (input.after === undefined) while (index + 1 < frame.kids.length && (doc.block[frame.kids[index + 1]!] as Text | undefined)?.role === named.role) index++
-      const like = doc.block[frame.kids[index]!] as Text
+      if (input.after === undefined) while (index + 1 < frame.kids.length && (doc.block.get(frame.kids[index + 1]!) as Text | undefined)?.role === named.role) index++
+      const like = doc.block.get(frame.kids[index]!) as Text
       const items = itemsOf(needWords(input))
       if (items.length === 0) throw new Error('No item: write it on the line under the command, then a line end.')
       const blocks = items.map((item): Text => ({ id: fresh(), r: 0, type: 'text', parent: frame.id, role: like.role, indent: Math.min(8, like.indent + item.indent), md: item.md, ...(like.role === 'todo' && item.done ? { done: true as const } : {}) }))
@@ -340,7 +340,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       const items = list ? itemsOf(words) : []
       const parts = list ? items.map((item) => item.md) : paragraphsOf(words).map((md) => unsigned(md, block.role))
       if (parts.length === 0) throw new Error('No words: write them on the lines under the command, then a line end (block.remove takes a block away).')
-      const done = rewriteBlocks(doc, [block.id], parts, context.taken ?? ((id) => id in doc.block), list ? (i) => ({ role: block.role, indent: Math.min(8, block.indent + items[i]!.indent) }) : undefined)
+      const done = rewriteBlocks(doc, [block.id], parts, context.taken ?? ((id) => doc.block.has(id)), list ? (i) => ({ role: block.role, indent: Math.min(8, block.indent + items[i]!.indent) }) : undefined)
       const said = done.ops.length === 0 ? `${block.id} already says that: nothing changed` : `rewrote ${block.id}${done.made.length > 0 ? `, and added ${done.made.join(', ')} after it` : ''}`
       return { ops: done.ops, made: done.made, said }
     }
@@ -380,7 +380,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (input.block === undefined) throw new Error('Name the block: block=… (its id, $1, or words such as "the second paragraph").')
       const found = referTo(doc, input.block, context)
       if (!found.ok) throw new Error(found.why)
-      const block = doc.block[found.id]!
+      const block = doc.block.get(found.id)!
       if (input.after === found.id || input.before === found.id) throw new Error('A block cannot go after or before itself.')
       // Onto the page, to a part of it or next to a block (step 4): a free spot found by code.
       if (input.to !== undefined || input.beside !== undefined || input.below !== undefined) {
@@ -400,7 +400,8 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
         return { ops: [{ op: 'move', id: found.id, to: { parent: place.parent, at: place.at } }], made: [], said: `moved ${found.id} into the text, ${place.said}` }
       }
       // The place is worked out as if the block were not there: its frame's list without it.
-      const without = { ...doc, block: { ...doc.block, [block.parent]: { ...(doc.block[block.parent] as Extract<Block, { type: 'frame' }>), kids: (doc.block[block.parent] as Extract<Block, { type: 'frame' }>).kids.filter((kid) => kid !== found.id) } } } as Doc
+      const frame = doc.block.get(block.parent) as Extract<Block, { type: 'frame' }>
+      const without: Doc = { ...doc, block: doc.block.with({ ...frame, kids: frame.kids.filter((kid) => kid !== found.id) }) }
       const place = placeOf(without, input, context)
       return { ops: [{ op: 'move', id: found.id, to: { parent: place.parent, at: place.at } }], made: [], said: `moved ${found.id} ${place.said}` }
     }
@@ -442,7 +443,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (input.block === undefined || input.span === undefined) throw new Error('Name the block and how wide: block=… span=half|third|full|wider|narrower.')
       const found = referTo(doc, input.block, context)
       if (!found.ok) throw new Error(found.why)
-      const block = doc.block[found.id]!
+      const block = doc.block.get(found.id)!
       const span = input.span
       if (block.type === 'table') {
         // A table's width is in thousandths of its column's; at full, the field is removed (null).
@@ -524,7 +525,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       const index = pageIndex(doc, input.page)
       const id = doc.pages[index]!
       // Text flowing into a frame of the page stops where it is: the frame before it continues no more.
-      const into = Object.values(doc.block).filter((block): block is Frame => block.type === 'frame' && block.page !== id && block.next !== undefined && (doc.block[block.next] as Frame | undefined)?.page === id)
+      const into = doc.block.list().filter((block): block is Frame => block.type === 'frame' && block.page !== id && block.next !== undefined && (doc.block.get(block.next) as Frame | undefined)?.page === id)
       const count = doc.page[id]!.free.length
       return { ops: [...into.map((frame): Op => ({ op: 'update', id: frame.id, set: { next: null } })), { op: 'page', remove: id }], made: [], said: `removed page ${index + 1} and the ${count} ${count === 1 ? 'block' : 'blocks'} on it; the note has ${doc.pages.length - 1} pages` }
     }
@@ -650,7 +651,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (input.block === undefined) throw new Error('Name the block: block=… (its id, $1, or words such as "the second paragraph").')
       const found = referTo(doc, input.block, context)
       if (!found.ok) throw new Error(found.why)
-      const block = doc.block[found.id]!
+      const block = doc.block.get(found.id)!
       if (block.type === 'frame') throw new Error(`${found.id} is a text frame with ${block.kids.length} blocks in it: remove its blocks one by one (a frame goes with a later step).`)
       return { ops: [{ op: 'remove', id: found.id }], made: [], said: `removed ${found.id}${block.type === 'text' ? ` ${shown(block.md)}` : ''}` }
     }

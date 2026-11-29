@@ -59,7 +59,7 @@ describe('the text picture of a page', () => {
 
   it('flags what overlaps and what runs off the page', () => {
     const page = MIXED.pages[0]!
-    const mf = MIXED.block.mf as unknown as { x: number; y: number }
+    const mf = MIXED.block.get('mf') as unknown as { x: number; y: number }
     const over = apply(MIXED, [
       { op: 'add', block: { id: 'zz', r: 0, type: 'math', page, x: mf.x, y: mf.y, w: 3000, h: 1000, tex: 'E = mc^2' } },
       { op: 'add', block: { id: 'yy', r: 0, type: 'math', page, x: 19000, y: 28000, w: 5000, h: 3000, tex: 'x' } },

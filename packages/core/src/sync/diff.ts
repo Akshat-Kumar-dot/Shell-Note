@@ -49,9 +49,9 @@ export function sameContent(a: Doc, b: Doc): boolean {
   if (a === b) return true
   if (a.v !== b.v || a.id !== b.id || !same(a.pages, b.pages) || !same(a.page, b.page) || !same(a.asset, b.asset)) return false
   for (const field of DOC_FIELDS) if (!same(a[field], b[field])) return false
-  const ids = Object.keys(a.block)
-  if (ids.length !== Object.keys(b.block).length) return false
-  for (const id of ids) if (!has(b.block, id) || !sameBlock(a.block[id], b.block[id])) return false
+  const ids = a.block.ids()
+  if (ids.length !== b.block.size) return false
+  for (const id of ids) if (!b.block.has(id) || !sameBlock(a.block.get(id), b.block.get(id))) return false
   return true
 }
 
@@ -132,7 +132,7 @@ export function difference(from: Doc, to: Doc): Op[] {
   const free = new Map<Id, Id[]>(pages.map((id) => [id, [...from.page[id]!.free]]))
   const kids = new Map<Id, Id[]>()
   const here = new Map<Id, Block>()
-  for (const block of Object.values(from.block)) {
+  for (const block of from.block.list()) {
     here.set(block.id, block)
     if (block.type === 'frame') kids.set(block.id, [...block.kids])
   }
@@ -172,22 +172,22 @@ export function difference(from: Doc, to: Doc): Op[] {
     free.set(id, [])
   }
   // A frame's continuation that changes is unlinked now and linked last, so no two frames ever continue in one.
-  for (const block of Object.values(from.block)) {
+  for (const block of from.block.list()) {
     if (block.type !== 'frame' || block.next === undefined) continue
-    const after = to.block[block.id]
+    const after = to.block.get(block.id)
     if (!after || after.type !== 'frame' || after.next !== block.next) ops.push({ op: 'update', id: block.id, set: { next: null } })
   }
   // Ink that leaves its node, or goes to another, is let go of now and given its node last: a node taken out takes
   // the ink still on it, and this ink stays.
-  for (const block of Object.values(from.block)) {
+  for (const block of from.block.list()) {
     if (block.type !== 'ink' || block.on === undefined) continue
-    const after = to.block[block.id]
+    const after = to.block.get(block.id)
     if (after?.type === 'ink' && after.on !== block.on) ops.push({ op: 'update', id: block.id, set: { on: null } })
     else onNode.set(block.id, block.on)
   }
   // A block never changes its type: one that did is another block with the same id, taken out and added again.
-  for (const block of Object.values(from.block)) {
-    const after = to.block[block.id]
+  for (const block of from.block.list()) {
+    const after = to.block.get(block.id)
     if (after && after.type !== block.type) drop(block.id)
   }
 
@@ -204,14 +204,14 @@ export function difference(from: Doc, to: Doc): Op[] {
     listOf(block).push(block.id)
     added.add(block.id)
   }
-  const fresh = Object.values(to.block).filter((block) => !here.has(block.id))
+  const fresh = to.block.list().filter((block) => !here.has(block.id))
   for (const block of fresh) if (block.type === 'frame') add(block)
   for (const block of fresh) if (block.type !== 'frame' && 'page' in block) add(block)
   for (const block of fresh) if ('parent' in block) add(block)
 
   // Blocks that are elsewhere now: in another frame, on another page, or at another spot.
   const sized = new Set<Id>()
-  for (const after of Object.values(to.block)) {
+  for (const after of to.block.list()) {
     const before = here.get(after.id)!
     if (added.has(after.id)) continue
     if ('parent' in after) {
@@ -233,8 +233,8 @@ export function difference(from: Doc, to: Doc): Op[] {
   }
 
   // Blocks that are gone: a frame takes what is still in it.
-  for (const block of [...here.values()]) if (block.type === 'frame' && !has(to.block, block.id)) drop(block.id)
-  for (const block of [...here.values()]) if (!has(to.block, block.id)) drop(block.id)
+  for (const block of [...here.values()]) if (block.type === 'frame' && !to.block.has(block.id)) drop(block.id)
+  for (const block of [...here.values()]) if (!to.block.has(block.id)) drop(block.id)
   for (const id of [...pages]) {
     if (has(to.page, id)) continue
     ops.push({ op: 'page', remove: id })
@@ -245,17 +245,17 @@ export function difference(from: Doc, to: Doc): Op[] {
   reorder(pages, to.pages, (id, at) => ops.push({ op: 'page', move: id, to: at }))
   for (const id of to.pages) {
     reorder(free.get(id)!, to.page[id]!.free, (blockId, at) => {
-      const block = to.block[blockId] as Extract<Block, { page: Id }>
+      const block = to.block.get(blockId) as Extract<Block, { page: Id }>
       ops.push({ op: 'move', id: blockId, to: { page: block.page, x: block.x, y: block.y, at } })
     })
   }
-  for (const block of Object.values(to.block)) {
+  for (const block of to.block.list()) {
     if (block.type === 'frame') reorder(kids.get(block.id)!, block.kids, (kid, at) => ops.push({ op: 'move', id: kid, to: { parent: block.id, at } }))
   }
 
   // What each block holds.
-  for (const after of Object.values(to.block)) {
-    const before = from.block[after.id]
+  for (const after of to.block.list()) {
+    const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
     const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after && !sized.has(after.id) ? ['w', 'h'] : [])])
     // apply() clears a math block's cached value when its tex changes, unless the value comes too.
@@ -276,9 +276,9 @@ export function difference(from: Doc, to: Doc): Op[] {
       for (let i = start; i < endb; i++) ops.push({ op: 'stroke', id: after.id, at: i, add: b[i]! })
     }
   }
-  for (const after of Object.values(to.block)) {
+  for (const after of to.block.list()) {
     if (after.type !== 'frame' || after.next === undefined) continue
-    const before = from.block[after.id]
+    const before = from.block.get(after.id)
     if (added.has(after.id) || before?.type !== 'frame' || before.next !== after.next) ops.push({ op: 'update', id: after.id, set: { next: after.next } })
   }
   for (const id of to.pages) {

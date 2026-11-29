@@ -22,7 +22,7 @@ export function linearise(doc: Doc, options: { page?: Id } = {}): Item[] {
     const placed = isEndless(page)
       ? boardOrder(doc, page)
       : page.free
-          .map((id, stack) => ({ block: doc.block[id] as FreeBlock | undefined, stack }))
+          .map((id, stack) => ({ block: doc.block.get(id) as FreeBlock | undefined, stack }))
           .filter((entry): entry is { block: FreeBlock; stack: number } => entry.block !== undefined)
           // Top to bottom, then left to right. Blocks at the same spot keep their stacking order.
           .sort((a, b) => a.block.y - b.block.y || a.block.x - b.block.x || a.stack - b.stack)
@@ -31,7 +31,7 @@ export function linearise(doc: Doc, options: { page?: Id } = {}): Item[] {
       items.push({ page: pageId, block, depth: 0 })
       if (block.type !== 'frame') continue
       for (const id of block.kids) {
-        const kid = doc.block[id]
+        const kid = doc.block.get(id)
         if (kid) items.push({ page: pageId, block: kid, depth: 1 })
       }
     }
@@ -51,7 +51,7 @@ export function* readingOrder(doc: Doc): Generator<Item> {
     const placed = isEndless(page)
       ? boardReading(doc, page)
       : page.free
-          .map((id, stack) => ({ block: doc.block[id] as FreeBlock | undefined, stack }))
+          .map((id, stack) => ({ block: doc.block.get(id) as FreeBlock | undefined, stack }))
           .filter((entry): entry is { block: FreeBlock; stack: number } => entry.block !== undefined)
           .sort((a, b) => a.block.y - b.block.y || a.block.x - b.block.x || a.stack - b.stack)
           .map(({ block }) => block)
@@ -59,7 +59,7 @@ export function* readingOrder(doc: Doc): Generator<Item> {
       yield { page: pageId, block, depth: 0 }
       if (block.type !== 'frame') continue
       for (const id of block.kids) {
-        const kid = doc.block[id]
+        const kid = doc.block.get(id)
         if (kid) yield { page: pageId, block: kid, depth: 1 }
       }
     }

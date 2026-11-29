@@ -52,7 +52,7 @@ export function StepWords({ node, store }: { node: NodeBlock; store: EditorStore
       },
       onTransaction: ({ editor, transaction }) => {
         if (!transaction.docChanged || transaction.getMeta(OUTSIDE)) return
-        const step = store.doc.block[id]
+        const step = store.doc.block.get(id)
         if (step?.type !== 'node') return
         const typed = fromRuns(runsOf(editor.state.doc))
         // The same words and marks said another way: keep core's form.
@@ -68,7 +68,7 @@ export function StepWords({ node, store }: { node: NodeBlock; store: EditorStore
     const stop = store.subscribe((change) => {
       if (change.origin === origin || !change.changed.has(id)) return
       // The step gone (undone, or taken out elsewhere): its words are done.
-      if (change.doc.block[id]?.type !== 'node') end()
+      if (change.doc.block.get(id)?.type !== 'node') end()
       else show(editor, wordsOf(change.doc, id))
     })
     // The caret at the end of the words, at once.
@@ -85,7 +85,7 @@ export function StepWords({ node, store }: { node: NodeBlock; store: EditorStore
 }
 
 function wordsOf(doc: Doc, id: Id): string {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   return block?.type === 'node' ? block.md : ''
 }
 

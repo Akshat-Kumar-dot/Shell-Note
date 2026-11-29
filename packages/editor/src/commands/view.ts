@@ -177,7 +177,7 @@ export function drawnBoxes(doc: Doc): Map<string, Box & { page: string }> {
     const per = page.w / drawn.width
     for (const element of sheet.querySelectorAll<HTMLElement>('[data-id]')) {
       const id = element.dataset.id
-      if (id === undefined || boxes.has(id) || doc.block[id] === undefined) continue
+      if (id === undefined || boxes.has(id) || doc.block.get(id) === undefined) continue
       const box = element.getBoundingClientRect()
       if (box.width === 0 && box.height === 0) continue
       boxes.set(id, { x: Math.round((box.left - drawn.left) * per), y: Math.round((box.top - drawn.top) * per), w: Math.round(box.width * per), h: Math.round(box.height * per), page: pageId })

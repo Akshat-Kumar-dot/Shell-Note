@@ -67,9 +67,9 @@ export function referTo(doc: Doc, written: string, context: ReferContext): Refer
   const made = /^\$(\d+)$/u.exec(said)
   if (made) {
     const id = context.made?.[Number(made[1]) - 1]
-    return id !== undefined && doc.block[id] ? { ok: true, id } : { ok: false, why: `${said} names the block made by line ${made[1]} of this request, and ${context.made?.length ? `only ${context.made.length} made one` : 'no line before it made one'}.` }
+    return id !== undefined && doc.block.get(id) ? { ok: true, id } : { ok: false, why: `${said} names the block made by line ${made[1]} of this request, and ${context.made?.length ? `only ${context.made.length} made one` : 'no line before it made one'}.` }
   }
-  if (doc.block[said]) return { ok: true, id: said }
+  if (doc.block.get(said)) return { ok: true, id: said }
   // A board has no pages to count blocks on: its steps by their order, shape and words (board.ts).
   if (doc.kind === 'board') return referOnBoard(doc, said)
 
@@ -130,7 +130,7 @@ export function referTo(doc: Doc, written: string, context: ReferContext): Refer
     const about = byWords[2] !== undefined && /^(?:about|on|with)$/iu.test(byWords[2])
     const wanted = plain(byWords[3]!)
     const fits = (id: string): boolean => {
-      const words = plain(wordsOf(doc.block[id]!) ?? '')
+      const words = plain(wordsOf(doc.block.get(id)!) ?? '')
       return about ? words.includes(wanted) : words === wanted || (wanted.length >= 3 && words.startsWith(wanted))
     }
     // On the page the request is about first, then anywhere in the note.
@@ -149,7 +149,7 @@ export function referTo(doc: Doc, written: string, context: ReferContext): Refer
     const wanted = plain(kindLast[1]!)
     const withKind = `${wanted} ${named(kindLast[2]!)}`
     const fits = (id: string): boolean => {
-      const words = plain(wordsOf(doc.block[id]!) ?? '')
+      const words = plain(wordsOf(doc.block.get(id)!) ?? '')
       return words === wanted || words === withKind || (wanted.length >= 3 && (words.startsWith(wanted) || words.includes(wanted)))
     }
     const all = doc.pages.flatMap((_, i) => { const blocks = facts(i + 1); return typeof blocks === 'string' ? [] : ofKinds(blocks, kinds).filter((one) => fits(one.id)) })
@@ -192,9 +192,9 @@ export function namedIn(doc: Doc, request: string, context: ReferContext): strin
   const found = new Set<string>()
   const add = (written: string): void => {
     const one = referTo(doc, written, context)
-    if (one.ok && doc.block[one.id]?.type !== 'frame') found.add(one.id)
+    if (one.ok && doc.block.get(one.id)?.type !== 'frame') found.add(one.id)
   }
-  for (const token of request.match(/[A-Za-z0-9][A-Za-z0-9_-]{0,31}/gu) ?? []) if (doc.block[token] && doc.block[token].type !== 'frame') found.add(token)
+  for (const token of request.match(/[A-Za-z0-9][A-Za-z0-9_-]{0,31}/gu) ?? []) if ((doc.block.get(token)?.type ?? 'frame') !== 'frame') found.add(token)
   for (const match of request.matchAll(IN_REQUEST)) if (/\b(?:the|this|that)\b|\d/iu.test(match[0])) add(match[0])
   for (const match of request.matchAll(/["“‘]([^"”’]{3,})["”’]/gu)) add(match[1]!)
   // Its words, then its kind: "the ripple tank photo" (the note test's baseline: neither model was given gi, on page 2).
@@ -211,7 +211,7 @@ const IN_FULL = 4000
  * so the model can rewrite it with no call to read it first.
  */
 export function wordsInFull(doc: Doc, id: string): string | undefined {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   // A table and a diagram whole, a line each, so they can be rewritten (step 3): indented under their id, their
   // backticks plain, so no line can close a block or pose as a line of the terminal's.
   const lines = block?.type === 'table' ? tableWords(block) : block?.type === 'diagram' ? block.src : undefined

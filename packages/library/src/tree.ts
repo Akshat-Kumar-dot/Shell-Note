@@ -122,7 +122,7 @@ export function onlyUsedBy(library: Library, gone: ReadonlySet<string>, hashes: 
 
 /** A note with nothing in it: the title it was given ("Untitled", "Untitled 2", …) and empty frames. */
 export function blank(doc: Doc): boolean {
-  return /^Untitled( \d+)?$/u.test(doc.title) && Object.values(doc.block).every((block) => block.type === 'frame' && block.kids.length === 0)
+  return /^Untitled( \d+)?$/u.test(doc.title) && doc.block.list().every((block) => block.type === 'frame' && block.kids.length === 0)
 }
 
 /** True when a note has changes that are not in its file, or, with no file, anything in it at all. */

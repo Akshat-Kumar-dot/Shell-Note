@@ -30,14 +30,14 @@ export function BoardSheet({ doc, sheet, links, assets, arrow }: { doc: Doc; she
   // The ink written on each step, drawn with it.
   const inkOn = new Map<string, InkBlock[]>()
   for (const id of free) {
-    const block = doc.block[id]
-    if (block?.type === 'ink' && block.on !== undefined && doc.block[block.on]) inkOn.set(block.on, [...(inkOn.get(block.on) ?? []), block])
+    const block = doc.block.get(id)
+    if (block?.type === 'ink' && block.on !== undefined && doc.block.get(block.on)) inkOn.set(block.on, [...(inkOn.get(block.on) ?? []), block])
   }
   const drawn = free.flatMap((id) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block) || block.type === 'area' || !overlaps(boxOf(block), region)) return []
     const one = block as FreeBlock
-    if (one.type === 'ink') return one.on !== undefined && doc.block[one.on] ? [] : [<InkAt key={one.id} block={one} />]
+    if (one.type === 'ink') return one.on !== undefined && doc.block.get(one.on) ? [] : [<InkAt key={one.id} block={one} />]
     if (one.type === 'node') return [<StepView key={one.id} node={one} />, ...(inkOn.get(one.id) ?? []).map((ink) => <InkAt key={ink.id} block={ink} />)]
     if (one.type === 'frame') return [<FrameView key={one.id} frame={one} doc={doc} assets={assets} />]
     return [

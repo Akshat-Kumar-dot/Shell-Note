@@ -24,7 +24,7 @@ describe('inline text', () => {
 })
 
 describe('a frame', () => {
-  const frame = MIXED.block.fa as Frame
+  const frame = MIXED.block.get('fa') as Frame
   const out = html(<FrameView frame={frame} doc={MIXED} assets={{}} />)
 
   it('sits where the document says, in millimetres', () => {
@@ -62,17 +62,17 @@ describe('a page', () => {
   })
 
   it('shows an image from its URL once the app has its bytes', () => {
-    const image = PHYSICS.block.g1 as Parameters<typeof ImageView>[0]['block']
+    const image = PHYSICS.block.get('g1') as Parameters<typeof ImageView>[0]['block']
     expect(html(<ImageView block={image} doc={PHYSICS} assets={{ a91f: 'blob:x' }} />)).toContain('<img src="blob:x" alt="Free-body diagram of a block on a slope" draggable="false"/>')
   })
 
   it('writes a caption under a picture, with its formatting', () => {
-    const image = { ...(PHYSICS.block.g1 as Parameters<typeof ImageView>[0]['block']), caption: 'Forces on a **block**' }
+    const image = { ...(PHYSICS.block.get('g1') as Parameters<typeof ImageView>[0]['block']), caption: 'Forces on a **block**' }
     expect(html(<ImageView block={image} doc={PHYSICS} assets={{}} />)).toContain('<figcaption class="nw-caption">Forces on a <strong>block</strong></figcaption>')
   })
 
   it('draws a picture in a frame at its own size, no wider than the frame', () => {
-    const image = MIXED.block.ic as Parameters<typeof ImageView>[0]['block']
+    const image = MIXED.block.get('ic') as Parameters<typeof ImageView>[0]['block']
     // 1600 pixels at 96 to the inch are 423.33 mm.
     expect(html(<ImageView block={image} doc={MIXED} assets={{}} />)).toContain('<div class="nw-image-pic" style="width:min(100%, 423.33mm);aspect-ratio:1600 / 1200">')
   })

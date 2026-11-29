@@ -34,7 +34,7 @@ describe('adding pictures to a page', () => {
     expect(ops[0]).toEqual({ op: 'asset', hash: 'ab12', meta: { mime: 'image/png', w: 96, h: 96, bytes: 1000 } })
     // The frame starts at 20 mm and is drawn 50 mm tall; 5 mm is left under it.
     expect(added(ops)).toEqual([expect.objectContaining({ type: 'image', page, x: 2000, y: 7500, w: 2540, h: 2540, asset: 'ab12' })])
-    expect(apply(doc, ops).doc.block[added(ops)[0]!.id as string]).toMatchObject({ type: 'image', asset: 'ab12' })
+    expect(apply(doc, ops).doc.block.get(added(ops)[0]!.id as string)).toMatchObject({ type: 'image', asset: 'ab12' })
   })
 
   it('stores the same picture once, and puts a second copy under the first', () => {
@@ -69,13 +69,13 @@ describe('adding pictures to a frame', () => {
       ['fa', 'aa11'],
       ['fa', 'bb22'],
     ])
-    const kids = (apply(MIXED, ops).doc.block.fa as Frame).kids
+    const kids = (apply(MIXED, ops).doc.block.get('fa') as Frame).kids
     expect(kids.slice(1, 3)).toEqual(added(ops).map((b) => b.id))
   })
 
   it('puts them at the end when the frame has fewer blocks than the index', () => {
     const ops = pictureOps(MIXED, [png(10, 10)], { frame: 'fa', at: 999 })
-    const kids = (apply(MIXED, ops).doc.block.fa as Frame).kids
+    const kids = (apply(MIXED, ops).doc.block.get('fa') as Frame).kids
     expect(kids.at(-1)).toBe(added(ops)[0]!.id)
   })
 })

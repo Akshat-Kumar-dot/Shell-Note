@@ -53,7 +53,7 @@ export function boxesOn(doc: Doc, pageId: string, drawn: ReadonlyMap<string, Dra
   const page = doc.page[pageId]
   if (!page) return []
   return page.free.flatMap((id): Box[] => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || ignore.has(id) || !('page' in block)) return []
     if (block.type !== 'frame') return [{ x: block.x, y: block.y, w: block.w, h: block.h }]
     // A frame's h is a layout cache: as drawn when it is, and at least a line.

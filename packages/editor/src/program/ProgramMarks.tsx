@@ -144,7 +144,7 @@ function Mark({ store, mark, source }: { store: EditorStore; mark: ProgramMark; 
   const host = useSyncExternalStore(programHost.subscribe, programHost.snapshot)
   const [shown, setShown] = useState<Moment>()
   const takeOff = (): void => {
-    const block = store.doc.block[mark.block]
+    const block = store.doc.block.get(mark.block)
     if (block?.type !== 'ink') return
     const replace = new Map<number, Stroke[]>()
     for (const i of mark.indices) {
@@ -157,7 +157,7 @@ function Mark({ store, mark, source }: { store: EditorStore; mark: ProgramMark; 
     const ops = editInk(store.doc, block.id, { replace })
     // A picture no other line keeps goes with its places: nothing kept that the person took off.
     const gone = new Set(mark.indices.flatMap((i) => block.strokes[i]?.pm?.pic ?? []))
-    const others = Object.values(store.doc.block).flatMap((one) => (one.type === 'ink' ? one.strokes.filter((stroke, i) => one.id !== block.id || !mark.indices.includes(i)) : []))
+    const others = store.doc.block.list().flatMap((one) => (one.type === 'ink' ? one.strokes.filter((stroke, i) => one.id !== block.id || !mark.indices.includes(i)) : []))
     for (const stroke of others) if (stroke.pm?.pic !== undefined) gone.delete(stroke.pm.pic)
     for (const hash of gone) if (store.doc.asset[hash]) ops.push({ op: 'asset', hash, meta: null })
     store.apply(ops, { origin: 'toolbar' })
@@ -195,7 +195,7 @@ export function ProgramMarks({ store, doc, page }: { store: EditorStore; doc: Do
   const shown = useSyncExternalStore(timesShown.subscribe, timesShown.snapshot)
   if (!shown) return null
   const marks = page.free.flatMap((id) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     return block?.type === 'ink' ? programMarksOf(block) : []
   })
   return (

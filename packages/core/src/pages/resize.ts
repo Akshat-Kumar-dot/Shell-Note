@@ -77,7 +77,7 @@ export function resizeOps(doc: Doc, size: { w: number; h: number }): Op[] {
     const s = Math.min(1, across, down)
     ops.push({ op: 'update', id, set: { w: size.w, h: size.h } })
     page.free.forEach((blockId, index) => {
-      const block = doc.block[blockId] as FreeBlock | undefined
+      const block = doc.block.get(blockId) as FreeBlock | undefined
       if (!block) return
       touched.push(block.id)
       if (block.type === 'frame') {

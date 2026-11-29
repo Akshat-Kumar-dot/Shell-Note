@@ -2,6 +2,7 @@
 // Zod: it gives the TypeScript types and the runtime checks. validate/shape.ts
 // wraps these schemas to give errors with hints.
 import { z } from 'zod'
+import { Blocks } from '../blocks.js'
 import { isWellFormed } from '../util.js'
 
 /**
@@ -543,7 +544,20 @@ export const Doc = z.strictObject({
   /** Other programs written beside (version 4). */
   programs: z.array(ProgramSource).max(1000).optional(),
 })
-export type Doc = z.infer<typeof Doc>
+/** A note as data, where it leaves the app or comes into it (a file, storage, JSON): its blocks one plain object. */
+export type PlainDoc = z.infer<typeof Doc>
+/** A note in the app: its blocks kept in parts (blocks.ts), so that a change copies only what it touches. */
+export type Doc = Omit<PlainDoc, 'block'> & { block: Blocks }
+
+/** A note from its plain form: its blocks put in parts, in their order. */
+export function docOf(plain: PlainDoc): Doc {
+  return { ...plain, block: Blocks.of(plain.block) }
+}
+
+/** A note's plain form, for where it leaves the app as data: its blocks one object again, in their order. */
+export function plainOf(doc: Doc): PlainDoc {
+  return { ...doc, block: doc.block.toJSON() }
+}
 
 /** The document-level fields that `update` may set. */
 export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: true, rules: true, pen: true, media: true, clips: true, programs: true })
@@ -553,13 +567,13 @@ export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: 
  * everything in it. Version 7 adds only a board's areas, so a note with none is written as version 6, and an app of
  * version 6 on another device still opens it. Read again, it is brought up to the current version as any older note is.
  */
-export function writtenVersion(doc: Doc): number {
-  for (const id in doc.block) if (doc.block[id]?.type === 'area') return SCHEMA_VERSION
-  return 6
+export function writtenVersion(doc: Doc | PlainDoc): number {
+  // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
+  const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
+  return blocks.some((block) => block.type === 'area') ? SCHEMA_VERSION : 6
 }
 
-/** A note as it is written: `writtenVersion` its version, everything else as it is. */
-export function forWriting(doc: Doc): Omit<Doc, 'v'> & { v: number } {
-  const v = writtenVersion(doc)
-  return v === doc.v ? doc : { ...doc, v }
+/** A note as it is written, as data: `writtenVersion` its version, its blocks one plain object, the rest as it is. */
+export function forWriting(doc: Doc): Omit<PlainDoc, 'v'> & { v: number } {
+  return { ...plainOf(doc), v: writtenVersion(doc) }
 }

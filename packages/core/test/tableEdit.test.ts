@@ -27,8 +27,8 @@ function withTable(extra: Record<string, unknown> = {}): Doc {
   return apply(doc, [{ op: 'add', block: { id: 'tb', r: 0, parent: frame, type: 'table', head: true, rows: ROWS, ...extra } as Block }]).doc
 }
 
-const rowsOf = (doc: Doc): string[][] => (doc.block.tb as unknown as { rows: string[][] }).rows
-const colsOf = (doc: Doc): number[] | undefined => (doc.block.tb as unknown as { cols?: number[] }).cols
+const rowsOf = (doc: Doc): string[][] => (doc.block.get('tb') as unknown as { rows: string[][] }).rows
+const colsOf = (doc: Doc): number[] | undefined => (doc.block.get('tb') as unknown as { cols?: number[] }).cols
 const edit = (doc: Doc, instruction: string, model: Model = NO_MODEL) => runEdit({ doc, selection: { blocks: ['tb'] }, instruction, model })
 
 /** A model that declines, counting how often it is asked. */

@@ -22,7 +22,7 @@ export function checkContent(
   validators: ContentValidators,
 ): void {
   for (const [id, fields] of edited) {
-    const block = doc.block[id] as Record<string, unknown> | undefined
+    const block = doc.block.get(id) as Record<string, unknown> | undefined
     if (!block) continue
     for (const field of fields) {
       if (field === 'rows') {

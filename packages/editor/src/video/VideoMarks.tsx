@@ -174,7 +174,7 @@ const runText = (run: Run): string => (run.to - run.from >= 10 ? `${timeText(run
 /** A line's ⏱: each time it was written, a tap playing from there; × takes the times off its strokes. */
 function TimeMark({ store, mark }: { store: EditorStore; mark: Mark }) {
   const takeOff = (): void => {
-    const block = store.doc.block[mark.block]
+    const block = store.doc.block.get(mark.block)
     if (block?.type !== 'ink') return
     const replace = new Map<number, Stroke[]>()
     for (const i of mark.indices) {
@@ -227,7 +227,7 @@ function pageInView(doc: Doc): { page: Id; y: number } | undefined {
  */
 export function clipPlace(doc: Doc, media: Id, to: number): { page: Id; x: number; y: number } | undefined {
   let found: { block: InkBlock; index: number; t: number } | undefined
-  for (const block of Object.values(doc.block)) {
+  for (const block of doc.block.list()) {
     if (block.type !== 'ink') continue
     for (const [index, stroke] of block.strokes.entries()) {
       const vt = stroke.vt
@@ -327,7 +327,7 @@ export function VideoMarks({ store, doc, page }: { store: EditorStore; doc: Doc;
   const videos = new Set((doc.media ?? []).map((m) => m.id))
   if (videos.size === 0) return null
   const marks = !shown ? [] : page.free.flatMap((id) => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     return block?.type === 'ink' ? marksOf(block).filter((mark) => videos.has(mark.media)) : []
   })
   const clips = (doc.clips ?? []).filter((clip) => clip.page === page.id && videos.has(clip.media))

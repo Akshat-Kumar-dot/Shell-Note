@@ -152,7 +152,7 @@ async function writeLine(page: Page, down = 220): Promise<void> {
   }
 }
 
-const moments = (page: Page) => page.evaluate(() => Object.values(window.__shellnote!.doc.block).flatMap((block) => (block.type === 'ink' ? block.strokes.map((stroke) => stroke.pm) : [])))
+const moments = (page: Page) => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((block) => (block.type === 'ink' ? block.strokes.map((stroke) => stroke.pm) : [])))
 const programs = (page: Page) => page.evaluate(() => window.__shellnote!.doc.programs)
 
 async function withPen(page: Page): Promise<void> {

@@ -14,11 +14,11 @@ describe('the key of a picture', () => {
 describe('a caption', () => {
   it('is typed with splices, and an emptied caption goes', () => {
     const typed = apply(PHYSICS, [{ op: 'splice', id: 'g1', field: 'caption', at: 0, del: 0, ins: 'A **block** on a slope' }])
-    expect(typed.doc.block.g1).toMatchObject({ caption: 'A **block** on a slope' })
+    expect(typed.doc.block.get('g1')).toMatchObject({ caption: 'A **block** on a slope' })
     const emptied = apply(typed.doc, [{ op: 'splice', id: 'g1', field: 'caption', at: 0, del: 22, ins: '' }]).doc
-    expect(emptied.block.g1).not.toHaveProperty('caption')
+    expect(emptied.block.get('g1')).not.toHaveProperty('caption')
     // Undo brings the words back.
-    expect(apply(typed.doc, typed.inverse).doc.block.g1).not.toHaveProperty('caption')
+    expect(apply(typed.doc, typed.inverse).doc.block.get('g1')).not.toHaveProperty('caption')
   })
 
   it('belongs to pictures only, and is checked like a text block', () => {
@@ -30,6 +30,6 @@ describe('a caption', () => {
     const doc = apply(PHYSICS, [{ op: 'update', id: 'g1', set: { caption: 'Forces on a **block**' } }]).doc
     expect(toMarkdown(doc, { title: false }).markdown).toContain('![Free-body diagram of a block on a slope](assets/a91f.png)\n\nForces on a **block**')
     expect(toText(doc, { title: false })).toContain('[image: Free-body diagram of a block on a slope]\n\nForces on a block')
-    expect((doc.block.g1 as Extract<Block, { type: 'image' }>).caption).toBe('Forces on a **block**')
+    expect((doc.block.get('g1') as Extract<Block, { type: 'image' }>).caption).toBe('Forces on a **block**')
   })
 })

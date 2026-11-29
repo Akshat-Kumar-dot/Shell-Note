@@ -136,7 +136,7 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   if (own && isEndless(own)) throw new Error('This note is a board: its one page is endless, with no top, bottom or edges to place by.')
   const size = own ?? { w: 21000, h: 29700 }
   // On this page: what is placed on it (frames and free blocks), top to bottom then left to right.
-  const placed = Object.values(doc.block)
+  const placed = doc.block.list()
     .filter((block) => 'page' in block && block.page === id)
     .sort((a, b) => ('y' in a && 'y' in b ? a.y - b.y || a.x - b.x : 0))
   const blocks: Placed[] = []
@@ -157,12 +157,12 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
     const chain: Extract<Block, { type: 'frame' }>[] = []
     let first: Extract<Block, { type: 'frame' }> = frame
     for (let guard = 0; guard < 100; guard++) {
-      const before = Object.values(doc.block).find((other): other is Extract<Block, { type: 'frame' }> => other.type === 'frame' && other.next === first.id)
+      const before = doc.block.list().find((other): other is Extract<Block, { type: 'frame' }> => other.type === 'frame' && other.next === first.id)
       if (!before) break
       first = before
     }
-    for (let at: Extract<Block, { type: 'frame' }> | undefined = first; at && chain.length < 100; at = at.next ? (doc.block[at.next] as Extract<Block, { type: 'frame' }> | undefined) : undefined) chain.push(at)
-    const all = chain.flatMap((one) => one.kids.map((kid) => doc.block[kid]).filter((kid): kid is Block => kid !== undefined))
+    for (let at: Extract<Block, { type: 'frame' }> | undefined = first; at && chain.length < 100; at = at.next ? (doc.block.get(at.next) as Extract<Block, { type: 'frame' }> | undefined) : undefined) chain.push(at)
+    const all = chain.flatMap((one) => one.kids.map((kid) => doc.block.get(kid)).filter((kid): kid is Block => kid !== undefined))
     return all.filter((kid) => (drawn?.get(kid.id)?.page !== undefined ? drawn.get(kid.id)!.page === id : chain.find((one) => one.kids.includes(kid.id))?.id === frame.id))
   }
   for (const block of placed) {
@@ -184,7 +184,7 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   // One style: blocks of one kind (a heading of a level, a paragraph, a quote) in more than one look: size, colour, font.
   const looks = new Map<string, Map<string, string[]>>()
   for (const one of blocks) {
-    const block = doc.block[one.id]
+    const block = doc.block.get(one.id)
     if (block?.type !== 'text' || /^(?:li|oli|todo)$/u.test(block.role)) continue
     const kind = one.level ? `heading ${one.level}` : one.kind
     const look = [block.style?.size && `size ${block.style.size}`, block.style?.color && String(block.style.color), block.style?.font && `font ${block.style.font}`].filter(Boolean).join(', ') || 'as usual'
@@ -195,7 +195,7 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   const styles = [...looks].filter(([, kinds]) => kinds.size > 1).map(([kind, kinds]) => `${kind} in ${kinds.size === 2 ? 'two' : kinds.size} looks: ${[...kinds].map(([look, ids]) => `${ids.slice(0, 3).join(', ')}${ids.length > 3 ? '…' : ''} (${look})`).join(', ')}`)
   const off = top.filter(({ box }) => box.x < -NEAR || box.y < -NEAR || box.x + box.w > size.w + NEAR || box.y + box.h > size.h + NEAR).map(({ id }) => id)
   const written = blocks.filter((one) => one.box).map((one) => one.box!.y + one.box!.h)
-  const free = top.filter(({ id }) => doc.block[id]?.type !== 'frame').map(({ box }) => box.y + box.h)
+  const free = top.filter(({ id }) => doc.block.get(id)?.type !== 'frame').map(({ box }) => box.y + box.h)
   const bottom = Math.max(0, ...written, ...free)
   // Text in a frame has a place only where the page is drawn, and only pages near the screen are: for one far from it,
   // how much is empty is not known. It was guessed from the blocks placed on the page alone, and a page full of text
@@ -207,10 +207,10 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
 
 /** The frame a text frame continues from, or on into, on another page. */
 function flowWords(doc: Doc, frame: string): string {
-  const block = doc.block[frame]
+  const block = doc.block.get(frame)
   if (!block || block.type !== 'frame') return ''
-  const into = block.next ? doc.block[block.next] : undefined
-  const from = Object.values(doc.block).find((other) => other.type === 'frame' && other.next === frame)
+  const into = block.next ? doc.block.get(block.next) : undefined
+  const from = doc.block.list().find((other) => other.type === 'frame' && other.next === frame)
   const pageNo = (other: Block | undefined): number => (other && 'page' in other ? doc.pages.indexOf(other.page) + 1 : 0)
   const parts = [from ? `continued from page ${pageNo(from)}` : '', into ? `continues on page ${pageNo(into)}` : ''].filter(Boolean)
   return parts.length > 0 ? `, ${parts.join(', ')}` : ''

@@ -13,7 +13,7 @@ import { frameEditors } from './frame/active.js'
 function nearestFrame(doc: Doc, pageId: Id, sheet: Element, x: number, y: number): { editor: Editor; rect: DOMRect } | undefined {
   let best: { editor: Editor; rect: DOMRect; distance: number } | undefined
   for (const id of doc.page[pageId]?.free ?? []) {
-    if (doc.block[id]?.type !== 'frame') continue
+    if (doc.block.get(id)?.type !== 'frame') continue
     const editor = frameEditors.get(id)
     const element = sheet.querySelector(`.nw-frame[data-id="${CSS.escape(id)}"]`)
     if (!editor || editor.isDestroyed || !element) continue

@@ -19,7 +19,7 @@ function note(...blocks: Record<string, unknown>[]): Doc {
 }
 
 const swap = (doc: Doc, selection: Selection, instruction: string) => runEdit({ doc, selection, instruction, model: NO_MODEL })
-const md = (doc: Doc, id: string): string => (doc.block[id] as { md: string }).md
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as { md: string }).md
 
 describe('what a request asks to swap', () => {
   it('reads the usual ways of asking, with typos and polite words', () => {
@@ -62,13 +62,13 @@ describe('words swapped in what is chosen', () => {
     const doc = note({ id: 'tb', type: 'table', head: true, rows: [['Last Name', 'Sales'], ['Smith', '16,753.00'], ['Johnson', '14,808.00'], ['SMITH', '9,698.00'], ['smithson', '1.00']], caption: 'Sales by **Smith** and others' })
     const out = await swap(doc, { blocks: ['tb'] }, 'change the name smith to akshat')
     expect(out).toMatchObject({ tier: 0, calls: 0, tokensIn: 0, log: { model: 'tier0' } })
-    expect(out.doc.block.tb).toMatchObject({
+    expect(out.doc.block.get('tb')).toMatchObject({
       rows: [['Last Name', 'Sales'], ['Akshat', '16,753.00'], ['Johnson', '14,808.00'], ['AKSHAT', '9,698.00'], ['smithson', '1.00']],
       caption: 'Sales by **Akshat** and others',
     })
     // One undo step puts it all back.
-    const { rows, caption } = doc.block.tb as unknown as { rows: string[][]; caption: string }
-    expect(apply(out.doc, out.inverse).doc.block.tb).toMatchObject({ rows, caption })
+    const { rows, caption } = doc.block.get('tb') as unknown as { rows: string[][]; caption: string }
+    expect(apply(out.doc, out.inverse).doc.block.get('tb')).toMatchObject({ rows, caption })
   })
 
   it('keeps formatting, and leaves code, formulas and link addresses alone', async () => {

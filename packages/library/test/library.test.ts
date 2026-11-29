@@ -68,11 +68,11 @@ describe('keeping a note', () => {
   it('writes the note to its file, and names the file after a new title', async () => {
     const { on } = await started()
     const note = await on.library.newNote(null)
-    const frame = Object.keys((await on.library.open(note.id)).doc.block)[0]!
+    const frame = (await on.library.open(note.id)).doc.block.ids()[0]!
     const doc = await edit(on, note.id, { op: 'add', block: { id: 'a', r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md: 'Hello.' } }, { op: 'update', id: note.id, set: { title: 'Shopping: list?' } })
     expect(await paths(on)).toEqual(['Shopping- list-.shellnote'])
     const file = unpack(on.folder.peek('Shopping- list-.shellnote')!)
-    expect((file.doc.block.a as TextBlock).md).toBe('Hello.')
+    expect((file.doc.block.get('a') as TextBlock).md).toBe('Hello.')
     expect(file.doc.title).toBe('Shopping: list?')
     const entry = noteIn(await on.library.list(), 'Shopping: list?')
     expect(entry).toMatchObject({ id: note.id, title: doc.title, unsaved: false })
@@ -292,7 +292,7 @@ describe('two windows of the app on one library', () => {
     const two = new FolderLibrary({ shared, local, now: clock.now, mark, lock })
     const note = await one.newNote(null)
     expect((await two.list()).notes.map((n) => n.id)).toEqual([note.id])
-    const frame = Object.keys((await two.open(note.id)).doc.block)[0]!
+    const frame = (await two.open(note.id)).doc.block.ids()[0]!
     const add = async (library: FolderLibrary, id: string, md: string): Promise<void> => {
       const opened = await library.open(note.id)
       const doc = apply(opened.doc, [{ op: 'add', block: { id, r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md } }]).doc
@@ -304,9 +304,9 @@ describe('two windows of the app on one library', () => {
     for (const library of [one, two]) {
       const doc = (await library.open(note.id)).doc
       expect(doc.title).toBe('Both')
-      expect(Object.keys(doc.block)).toEqual(expect.arrayContaining(['a', 'b']))
+      expect(doc.block.ids()).toEqual(expect.arrayContaining(['a', 'b']))
     }
-    expect(Object.keys(unpack(shared.peek('Both.shellnote')!).doc.block)).toEqual(expect.arrayContaining(['a', 'b']))
+    expect(unpack(shared.peek('Both.shellnote')!).doc.block.ids()).toEqual(expect.arrayContaining(['a', 'b']))
     expect((await one.list()).notes).toHaveLength(1)
   })
 })

@@ -16,9 +16,9 @@ function refusal(run: () => unknown): ValidationError {
   }
   throw new Error('The edit was not refused.')
 }
-const text = (doc: Doc, id: string): TextBlock => doc.block[id] as TextBlock
+const text = (doc: Doc, id: string): TextBlock => doc.block.get(id) as TextBlock
 /** The blocks an edit made. */
-const made = (before: Doc, after: Doc): Block[] => Object.values(after.block).filter((block) => before.block[block.id] === undefined)
+const made = (before: Doc, after: Doc): Block[] => after.block.list().filter((block) => before.block.get(block.id) === undefined)
 
 describe('an edit by block ids', () => {
   it('styles a block and inserts a diagram after another, as one change', () => {
@@ -33,11 +33,11 @@ describe('an edit by block ids', () => {
     expect(text(after, 't1').style).toEqual({ color: 'blue', size: 'l' })
     const [diagram] = made(PHYSICS, after)
     expect(diagram).toMatchObject({ type: 'diagram', parent: 'f1', src: 'flowchart LR\n  A[Force] --> B[Acceleration]' })
-    expect((after.block.f1 as Frame).kids).toEqual(['t1', 't2', diagram!.id, 'm1'])
+    expect((after.block.get('f1') as Frame).kids).toEqual(['t1', 't2', diagram!.id, 'm1'])
     expect(done.targets).toEqual(['t1'])
     expect(done.result!.changed).toEqual(expect.arrayContaining(['t1', 'f1', diagram!.id]))
     // Undone exactly.
-    expect(apply(after, done.result!.inverse).doc.block).toEqual(expect.objectContaining({ t1: { ...PHYSICS.block.t1, r: after.rev + 1 } }))
+    expect(apply(after, done.result!.inverse).doc.block.toJSON()).toEqual(expect.objectContaining({ t1: { ...PHYSICS.block.get('t1'), r: after.rev + 1 } }))
   })
 
   it('reads a list, one operation, flat fields, and an id where a list was meant', () => {
@@ -50,31 +50,31 @@ describe('an edit by block ids', () => {
   it('rewrites, deletes, moves and converts', () => {
     const rewritten = edit(PHYSICS, [{ op: 'rewrite', id: 't2', content: 'A body keeps its state of motion unless a *force* acts on it.' }]).result!.doc
     expect(text(rewritten, 't2').md).toBe('A body keeps its state of motion unless a *force* acts on it.')
-    expect((edit(PHYSICS, [{ op: 'rewrite', id: 'm1', content: '$$F = m a$$' }]).result!.doc.block.m1 as { tex: string }).tex).toBe('F = m a')
-    expect(edit(PHYSICS, [{ op: 'delete', ids: ['t2'] }]).result!.doc.block.t2).toBeUndefined()
-    expect((edit(PHYSICS, [{ op: 'move', id: 'm1', at: 'before', ref: 't1' }]).result!.doc.block.f1 as Frame).kids).toEqual(['m1', 't1', 't2'])
+    expect((edit(PHYSICS, [{ op: 'rewrite', id: 'm1', content: '$$F = m a$$' }]).result!.doc.block.get('m1') as { tex: string }).tex).toBe('F = m a')
+    expect(edit(PHYSICS, [{ op: 'delete', ids: ['t2'] }]).result!.doc.block.get('t2')).toBeUndefined()
+    expect((edit(PHYSICS, [{ op: 'move', id: 'm1', at: 'before', ref: 't1' }]).result!.doc.block.get('f1') as Frame).kids).toEqual(['m1', 't1', 't2'])
     const listed = edit(PHYSICS, [{ op: 'convert', ids: ['t2'], into: 'list', content: '- An object at rest stays at rest\n- unless a force acts on it' }])
     const items = made(PHYSICS, listed.result!.doc) as TextBlock[]
     expect(items.map((item) => [item.role, item.md])).toEqual([['li', 'An object at rest stays at rest'], ['li', 'unless a force acts on it']])
-    expect(listed.result!.doc.block.t2).toBeUndefined()
+    expect(listed.result!.doc.block.get('t2')).toBeUndefined()
   })
 
   it('writes into an empty note, at the end of the text column named, in the order sent', () => {
-    const column = Object.values(EMPTY.block).find((block) => block.type === 'frame')!.id
+    const column = EMPTY.block.list().find((block) => block.type === 'frame')!.id
     const done = edit(EMPTY, [
       { op: 'insert', at: 'here', ref: column, kind: 'text', role: 'h1', content: 'Meeting notes' },
       { op: 'insert', at: 'here', ref: column, kind: 'text', content: 'Present: everyone.' },
       { op: 'insert', at: 'here', ref: column, kind: 'table', content: '| Who | What |\n| --- | --- |\n| Ann | Slides |' },
     ])
     const after = done.result!.doc
-    const kids = (after.block[column] as Frame).kids.map((id) => after.block[id]!)
+    const kids = (after.block.get(column) as Frame).kids.map((id) => after.block.get(id)!)
     expect(kids.map((kid) => kid.type)).toEqual(['text', 'text', 'table'])
     expect((kids[0] as TextBlock).md).toBe('Meeting notes')
     expect(kids[2]).toMatchObject({ rows: [['Who', 'What'], ['Ann', 'Slides']], head: true })
     // And after what a column already holds.
     const more = edit(PHYSICS, [{ op: 'insert', at: 'here', ref: 'f1', kind: 'math', content: 'a = F / m' }]).result!.doc
-    expect((more.block.f1 as Frame).kids.slice(0, 3)).toEqual(['t1', 't2', 'm1'])
-    expect((more.block.f1 as Frame).kids).toHaveLength(4)
+    expect((more.block.get('f1') as Frame).kids.slice(0, 3)).toEqual(['t1', 't2', 'm1'])
+    expect((more.block.get('f1') as Frame).kids).toHaveLength(4)
     expect(refusal(() => edit(PHYSICS, [{ op: 'insert', at: 'here', ref: 't1', kind: 'text', content: 'x' }])).hint).toContain('text column')
     expect(refusal(() => edit(PHYSICS, [{ op: 'insert', at: 'here', kind: 'text', content: 'x' }])).code).toBe('bad_value')
   })
@@ -160,16 +160,16 @@ describe('an edit by block ids', () => {
 
   it('changes only the blocks it names, whatever they are', () => {
     for (const doc of [PHYSICS, MIXED]) {
-      const texts = Object.values(doc.block).filter((block): block is TextBlock => block.type === 'text')
+      const texts = doc.block.list().filter((block): block is TextBlock => block.type === 'text')
       const [first, last] = [texts[0]!, texts.at(-1)!]
       const after = edit(doc, [
         { op: 'rewrite', id: first.id, content: 'Changed.' },
         { op: 'insert', at: 'after', ref: last.id, kind: 'text', content: 'Added.' },
       ]).result!.doc
       expect(after.title).toBe(doc.title)
-      for (const block of Object.values(doc.block)) {
+      for (const block of doc.block.list()) {
         if (block.id === first.id || block.type === 'frame') continue
-        expect(after.block[block.id], block.id).toEqual(block)
+        expect(after.block.get(block.id), block.id).toEqual(block)
       }
       expect(made(doc, after)).toHaveLength(1)
     }
@@ -180,12 +180,12 @@ describe('every kind of block', () => {
   const kinds = Object.keys(BLOCK_SHAPES)
   // A note with a block of every kind the schema knows. A new kind of block needs a sample here: these tests then
   // hold it to the same rules as the others.
-  const frame = Object.values(MIXED.block).find((block) => block.type === 'frame')!.id
+  const frame = MIXED.block.list().find((block) => block.type === 'frame')!.id
   const ALL = apply(MIXED, [{ op: 'add', block: { id: 'tb9', r: 0, type: 'table', parent: frame, rows: [['Name', 'Age'], ['**Ann**', '31']], head: true, caption: 'Ages' } }]).doc
   // A node sits only on a board: its sample is the board's. So does an area, drawn behind everything on it.
   const AREA = apply(BOARD, [{ op: 'add', block: { id: 'ar9', r: 0, type: 'area', page: BOARD.pages[0]!, x: -1000, y: -1000, w: 30000, h: 20000, name: 'Week 1' }, at: 0 }]).doc
   const noteOf = (type: string): Doc => (type === 'node' ? BOARD : type === 'area' ? AREA : ALL)
-  const sample = (type: string): Block => Object.values(noteOf(type).block).find((block) => block.type === type)!
+  const sample = (type: string): Block => noteOf(type).block.list().find((block) => block.type === type)!
 
   it('is in the sample notes, in the outline, and reads in full', () => {
     for (const type of kinds) {
@@ -203,7 +203,7 @@ describe('every kind of block', () => {
     for (const type of kinds) {
       const block = sample(type)
       const doc = noteOf(type)
-      const other = Object.values(doc.block).find((each) => each.type === 'text' && each.id !== block.id)!.id
+      const other = doc.block.list().find((each) => each.type === 'text' && each.id !== block.id)!.id
       const tries: unknown[] = [
         { op: 'style', ids: [block.id], set: [{ color: 'blue' }] },
         { op: 'mark', id: block.id, set: [{ bold: true }] },
@@ -219,7 +219,7 @@ describe('every kind of block', () => {
         try {
           const done = edit(doc, [op])
           // Taken: the note it leaves is whole, and its undo brings the old one back.
-          if (done.result) expect(Object.keys(apply(done.result.doc, done.result.inverse).doc.block).sort()).toEqual(Object.keys(doc.block).sort())
+          if (done.result) expect(apply(done.result.doc, done.result.inverse).doc.block.ids().sort()).toEqual(doc.block.ids().sort())
         } catch (error) {
           expect(error, `${type}: ${JSON.stringify(op)}`).toBeInstanceOf(ValidationError)
           expect((error as ValidationError).hint.length, JSON.stringify(op)).toBeGreaterThan(10)
@@ -230,7 +230,7 @@ describe('every kind of block', () => {
 
   it('reads back as it was written: what read_blocks gives, rewrite takes with no change', () => {
     for (const doc of [PHYSICS, ALL, BOARD]) {
-      for (const block of Object.values(doc.block)) {
+      for (const block of doc.block.list()) {
         if (block.type === 'frame' || block.type === 'ink') continue
         const written = blockContent(block)
         if (written.trim() === '') continue
@@ -258,7 +258,7 @@ describe('blocks read in full', () => {
   })
 
   it('never hold the strokes of handwriting, a picture\'s bytes, or what a note keeps from other programs', () => {
-    const all = readBlocks(MIXED, Object.keys(MIXED.block)) + readBlocks(PHYSICS, Object.keys(PHYSICS.block))
+    const all = readBlocks(MIXED, MIXED.block.ids()) + readBlocks(PHYSICS, PHYSICS.block.ids())
     expect(all).not.toMatch(/"pts"|strokes"|"pm"|a91f/u)
   })
 })

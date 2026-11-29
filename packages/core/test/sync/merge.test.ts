@@ -9,7 +9,7 @@ import { content } from '../helpers.js'
 /** A note with a frame holding paragraphs a, b and c. */
 function note(): { doc: Doc; frame: string; page: string } {
   const start = createDoc({ title: 'Trip' })
-  const frame = Object.keys(start.block)[0]!
+  const frame = start.block.ids()[0]!
   const ops: Op[] = [
     ['a', 'Pack the tent and the stove.'],
     ['b', 'Leave on Friday morning.'],
@@ -19,8 +19,8 @@ function note(): { doc: Doc; frame: string; page: string } {
 }
 
 const edit = (doc: Doc, ...ops: Op[]): Doc => apply(doc, ops).doc
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
-const kidsOf = (doc: Doc, frame: string): string[] => (doc.block[frame] as Extract<Block, { type: 'frame' }>).kids
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
+const kidsOf = (doc: Doc, frame: string): string[] => (doc.block.get(frame) as Extract<Block, { type: 'frame' }>).kids
 const text = (id: string, parent: string, words: string): Op => ({ op: 'add', block: { id, r: 0, type: 'text', parent, role: 'p', indent: 0, md: words } })
 
 /** The merge as each device does it, checked: both get the same note, and each reaches it through apply(). */
@@ -130,7 +130,7 @@ describe('merge, with the version both came from', () => {
     const laptop = edit(base, { op: 'stroke', id: 'ink', at: 1, add: stroke(2) })
     const phone = edit(base, { op: 'stroke', id: 'ink', at: 1, add: stroke(3) })
     const merged = both(base, laptop, phone)
-    expect((merged.block.ink as Extract<Block, { type: 'ink' }>).strokes).toEqual([stroke(1), stroke(2), stroke(3)])
+    expect((merged.block.get('ink') as Extract<Block, { type: 'ink' }>).strokes).toEqual([stroke(1), stroke(2), stroke(3)])
   })
 
   it('takes the first side for a small thing both changed, and loses no words for it', () => {
@@ -139,7 +139,7 @@ describe('merge, with the version both came from', () => {
     const phone = edit(base, { op: 'update', id: base.id, set: { title: 'Holiday' } }, { op: 'update', id: 'a', set: { role: 'h2', md: 'Pack the tent and the stove. And a lamp.' } })
     const merged = both(base, laptop, phone)
     expect(merged.title).toBe('Camping')
-    expect(merged.block.a).toMatchObject({ role: 'h1', md: 'Pack the tent and the stove. And a lamp.' })
+    expect(merged.block.get('a')).toMatchObject({ role: 'h1', md: 'Pack the tent and the stove. And a lamp.' })
   })
 
   it('keeps pages and pictures from both', () => {
@@ -149,7 +149,7 @@ describe('merge, with the version both came from', () => {
     const merged = both(base, laptop, phone)
     expect(merged.pages).toEqual([page, 'p2'])
     expect(merged.asset).toHaveProperty('abcd12')
-    expect(merged.block.pic).toBeDefined()
+    expect(merged.block.get('pic')).toBeDefined()
   })
 })
 
@@ -210,13 +210,13 @@ describe('merge, on random changes', () => {
         const laptop = run(new Namer(), base, first)
         const phone = run(new Namer('y'), base, second)
         const merged = merge(laptop, phone, { base, first: 'mine' }).doc
-        const words = new Set(Object.values(merged.block).flatMap((block) => (block.type === 'text' ? [block.md] : [])))
+        const words = new Set(merged.block.list().flatMap((block) => (block.type === 'text' ? [block.md] : [])))
         for (const side of [laptop, phone]) {
-          for (const block of Object.values(side.block)) {
+          for (const block of side.block.list()) {
             if (block.type !== 'text') continue
-            const before = base.block[block.id]
+            const before = base.block.get(block.id)
             if (before?.type === 'text' && before.md === block.md) continue
-            const now = merged.block[block.id]
+            const now = merged.block.get(block.id)
             // Its words are there as written, or merged with the other side's into the same paragraph.
             expect(words.has(block.md) || (now?.type === 'text' && before?.type === 'text')).toBe(true)
           }

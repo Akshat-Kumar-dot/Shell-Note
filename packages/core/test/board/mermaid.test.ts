@@ -171,7 +171,7 @@ describe('a flowchart read from Mermaid', () => {
 })
 
 describe('a board’s nodes written as Mermaid', () => {
-  const nodes = Object.values(BOARD.block).filter((block): block is NodeBlock => block.type === 'node')
+  const nodes = BOARD.block.list().filter((block): block is NodeBlock => block.type === 'node')
 
   it('are a line each with their shape’s brackets and plain words, then each link', () => {
     expect(writeFlowchart(nodes)).toBe(

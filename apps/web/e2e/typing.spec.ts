@@ -8,8 +8,8 @@ type Block = { id: string; type: string; role?: string; indent?: number; md?: st
 function blocks(page: Page): Promise<Block[]> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = doc.block[doc.page[doc.pages[0]!]!.free[0]!] as unknown as { kids: string[] }
-    return frame.kids.map((id) => doc.block[id] as unknown as Block)
+    const frame = doc.block.get(doc.page[doc.pages[0]!]!.free[0]!) as unknown as { kids: string[] }
+    return frame.kids.map((id) => doc.block.get(id) as unknown as Block)
   })
 }
 
@@ -148,9 +148,9 @@ test('a change from outside keeps the caret where it was', async ({ page }) => {
   )
   await expect(page.locator('.nw-frame [data-id="t1"]')).toHaveText("Laws: Newton's laws")
   await page.keyboard.type(' (first law)')
-  const doc = await page.evaluate(() => window.__shellnote!.doc)
-  expect((doc.block.t2 as unknown as Block).md).toBe('An object at rest stays at rest unless a **force** acts on it. (first law)')
-  expect((doc.block.f1 as unknown as { kids: string[] }).kids).toEqual(['t1', 'nb000001', 't2', 'm1'])
+  const doc = await page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as { block: Record<string, unknown> })
+  expect((doc.block.t2 as Block).md).toBe('An object at rest stays at rest unless a **force** acts on it. (first law)')
+  expect((doc.block.f1 as { kids: string[] }).kids).toEqual(['t1', 'nb000001', 't2', 'm1'])
 })
 
 test('a numbered list counts on at any indent, and a sub-list shows letters', async ({ page }) => {

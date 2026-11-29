@@ -63,7 +63,7 @@ export function TableTools({ store, table }: { store: EditorStore; table: TableB
   }
   const look = (value: TableLook | 'grid'): void => {
     setOpen(undefined)
-    const now = store.doc.block[table.id]
+    const now = store.doc.block.get(table.id)
     if (now?.type !== 'table' || (now.look ?? 'grid') === value) return
     try {
       store.apply([{ op: 'update', id: table.id, set: { look: value === 'grid' ? null : value } }], { origin: 'tables' })

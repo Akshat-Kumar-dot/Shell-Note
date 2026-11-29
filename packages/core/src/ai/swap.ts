@@ -138,7 +138,7 @@ export function swapOps(instruction: string, input: { doc: Doc; aliases: Aliases
     const pieces = aliases.selected.filter((s) => s.words !== undefined).sort((a, b) => b.words!.start - a.words!.start)
     const texts = new Map<string, { before: string; after: string; aliases: string[] }>()
     for (const { alias, words } of pieces) {
-      const block = doc.block[words!.block]
+      const block = doc.block.get(words!.block)
       if (block?.type !== 'text') continue
       const entry = texts.get(block.id) ?? { before: block.md, after: block.md, aliases: [] }
       const after = replaceMatches(entry.after, pattern, put, words!.start, words!.end)
@@ -147,7 +147,7 @@ export function swapOps(instruction: string, input: { doc: Doc; aliases: Aliases
     }
     for (const { alias, id, words } of aliases.selected) {
       if (words !== undefined) continue
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       if (block?.type === 'text') {
         const after = replaceMatches(block.md, pattern, put)
         if (after !== block.md) texts.set(id, { before: block.md, after, aliases: [alias] })

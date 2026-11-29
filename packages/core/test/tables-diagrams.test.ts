@@ -42,30 +42,30 @@ describe('tables', () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"after","ref":"a","kind":"table"}]}', `Here is the table:\n\`\`\`\n${MOONS}\n\`\`\``])
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'add a table of the moons of Earth and Mars after this', model })
     expect(model.asked[1]!.messages[0]!.content).toContain('Write one table as a Markdown pipe table')
-    const frame = out.doc.block.f1 as Frame
-    const added = out.doc.block[frame.kids[2]!] as TableBlock
+    const frame = out.doc.block.get('f1') as Frame
+    const added = out.doc.block.get(frame.kids[2]!) as TableBlock
     expect(added).toMatchObject({ type: 'table', parent: 'f1', head: true, rows: [['Planet', 'Moons'], ['Earth', '1'], ['Mars', '2']] })
   })
 
   it('go in a new frame on empty paper, as text does', async () => {
     const here = { page: 'p1', x: 2000, y: 23000, w: 8000, h: 3000 }
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: [], here }, instruction: 'a table of the planets here', model: scripted(['{"ops":[{"op":"insert","at":"here","kind":"table"}]}', MOONS]) })
-    const frame = Object.values(out.doc.block).find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
+    const frame = out.doc.block.list().find((b): b is Frame => b.type === 'frame' && b.id !== 'f1')!
     expect(frame).toMatchObject({ page: 'p1', x: 2000, y: 23000, w: 8000 })
-    expect(out.doc.block[frame.kids[0]!]).toMatchObject({ type: 'table', rows: [['Planet', 'Moons'], ['Earth', '1'], ['Mars', '2']] })
+    expect(out.doc.block.get(frame.kids[0]!)).toMatchObject({ type: 'table', rows: [['Planet', 'Moons'], ['Earth', '1'], ['Mars', '2']] })
   })
 
   it('are rewritten as a whole pipe table; new columns get equal widths', async () => {
     const same = await runEdit({ doc: WITH_TABLE, selection: { blocks: ['tb'] }, instruction: 'add Mars', model: scripted(['{"ops":[{"op":"rewrite","id":"a"}]}', MOONS]) })
-    expect(same.doc.block.tb).toMatchObject({ rows: [['Planet', 'Moons'], ['Earth', '1'], ['Mars', '2']], head: true, cols: [600, 400] })
+    expect(same.doc.block.get('tb')).toMatchObject({ rows: [['Planet', 'Moons'], ['Earth', '1'], ['Mars', '2']], head: true, cols: [600, 400] })
     const wider = await runEdit({
       doc: WITH_TABLE,
       selection: { blocks: ['tb'] },
       instruction: 'add a column for rings',
       model: scripted(['{"ops":[{"op":"rewrite","id":"a"}]}', '| Planet | Moons | Rings |\n| --- | --- | --- |\n| Earth | 1 | no |']),
     })
-    expect(wider.doc.block.tb).toMatchObject({ rows: [['Planet', 'Moons', 'Rings'], ['Earth', '1', 'no']] })
-    expect(wider.doc.block.tb).not.toHaveProperty('cols')
+    expect(wider.doc.block.get('tb')).toMatchObject({ rows: [['Planet', 'Moons', 'Rings'], ['Earth', '1', 'no']] })
+    expect(wider.doc.block.get('tb')).not.toHaveProperty('cols')
   })
 
   it('are made from paragraphs by convert, for the full set', async () => {
@@ -75,8 +75,8 @@ describe('tables', () => {
       instruction: 'turn this into a table',
       model: scripted(['{"ops":[{"op":"convert","ids":["a"],"into":"table"}]}', '| Item | Price |\n| --- | --- |\n| Tea | $5 |']),
     })
-    expect(out.doc.block.p2).toBeUndefined()
-    const made = Object.values(out.doc.block).find((b) => b.type === 'table')
+    expect(out.doc.block.get('p2')).toBeUndefined()
+    const made = out.doc.block.list().find((b) => b.type === 'table')
     expect(made).toMatchObject({ parent: 'fa', rows: [['Item', 'Price'], ['Tea', '$5']] })
   })
 
@@ -84,7 +84,7 @@ describe('tables', () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"after","ref":"a","kind":"table"}]}', 'Earth has 1 moon and Mars has 2.', MOONS])
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'add a table of moons after this', model })
     expect(model.asked[2]!.messages[1]!.content).toContain('Your last answer was refused: Write the table as a Markdown pipe table')
-    expect(Object.values(out.doc.block).some((b) => b.type === 'table')).toBe(true)
+    expect(out.doc.block.list().some((b) => b.type === 'table')).toBe(true)
     const stubborn = await runEdit({
       doc: PHYSICS,
       selection: { blocks: ['t2'] },
@@ -167,13 +167,13 @@ describe('diagrams', () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"after","ref":"a","kind":"diagram"}]}', 'sequenceDiagram\n  Force->>Motion: changes', 'flowchart LR\n  Force --> Motion'])
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'add a diagram of how a force changes motion after this', model })
     expect(model.asked[2]!.messages[1]!.content).toContain('Your last answer was refused: Write a flowchart, a pie or an xychart, not a sequenceDiagram. Write it again.')
-    expect(Object.values(out.doc.block).find((b) => b.type === 'diagram' && b.id !== 'dc')).toMatchObject({ src: 'flowchart LR\n  Force --> Motion' })
+    expect(out.doc.block.list().find((b) => b.type === 'diagram' && b.id !== 'dc')).toMatchObject({ src: 'flowchart LR\n  Force --> Motion' })
     expect(out.retries).toBe(1)
   })
 
   it('keep their own kind when changed, and pass the parse check the caller gives', async () => {
     const kept = await runEdit({ doc: MIXED, selection: { blocks: ['df'] }, instruction: 'add a reply from the teacher', model: scripted(['{"ops":[{"op":"rewrite","id":"a"}]}', 'sequenceDiagram\n  Student->>Teacher: Why?\n  Teacher->>Student: Because.']) })
-    expect(kept.doc.block.df).toMatchObject({ src: 'sequenceDiagram\n  Student->>Teacher: Why?\n  Teacher->>Student: Because.' })
+    expect(kept.doc.block.get('df')).toMatchObject({ src: 'sequenceDiagram\n  Student->>Teacher: Why?\n  Teacher->>Student: Because.' })
 
     const checked: string[] = []
     const mermaid = async (src: string): Promise<string | null> => {
@@ -184,6 +184,6 @@ describe('diagrams', () => {
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'add a diagram after this', model, checks: { mermaid } })
     expect(checked).toEqual(['flowchart LR\n  A -->> B', 'flowchart LR\n  A --> B'])
     expect(model.asked[2]!.messages[1]!.content).toContain('Line 2: "-->>" is not an arrow in a flowchart.')
-    expect(Object.values(out.doc.block).some((b) => b.type === 'diagram' && b.id !== 'dc' && b.src === 'flowchart LR\n  A --> B')).toBe(true)
+    expect(out.doc.block.list().some((b) => b.type === 'diagram' && b.id !== 'dc' && b.src === 'flowchart LR\n  A --> B')).toBe(true)
   })
 })

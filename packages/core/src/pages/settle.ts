@@ -114,7 +114,7 @@ function withTheirs(doc: Doc, page: SizedPage, seeds: readonly PlacedBlock[]): P
   const held = new Set(seeds.map((block) => block.id))
   const others: PlacedBlock[] = []
   for (const id of page.free) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (isPlacedBlock(block) && !held.has(id)) others.push(block)
   }
   for (let i = 0; i < unit.length; i++) {
@@ -167,7 +167,7 @@ function makeRoom(doc: Doc, pageId: Id, landed: readonly PlacedBlock[], top: num
   const mine = new Set(landed.map((block) => block.id))
   const lower: FreeBlock[] = []
   for (const id of page.free) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block && 'page' in block && !mine.has(id) && block.y + block.h > top) lower.push(block)
   }
   let by = 0
@@ -343,7 +343,7 @@ function cutInk(doc: Doc, block: InkBlock, at: number, onto: Id, top: number, fr
  */
 export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
   const watch = new Set<Id>()
-  for (const id of touched) if (isPlacedBlock(doc.block[id])) watch.add(id)
+  for (const id of touched) if (isPlacedBlock(doc.block.get(id))) watch.add(id)
   const out: Op[] = []
   if (watch.size === 0) return out
   // A board's page is endless: it has no line to the next page, so nothing on it ever lies across one.
@@ -361,7 +361,7 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
       const page = sized(work.page[work.pages[index]!]!)
       const wrong: PlacedBlock[] = []
       for (const id of page.free) {
-        const block = work.block[id]
+        const block = work.block.get(id)
         if (isPlacedBlock(block) && watch.has(id) && !liesInOneBand(block, page)) wrong.push(block)
       }
       if (wrong.length === 0 || ++steps > MOST_STEPS) break
@@ -374,8 +374,8 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
       work = apply(work, ops).doc
       out.push(...ops)
       for (const op of ops) {
-        if (op.op === 'move' && isPlacedBlock(work.block[op.id])) watch.add(op.id)
-        if (op.op === 'add' && isPlacedBlock(work.block[op.block.id])) watch.add(op.block.id)
+        if (op.op === 'move' && isPlacedBlock(work.block.get(op.id))) watch.add(op.id)
+        if (op.op === 'add' && isPlacedBlock(work.block.get(op.block.id))) watch.add(op.block.id)
       }
     }
   }
@@ -389,11 +389,11 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
  */
 export function settleMerged(before: Doc, merged: Doc): Doc {
   const touched: Id[] = []
-  for (const [id, block] of Object.entries(merged.block)) {
+  for (const [id, block] of merged.block.pairs()) {
     if (!isPlacedBlock(block)) continue
     const was = before.page[block.page]
     const now = merged.page[block.page]
-    if (!sameBlock(before.block[id], block) || !was || !now || isEndless(was) || isEndless(now) || was.w !== now.w || was.h !== now.h) touched.push(id)
+    if (!sameBlock(before.block.get(id), block) || !was || !now || isEndless(was) || isEndless(now) || was.w !== now.w || was.h !== now.h) touched.push(id)
   }
   try {
     const ops = settle(merged, touched)

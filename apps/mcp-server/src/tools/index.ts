@@ -123,23 +123,23 @@ const editNote = define({
       // The blocks the edit touched, as it left them: what the app checks before it takes the edit back (core's blockPrint).
       const after: Record<string, string | null> = {}
       for (const id of kept.changed) {
-        const block = kept.doc.block[id]
+        const block = kept.doc.block.get(id)
         if (block) after[id] = blockPrint(block)
-        else if ((before as Doc).block[id]) after[id] = null
+        else if ((before as Doc).block.get(id)) after[id] = null
       }
       await logged(context, note, started, why, edited.ai, edited.targets, 'applied', { inverse: kept.inverse, rev: kept.doc.rev, after })
     }
     if (!before || !edited?.result) return { text: `No change: the note already is as this edit would leave it.\nrev ${kept.doc.rev}`, data: { rev: kept.doc.rev, changed: [], added: [], removed: [] } }
     const was = before
     const now = edited.result.doc
-    const added = kept.changed.filter((id) => now.block[id] !== undefined && was.block[id] === undefined)
-    const removed = Object.keys(was.block).filter((id) => now.block[id] === undefined)
+    const added = kept.changed.filter((id) => now.block.get(id) !== undefined && was.block.get(id) === undefined)
+    const removed = was.block.ids().filter((id) => now.block.get(id) === undefined)
     // Frames change as their blocks come and go: what an assistant named, and made, is what it is told.
-    const changed = kept.changed.filter((id) => was.block[id] !== undefined && now.block[id] !== undefined && now.block[id]!.type !== 'frame')
+    const changed = kept.changed.filter((id) => was.block.get(id) !== undefined && now.block.get(id) !== undefined && now.block.get(id)!.type !== 'frame')
     const lines = [
       `rev ${kept.doc.rev}`,
       ...(changed.length > 0 ? [`changed: ${changed.join(', ')}`] : []),
-      ...added.map((id) => `added: ${id} ${oneLine(blockLine(now.block[id]!, 80), 100)}`),
+      ...added.map((id) => `added: ${id} ${oneLine(blockLine(now.block.get(id)!, 80), 100)}`),
       ...(removed.length > 0 ? [`removed: ${removed.join(', ')}`] : []),
     ]
     return { text: lines.join('\n'), data: { rev: kept.doc.rev, changed, added, removed } }

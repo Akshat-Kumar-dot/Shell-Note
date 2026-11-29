@@ -12,7 +12,7 @@ const context = (doc: Doc) => ({ page: 1, taken: (id: string) => idTaken(doc, id
 const run = (command: string, input: NoteInput) => {
   const compiled = compileNote(MIXED, command, input, context(MIXED))
   const doc = apply(MIXED, compiled.ops).doc
-  return { ...compiled, doc, blocks: compiled.made.map((id) => doc.block[id] as Extract<Block, { type: 'text' }>) }
+  return { ...compiled, doc, blocks: compiled.made.map((id) => doc.block.get(id) as Extract<Block, { type: 'text' }>) }
 }
 const shapes = (blocks: { role: string; md: string }[]): string[] => blocks.map((block) => `${block.role} ${block.md}`)
 
@@ -40,7 +40,7 @@ describe('the recipes', () => {
 
   it('compare: a table, its first line the header row, banded, from Thing: a; b lines or a Markdown table', () => {
     const made = run('recipe.compare', { after: 'p1', words: 'Wave: Speed; Medium\nSound: 343 m/s; air\nLight: 3e8 m/s; none' })
-    expect(made.doc.block[made.made[0]!]).toMatchObject({ type: 'table', rows: [['Wave', 'Speed', 'Medium'], ['Sound', '343 m/s', 'air'], ['Light', '3e8 m/s', 'none']], head: true, look: 'banded' })
+    expect(made.doc.block.get(made.made[0]!)).toMatchObject({ type: 'table', rows: [['Wave', 'Speed', 'Medium'], ['Sound', '343 m/s', 'air'], ['Light', '3e8 m/s', 'none']], head: true, look: 'banded' })
   })
 
   it('write: add writes the content in the shape the rules choose, and says which and why (sh1)', () => {
@@ -48,7 +48,7 @@ describe('the recipes', () => {
     expect(steps.said).toMatch(/^wrote it as numbered steps \(steps in order\): made 3 steps/u)
     expect(steps.choice).toMatchObject({ shape: 'steps', by: 'rules' })
     const table = run('write.add', { words: '| a | b |\n|---|---|\n| 1 | 2 |' })
-    expect(table.doc.block[table.made[0]!]).toMatchObject({ type: 'table' })
+    expect(table.doc.block.get(table.made[0]!)).toMatchObject({ type: 'table' })
     // The log keeps features only (cl1): no word of the content.
     expect(JSON.stringify(steps.choice)).not.toMatch(/period|frequency/u)
   })

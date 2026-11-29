@@ -40,7 +40,7 @@ export function DraftFrame({ store, spot, onDone }: { store: EditorStore; spot: 
         // As in FrameEditor: once the frame exists, its blocks are this editor's own.
         takenElsewhere: (id) => {
           if (id === frameId) return true
-          const block = store.doc.block[id]
+          const block = store.doc.block.get(id)
           return block ? !('parent' in block) || block.parent !== frameId : idTaken(store.doc, id)
         },
         newId: (alsoTaken) => newId((id) => id === frameId || idTaken(store.doc, id) || alsoTaken(id)),

@@ -77,11 +77,11 @@ describe('lines', () => {
 
   it("run the note's own operations, an id given to what is added", async () => {
     const store = open()
-    const frame = Object.values(store.doc.block).find((block) => block.type === 'frame')!
+    const frame = store.doc.block.list().find((block) => block.type === 'frame')!
     const out = await runLines([`op {"op":"add","block":{"type":"text","parent":"${frame.id}","role":"h2","indent":0,"md":"Added by a line"}}`], { commands, ask: yes })
     expect(out[0]).toMatchObject({ ok: true })
     const id = /add (\S+)$/u.exec(out[0]!.text)![1]!
-    expect(store.doc.block[id]).toMatchObject({ type: 'text', role: 'h2', md: 'Added by a line' })
+    expect(store.doc.block.get(id)).toMatchObject({ type: 'text', role: 'h2', md: 'Added by a line' })
     expect(store.canUndo).toBe(true)
   })
 
@@ -98,7 +98,7 @@ describe('lines', () => {
     const before = store.doc
     const readOnly = commands.provide('workspace', { zoom: () => 1, setZoom: () => undefined, close: async () => undefined, save: async () => '', openFile: async () => '', newNote: async () => ({ id: '', title: '' }), rename: () => undefined, editing: () => false, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' })
     try {
-      const frame = Object.values(store.doc.block).find((block) => block.type === 'frame')!
+      const frame = store.doc.block.list().find((block) => block.type === 'frame')!
       const out = await runLines([`op {"op":"add","block":{"type":"text","parent":"${frame.id}","role":"p","indent":0,"md":"Not here"}}`], { commands, ask: yes })
       expect(out[0]).toMatchObject({ ok: false, text: 'This note is read-only here: it is being edited in another window.' })
       expect(store.doc).toBe(before)

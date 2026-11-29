@@ -13,7 +13,7 @@ import { FolderHost, openFolderHost } from '../src/folderHost.js'
 import { NoteError } from '../src/host.js'
 import { NodeFiles } from '../src/nodeFiles.js'
 
-const words = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+const words = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 /** The sample note's picture, as bytes: a note is never kept without those of the pictures it shows. */
 const pictures = (): Map<string, Blob> => new Map(Object.keys(PHYSICS.asset).map((hash) => [hash, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })]))
 

@@ -88,8 +88,8 @@ export function blockJSON(block: ChildBlock): JSONContent {
 
 /** A frame's blocks as the editor's document. An empty frame shows one empty paragraph to type in. */
 export function frameJSON(doc: Doc, frameId: Id): JSONContent {
-  const frame = doc.block[frameId] as Frame
-  const content = frame.kids.map((id) => blockJSON(doc.block[id] as ChildBlock))
+  const frame = doc.block.get(frameId) as Frame
+  const content = frame.kids.map((id) => blockJSON(doc.block.get(id) as ChildBlock))
   return { type: 'doc', content: content.length > 0 ? content : [{ type: 'textBlock' }] }
 }
 
@@ -153,7 +153,7 @@ export function draftsOf(doc: PMNode): ChildDraft[] {
  */
 export function keepForms(drafts: readonly ChildDraft[], doc: Doc): ChildDraft[] {
   return drafts.map((draft) => {
-    const old = doc.block[draft.id]
+    const old = doc.block.get(draft.id)
     if (draft.type === 'text' && old?.type === 'text' && old.md !== draft.md) {
       return sameRuns(toRuns(old.md), toRuns(draft.md)) ? { ...draft, md: old.md } : draft
     }
@@ -295,13 +295,13 @@ export function selectionOf(state: EditorState, doc: Doc): Selection {
   const blocks: Id[] = []
   state.doc.forEach((node, pos) => {
     const id = node.attrs.id as string | null
-    if (!id || !doc.block[id]) return
+    if (!id || !doc.block.get(id)) return
     const end = pos + node.nodeSize
     if (empty ? pos < from && from < end : from < end && to > pos) blocks.push(id)
   })
   const parent = $from.parent
   const id = parent.attrs.id as string | null
-  if (!empty && parent === $to.parent && parent.type.name === 'textBlock' && id && doc.block[id]) {
+  if (!empty && parent === $to.parent && parent.type.name === 'textBlock' && id && doc.block.get(id)) {
     return { blocks, range: { block: id, start: coreOffset(parent, $from.parentOffset), end: coreOffset(parent, $to.parentOffset) } }
   }
   return { blocks }

@@ -46,7 +46,7 @@ function AreaName({ area, store, done }: { area: AreaBlock; store: EditorStore; 
     if (finished.current) return
     finished.current = true
     const name = text.replace(/\s+/gu, ' ').trim().slice(0, MAX_AREA_NAME)
-    if (keep && name !== area.name && store.doc.block[area.id]?.type === 'area') store.apply([{ op: 'update', id: area.id, set: { name } }])
+    if (keep && name !== area.name && store.doc.block.get(area.id)?.type === 'area') store.apply([{ op: 'update', id: area.id, set: { name } }])
     done()
   }
   return (

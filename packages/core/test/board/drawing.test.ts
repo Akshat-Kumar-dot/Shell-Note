@@ -38,14 +38,14 @@ function boardFrom(steps: readonly { col: number; row: number; shape: number }[]
   return apply(doc, ops).doc
 }
 
-const nodesOf = (doc: Doc, page: string): NodeBlock[] => doc.page[page]!.free.flatMap((id) => (doc.block[id]?.type === 'node' ? [doc.block[id] as NodeBlock] : []))
+const nodesOf = (doc: Doc, page: string): NodeBlock[] => doc.page[page]!.free.flatMap((id) => (doc.block.get(id)?.type === 'node' ? [doc.block.get(id) as NodeBlock] : []))
 
 /** What a change does to a board: none when it has nothing to change. */
 function opsOf(doc: Doc, page: string, { kind, a, b, c, d }: Change, made: { n: number }): Op[] | undefined {
   const nodes = nodesOf(doc, page)
   const one = nodes[a % Math.max(1, nodes.length)]
   const other = nodes[b % Math.max(1, nodes.length)]
-  const frames = doc.page[page]!.free.filter((id) => doc.block[id]?.type === 'frame')
+  const frames = doc.page[page]!.free.filter((id) => doc.block.get(id)?.type === 'frame')
   switch (kind) {
     case 0:
       return one && [{ op: 'move', id: one.id, to: { page, x: one.x + c * 200, y: one.y + d * 200 } }]
@@ -209,7 +209,7 @@ describe('a board’s links, on a big board', () => {
     const kept = new BoardLinks()
     const build = timed(() => new BoardLinks().update(doc, page))
     kept.update(doc, page)
-    const step = doc.block['n4005'] as NodeBlock
+    const step = doc.block.get('n4005') as NodeBlock
     const moves = [1, 2, 3].map((i) => apply(doc, [{ op: 'move', id: step.id, to: { page, x: step.x + i * 300, y: step.y } }]).doc)
     let i = 0
     const change = timed(() => kept.update(moves[i++]!, page))

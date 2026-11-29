@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, fromFiles, merge, parseDoc, SCHEMA_VERSION, toFiles, validateDoc, type Doc } from '../src/index.js'
 import { PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 const PICTURE = 'c0ffee00'
 
@@ -19,7 +19,7 @@ describe('file format version 5', () => {
   })
 
   it('opens a version 4 note unchanged but for its version', () => {
-    const old = { ...structuredClone(PHYSICS), v: 4 }
+    const old = { ...asJson(PHYSICS), v: 4 }
     expect(parseDoc(old)).toEqual({ ...PHYSICS, v: SCHEMA_VERSION })
   })
 

@@ -20,7 +20,7 @@ const run = (command: string, input: NoteInput, doc: Doc = BOARD, near?: { x: nu
   validateDoc(after)
   return { ...compiled, doc: after }
 }
-const node = (doc: Doc, id: string): NodeBlock => doc.block[id] as NodeBlock
+const node = (doc: Doc, id: string): NodeBlock => doc.block.get(id) as NodeBlock
 const refusal = (command: string, input: NoteInput, doc: Doc = BOARD): string => {
   try {
     compileNote(doc, command, input, context(doc))
@@ -118,7 +118,7 @@ describe('board.draw and board.tidy', () => {
   it('refuses words that are no flowchart, and draws one asked for as a diagram on a board', () => {
     expect(refusal('board.draw', { words: 'not a flowchart at all' })).toBeTruthy()
     const diagram = run('diagram.add', { words: 'flowchart TD\n  A --> B' })
-    expect(diagram.made.every((id) => diagram.doc.block[id]?.type === 'node')).toBe(true)
+    expect(diagram.made.every((id) => diagram.doc.block.get(id)?.type === 'node')).toBe(true)
   })
 
   it('lays the chart out again, a way given or the way it runs', () => {
@@ -172,7 +172,7 @@ describe('a step named in words', () => {
     ]).doc
     const shaped = (written: string): string[] => {
       const after = run('board.look', { block: written, shape: 'diamond' }, doc).doc
-      return Object.values(after.block).flatMap((block) => (block.type === 'node' && block.shape === 'diamond' && (doc.block[block.id] as NodeBlock).shape !== 'diamond' ? [block.id] : []))
+      return after.block.list().flatMap((block) => (block.type === 'node' && block.shape === 'diamond' && (doc.block.get(block.id) as NodeBlock).shape !== 'diamond' ? [block.id] : []))
     }
     expect(shaped('n4')).toEqual(['n4'])
     expect(shaped('abc123')).toEqual(['n9'])
@@ -193,8 +193,8 @@ describe('the note’s other commands, on a board', () => {
 
   it('remove a step with its links and the ink on it', () => {
     const { doc } = run('block.remove', { block: 'the diamond' })
-    expect(doc.block.n3).toBeUndefined()
-    expect(doc.block.k1).toBeUndefined()
+    expect(doc.block.get('n3')).toBeUndefined()
+    expect(doc.block.get('k1')).toBeUndefined()
     expect(node(doc, 'n2').to).toBeUndefined()
   })
 })

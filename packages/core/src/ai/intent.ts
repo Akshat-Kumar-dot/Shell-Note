@@ -85,7 +85,7 @@ export function chosenTexts(doc: Doc, aliases: Aliases): string[] {
   const out: string[] = []
   const words = (md: string): string => plainText(parseInline(md))
   for (const s of aliases.selected) {
-    const block = doc.block[s.id]
+    const block = doc.block.get(s.id)
     if (!block) continue
     if (block.type === 'text') out.push(s.words ? words(block.md).slice(s.words.start, s.words.end) : words(block.md))
     else if (s.words) continue
@@ -105,7 +105,7 @@ export function occurrences(texts: readonly string[], phrase: string): number {
 /** The one table chosen whole, if that is what is chosen. */
 function chosenTable(ctx: Context): TableBlock | undefined {
   const only = ctx.aliases.selected.length === 1 ? ctx.aliases.selected[0]! : undefined
-  const block = only && only.words === undefined ? ctx.doc.block[only.id] : undefined
+  const block = only && only.words === undefined ? ctx.doc.block.get(only.id) : undefined
   return block?.type === 'table' ? block : undefined
 }
 

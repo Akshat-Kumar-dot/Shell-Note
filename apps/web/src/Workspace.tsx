@@ -5,7 +5,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { boardSheets, ValidationError, type Doc, type LogEntry, type Selection, type NoteKind } from '@shellnote/core'
+import { boardSheets, docOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
@@ -44,14 +44,14 @@ declare global {
        * address the AI settings give, so its operation set is guessed alike.
        * With `mermaid` false, diagrams are not checked, as in the benchmark.
        */
-      replay: (model: string, doc: Doc, selection: Selection, instruction: string, recent?: string[], mermaid?: boolean) => Promise<Pick<LogEntry, 'ops' | 'result'>>
+      replay: (model: string, doc: PlainDoc, selection: Selection, instruction: string, recent?: string[], mermaid?: boolean) => Promise<Pick<LogEntry, 'ops' | 'result'>>
     }
   }
 }
 
 /** For the replay test: an edit as the app makes it. */
-async function replay(model: string, doc: Doc, selection: Selection, instruction: string, recent?: string[], mermaid = true): Promise<Pick<LogEntry, 'ops' | 'result'>> {
-  const own = new EditorStore(doc)
+async function replay(model: string, doc: PlainDoc, selection: Selection, instruction: string, recent?: string[], mermaid = true): Promise<Pick<LogEntry, 'ops' | 'result'>> {
+  const own = new EditorStore(docOf(doc))
   own.select(selection, 'objects')
   const chosen = openAICompatible({ baseUrl: loadSettings().baseUrl, model, label: 'lmstudio' })
   const edit = await aiEdit(own, { instruction, model: chosen, tier0: false, ...(recent ? { recent } : {}), ...(mermaid ? { checks: { mermaid: checkDiagram } } : {}) })

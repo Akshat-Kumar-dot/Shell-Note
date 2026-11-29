@@ -50,7 +50,7 @@ export function apply(doc: Doc, ops: readonly Op[], options: ApplyOptions = {}):
   checkBoard(draft)
   if (options.validators) checkContent(draft.doc, draft.edited, options.validators)
   // The last operation undone first: each inverse assumes the document as its own operation left it.
-  return { doc: draft.doc, inverse: undo.reverse().flat(), changed: [...draft.changed] }
+  return { doc: draft.finish(), inverse: undo.reverse().flat(), changed: [...draft.changed] }
 }
 
 /** Apply one operation to the draft. Returns the operations that undo it. */
@@ -556,11 +556,11 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
   const old = draft.asset(op.hash)
   if (op.meta === null) {
     if (!old) missing('asset', op.hash)
-    const user = Object.values(draft.doc.block).find((b) => b.type === 'image' && b.asset === op.hash)
+    const user = draft.doc.block.list().find((b) => b.type === 'image' && b.asset === op.hash)
     if (user) fail('in_use', `Image ${user.id} still uses asset ${op.hash}. Remove that image or give it another asset first.`)
     const video = draft.doc.media?.find((m) => m.kind === 'file' && m.asset === op.hash)
     if (video) fail('in_use', `Video ${video.id} still uses asset ${op.hash}. Remove that video from the note first.`)
-    if (Object.values(draft.doc.block).some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === op.hash))) fail('in_use', `A line written beside a program keeps asset ${op.hash} as its picture. Take the places off that line first.`)
+    if (draft.doc.block.list().some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === op.hash))) fail('in_use', `A line written beside a program keeps asset ${op.hash} as its picture. Take the places off that line first.`)
     if (draft.doc.cover === op.hash) fail('in_use', `Asset ${op.hash} is the note's cover. Take the cover off first.`)
     draft.dropAsset(op.hash)
   } else {

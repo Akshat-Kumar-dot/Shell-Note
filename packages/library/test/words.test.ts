@@ -71,7 +71,7 @@ describe("a note's words and first words, made as the blocks are read once", () 
   const words = (md: string): string => plainText(parseInline(md))
   const wordsBefore = (doc: Doc): string => {
     const parts: string[] = [doc.title]
-    for (const block of Object.values(doc.block)) {
+    for (const block of doc.block.list()) {
       if (block.type === 'text') parts.push(words(block.md))
       else if (block.type === 'table') {
         for (const row of block.rows) parts.push(row.map(words).join(' '))
@@ -117,7 +117,7 @@ describe("a note's words and first words, made as the blocks are read once", () 
       let doc = start
       let made = 0
       for (let n = 0; n < 300; n++) {
-        const blocks = Object.values(doc.block)
+        const blocks = doc.block.list()
         const said = blocks.filter((block) => 'md' in block && typeof block.md === 'string') as { id: string; md: string }[]
         const frames = blocks.filter((block) => block.type === 'frame')
         const kind = random()

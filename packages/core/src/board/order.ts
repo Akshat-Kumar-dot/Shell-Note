@@ -89,7 +89,7 @@ export function alongLinks(nodes: readonly NodeBlock[]): NodeBlock[] {
 function unitsOf(doc: Doc, page: Page): Unit[] {
   const stack = new Map(page.free.map((id, i) => [id, i]))
   const order = byPlace(stack)
-  const blocks = page.free.map((id) => doc.block[id]).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
+  const blocks = page.free.map((id) => doc.block.get(id)).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
   const nodes = blocks.filter((block): block is NodeBlock => block.type === 'node')
   const isNode = new Set(nodes.map((node) => node.id))
   const charts = chartsOf(nodes, order).map(alongLinks)
@@ -105,7 +105,7 @@ function unitsOf(doc: Doc, page: Page): Unit[] {
 export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
   const inkOn = new Map<Id, FreeBlock[]>()
   for (const id of page.free) {
-    const block: Block | undefined = doc.block[id]
+    const block: Block | undefined = doc.block.get(id)
     if (block?.type !== 'ink' || block.on === undefined) continue
     const held = inkOn.get(block.on)
     if (held) held.push(block)
@@ -123,7 +123,7 @@ export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
 export function* boardReading(doc: Doc, page: Page): Generator<FreeBlock> {
   let stack: Map<Id, number> | undefined
   const order = byPlace({ get: (id) => (stack ??= new Map(page.free.map((one, i) => [one, i]))).get(id) })
-  const blocks = page.free.map((id) => doc.block[id]).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
+  const blocks = page.free.map((id) => doc.block.get(id)).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
   // The nodes, each by its place in `list`.
   const list: NodeBlock[] = []
   const nodes = new Map<Id, number>()
@@ -134,7 +134,7 @@ export function* boardReading(doc: Doc, page: Page): Generator<FreeBlock> {
     }
   const inkOn = new Map<Id, FreeBlock[]>()
   for (const id of page.free) {
-    const block: Block | undefined = doc.block[id]
+    const block: Block | undefined = doc.block.get(id)
     if (block?.type !== 'ink' || block.on === undefined) continue
     const held = inkOn.get(block.on)
     if (held) held.push(block)

@@ -83,8 +83,8 @@ export function answerOps(doc: Doc, selection: Selection, answer: string, newId:
   if (here && 'parent' in here) into = { parent: here.parent, at: here.at }
   else {
     const last = inBox(selection) ? boxAnchor(doc, aliases) : aliases.selected.at(-1)
-    const block = last === undefined ? undefined : doc.block[last.id]
-    if (block && 'parent' in block) into = { parent: block.parent, at: (doc.block[block.parent] as Frame).kids.indexOf(block.id) + 1 }
+    const block = last === undefined ? undefined : doc.block.get(last.id)
+    if (block && 'parent' in block) into = { parent: block.parent, at: (doc.block.get(block.parent) as Frame).kids.indexOf(block.id) + 1 }
     else if (block) {
       const spot = besideFree(doc, block, 'after', 0)
       if (spot) into = { spot }

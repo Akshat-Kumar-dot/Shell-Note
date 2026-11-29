@@ -19,8 +19,8 @@ afterEach(() => {
   stop()
   penChoice.set({ ...CHOICE_DEFAULTS })
 })
-const kids = (store: EditorStore): string[] => (store.doc.block.f1 as { kids: string[] }).kids
-const text = (store: EditorStore, id: string): { role: string; md: string; indent: number } => store.doc.block[id] as unknown as { role: string; md: string; indent: number }
+const kids = (store: EditorStore): string[] => (store.doc.block.get('f1') as { kids: string[] }).kids
+const text = (store: EditorStore, id: string): { role: string; md: string; indent: number } => store.doc.block.get(id) as unknown as { role: string; md: string; indent: number }
 /** One request: what a person sends at once, or a model's request. */
 const request = async (block: string[]) => {
   beginNoteRequest(1)
@@ -53,7 +53,7 @@ describe("the note's commands, through the terminal", () => {
     expect(kids(store)).toHaveLength(kids({ doc: before } as EditorStore).length + 2)
     store.undo()
     // As it was, each block's change number (r) aside: undo is a change of its own.
-    const plain = (blocks: typeof before.block) => Object.fromEntries(Object.entries(blocks).map(([id, block]) => [id, { ...block, r: 0 }]))
+    const plain = (blocks: typeof before.block) => Object.fromEntries(blocks.pairs().map(([id, block]) => [id, { ...block, r: 0 }]))
     expect(plain(store.doc.block)).toEqual(plain(before.block))
   })
 

@@ -1,6 +1,10 @@
 // The working copy apply() edits while it runs. The input document is never
 // modified: the first write to a map copies that map (not the blocks in it),
 // so every unchanged block is shared between the old and the new document.
+// The blocks are kept in parts (blocks.ts): the first write takes a copy that
+// shares every part, and each part it changes is copied once, then changed in
+// place, so a change costs what it touches, not the whole note.
+import type { Blocks } from './blocks.js'
 import type { Asset, Block, Clip, Doc, Hash, Id, Media, NoteKind, NoteView, Page, PenOverrides, ProgramSource } from './schema/doc.js'
 import { has } from './util.js'
 import type { ContentField } from './validate/content.js'
@@ -15,8 +19,6 @@ export class Draft {
   readonly edited = new Map<Id, Set<ContentField>>()
   /** Ink put in this transaction, by the node it was put on: a node added after it holds it (see add in apply.ts). */
   readonly inkOn = new Map<Id, Set<Id>>()
-  /** How many blocks the note holds: counted on first need, then kept as blocks come and go. */
-  private count: number | undefined
   /** Which blocks point to which (see Refs), for taking one away: made on first need, then kept as blocks change. */
   private refs: Refs | undefined
   /** The lists of pages (`free`) and frames (`kids`) this transaction changed, by page or frame: its own copies. */
@@ -33,8 +35,14 @@ export class Draft {
     this.doc = { ...base, rev: this.rev }
   }
 
+  /** The change is done: its blocks never change again. */
+  finish(): Doc {
+    this.doc.block = this.doc.block.freeze()
+    return this.doc
+  }
+
   block(id: Id): Block | undefined {
-    return has(this.doc.block, id) ? this.doc.block[id] : undefined
+    return this.doc.block.get(id)
   }
 
   page(id: Id): Page | undefined {
@@ -45,10 +53,9 @@ export class Draft {
     return has(this.doc.asset, hash) ? this.doc.asset[hash] : undefined
   }
 
-  /** How many blocks the note holds now. A change that adds many blocks counts the note once, not once a block. */
+  /** How many blocks the note holds now. */
   blockCount(): number {
-    this.count ??= Object.keys(this.doc.block).length
-    return this.count
+    return this.doc.block.size
   }
 
   /** The ink on node `id` and the nodes that link to it, each in the note's order, as the draft now stands. */
@@ -102,15 +109,20 @@ export class Draft {
     return kids
   }
 
-  /** Store a block, stamping `r` with this transaction's rev. */
-  putBlock(block: Block): void {
+  /** The blocks as this transaction's own, to change in place: the first write takes a copy that shares every part. */
+  private blocks(): Blocks {
     if (!this.ownBlocks) {
-      this.doc.block = { ...this.doc.block }
+      this.doc.block = this.doc.block.edit()
       this.ownBlocks = true
     }
-    const old = this.block(block.id)
-    if (!old && this.count !== undefined) this.count++
-    this.doc.block[block.id] = { ...block, r: this.rev }
+    return this.doc.block
+  }
+
+  /** Store a block, stamping `r` with this transaction's rev. */
+  putBlock(block: Block): void {
+    const blocks = this.blocks()
+    const old = blocks.get(block.id)
+    blocks.set(block.id, { ...block, r: this.rev })
     this.changed.add(block.id)
     if (block.type === 'ink' && block.on !== undefined) {
       const held = this.inkOn.get(block.on)
@@ -121,13 +133,9 @@ export class Draft {
   }
 
   dropBlock(id: Id): void {
-    if (!this.ownBlocks) {
-      this.doc.block = { ...this.doc.block }
-      this.ownBlocks = true
-    }
-    const old = this.block(id)
-    if (old && this.count !== undefined) this.count--
-    delete this.doc.block[id]
+    const blocks = this.blocks()
+    const old = blocks.get(id)
+    blocks.delete(id)
     this.changed.add(id)
     this.edited.delete(id)
     this.refs?.change(id, old, undefined)
@@ -211,7 +219,7 @@ export class Draft {
    */
   checkFresh(id: Id): void {
     if (this.baseRev === undefined) return
-    const before = has(this.base.block, id) ? this.base.block[id] : undefined
+    const before = this.base.block.get(id)
     if (before && before.r > this.baseRev) {
       throw new ValidationError(
         'stale',
@@ -242,9 +250,9 @@ class Refs {
   private readonly place = new Map<Id, number>()
   private placed = 0
 
-  static of(blocks: Doc['block']): Refs {
+  static of(blocks: Blocks): Refs {
     const refs = new Refs()
-    for (const id in blocks) if (has(blocks, id)) refs.change(id, undefined, blocks[id])
+    blocks.forEach((block) => refs.change(block.id, undefined, block))
     return refs
   }
 

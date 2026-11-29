@@ -143,7 +143,7 @@ describe('the view and choosing blocks as commands', () => {
   it('choose blocks by id, refuse an id the note does not have, and let go', async () => {
     const store = new EditorStore(PHYSICS)
     const stop = commands.provide('note', { store })
-    const [first, second] = Object.keys(PHYSICS.block)
+    const [first, second] = PHYSICS.block.ids()
     try {
       expect(commands.do('select.blocks', { blocks: [first, second] })).toBe(`chosen: ${first}, ${second}`)
       expect(store.selection).toMatchObject({ blocks: [first, second] })
@@ -164,7 +164,7 @@ describe('choosing blocks by an id a letter off, and the pen settings, as comman
   it('answer an id a letter off with the closest ids', async () => {
     const store = new EditorStore(PHYSICS)
     const stop = commands.provide('note', { store })
-    const real = Object.keys(PHYSICS.block).find((id) => id.length >= 2)!
+    const real = PHYSICS.block.ids().find((id) => id.length >= 2)!
     const typo = `${real.slice(0, -1)}${real.endsWith('z') ? 'y' : 'z'}`
     try {
       const ran = await commands.run('select.blocks', { blocks: [typo] }, yes)

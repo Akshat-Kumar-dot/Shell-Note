@@ -32,7 +32,7 @@ export interface Aim {
 /** Letters, digits and the joins inside words, as a word processor counts a word. */
 const WORD = /[\p{L}\p{N}\p{M}_'’]/u
 
-const textBlocks = (doc: Doc, ids: readonly Id[]): Id[] => [...new Set(ids)].filter((id) => doc.block[id]?.type === 'text')
+const textBlocks = (doc: Doc, ids: readonly Id[]): Id[] => [...new Set(ids)].filter((id) => doc.block.get(id)?.type === 'text')
 
 /** Where a change would go now. It reads the editors; it moves no caret. */
 export function aimAt(store: EditorStore): Aim {
@@ -66,7 +66,7 @@ export function wordAtCaret(editor: Editor, doc: Doc): WordRange | undefined {
   const { $head } = selection
   const parent = $head.parent
   const id = parent.attrs.id as string | null
-  if (parent.type.name !== 'textBlock' || !id || doc.block[id]?.type !== 'text') return undefined
+  if (parent.type.name !== 'textBlock' || !id || doc.block.get(id)?.type !== 'text') return undefined
   // One character per position: a formula is one position, never part of a word.
   const text = parent.textBetween(0, parent.content.size, undefined, '￼')
   const at = $head.parentOffset
@@ -84,7 +84,7 @@ function firstFrameEditor(store: EditorStore): Editor | undefined {
   const pages = store.pageInView !== undefined && doc.page[store.pageInView] ? [store.pageInView, ...doc.pages] : doc.pages
   for (const page of pages) {
     for (const id of doc.page[page]?.free ?? []) {
-      const editor = doc.block[id]?.type === 'frame' ? frameEditors.get(id) : undefined
+      const editor = doc.block.get(id)?.type === 'frame' ? frameEditors.get(id) : undefined
       if (editor && !editor.isDestroyed) return editor
     }
   }

@@ -44,7 +44,7 @@ export function cutWords(md: string, pieces: readonly { start: number; end: numb
 export function removalOps(doc: Doc, ids: readonly Id[], words: readonly WordRange[] = []): Op[] {
   const cut = new Map<Id, { before: string; after: string }>()
   for (const id of new Set(words.map((piece) => piece.block))) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type !== 'text' || ids.includes(id)) continue
     const { md } = cutWords(
       block.md,
@@ -53,17 +53,17 @@ export function removalOps(doc: Doc, ids: readonly Id[], words: readonly WordRan
     if (md !== block.md) cut.set(id, { before: block.md, after: md })
   }
   const emptied = [...cut].filter(([, { after }]) => plainText(parseInline(after)).trim() === '').map(([id]) => id)
-  const chosen = new Set([...ids, ...emptied].filter((id) => doc.block[id] !== undefined))
+  const chosen = new Set([...ids, ...emptied].filter((id) => doc.block.get(id) !== undefined))
   // Frames whose blocks are all chosen go whole, which takes their blocks with them.
   const frames = new Set<Id>()
   for (const id of chosen) {
-    const block = doc.block[id]!
+    const block = doc.block.get(id)!
     if (block.type === 'frame') frames.add(id)
-    else if ('parent' in block && (doc.block[block.parent] as Frame).kids.every((kid) => chosen.has(kid))) frames.add(block.parent)
+    else if ('parent' in block && (doc.block.get(block.parent) as Frame).kids.every((kid) => chosen.has(kid))) frames.add(block.parent)
   }
   const ops: Op[] = [...frames].map((id): Op => ({ op: 'remove', id }))
   for (const id of chosen) {
-    const block = doc.block[id]!
+    const block = doc.block.get(id)!
     // Ink written on a step of a board goes with the step, when the step goes too.
     if (block.type === 'ink' && block.on !== undefined && chosen.has(block.on)) continue
     if (block.type !== 'frame' && !('parent' in block && frames.has(block.parent))) ops.push({ op: 'remove', id })

@@ -1,6 +1,6 @@
 // The whole edit pipeline, with a scripted model standing in for a real one.
 import { describe, expect, it } from 'vitest'
-import { LogEntry, runEdit, validateDoc, type Caps, type CompleteRequest, type Model, type TextBlock } from '../src/index.js'
+import { LogEntry, runEdit, validateDoc, type Caps, type CompleteRequest, type Doc, type Model, type TextBlock } from '../src/index.js'
 import { MIXED, PHYSICS } from './fixtures/index.js'
 import { content } from './helpers.js'
 
@@ -18,7 +18,7 @@ function scripted(replies: string[], caps: Partial<Caps> = {}): Model & { asked:
   }
 }
 
-const md = (doc: { block: Record<string, unknown> }, id: string): string => (doc.block[id] as TextBlock).md
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 
 describe('an AI edit', () => {
   it('is handled by tier 0, with no model call, when code understands it', async () => {
@@ -26,7 +26,7 @@ describe('an AI edit', () => {
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'make it red', model })
     expect(model.asked).toHaveLength(0)
     expect(out).toMatchObject({ tier: 0, calls: 0, tokensIn: 0, log: { model: 'tier0', result: 'applied' } })
-    expect(out.doc.block.t2).toMatchObject({ style: { color: 'red' } })
+    expect(out.doc.block.get('t2')).toMatchObject({ style: { color: 'red' } })
   })
 
   it('asks the model otherwise, constrained to the reply schema', async () => {
@@ -35,7 +35,7 @@ describe('an AI edit', () => {
     expect(model.asked[0]!.schema).toBeDefined()
     expect(model.asked[0]!.messages.map((m) => m.role)).toEqual(['system', 'user'])
     expect(out).toMatchObject({ tier: 1, calls: 1, tokensIn: 100, tokensOut: 10 })
-    expect(out.doc.block.t1).toMatchObject({ style: { color: 'red', size: 'xl' } })
+    expect(out.doc.block.get('t1')).toMatchObject({ style: { color: 'red', size: 'xl' } })
     // One undo step gives the note back.
     expect(validateDoc(out.doc)).toBe(out.doc)
   })
@@ -72,7 +72,7 @@ describe('an AI edit', () => {
     expect(out.retries).toBe(1)
     const retry = model.asked[1]!.messages
     expect(retry.at(-1)!.content).toContain('{"error":"unknown_id","got":"k","valid":["a"],"hint":"Use an id listed under SELECTED."}')
-    expect(out.doc.block.t2).toBeUndefined()
+    expect(out.doc.block.get('t2')).toBeUndefined()
   })
 
   it('gives up after the retry, leaving the note as it was', async () => {
@@ -107,7 +107,7 @@ describe('an AI edit', () => {
     const blue = '{"op":"style","ids":["a"],"set":[{"color":"blue"}]}'
     const these = await runEdit({ doc: PHYSICS, selection: { blocks: ['t1', 't2'] }, instruction: 'make these calm and blue', model: scripted([blue]), tier0: false })
     expect(these.log.ops).toMatchObject([{ op: 'style', ids: ['t1', 't2'] }])
-    expect(these.doc.block.t2).toMatchObject({ style: { color: 'blue' } })
+    expect(these.doc.block.get('t2')).toMatchObject({ style: { color: 'blue' } })
     const first = await runEdit({ doc: PHYSICS, selection: { blocks: ['t1', 't2'] }, instruction: 'make the first of these blue', model: scripted([blue]), tier0: false })
     expect(first.log.ops).toMatchObject([{ op: 'style', ids: ['t1'] }])
   })
@@ -130,7 +130,7 @@ describe('an AI edit', () => {
     const out = await runEdit({ doc: MIXED, selection: { blocks: ['p2'] }, instruction: 'make this text smaller', model, tier0: false })
     expect(model.asked[1]!.messages.at(-1)!.content).toContain('"error":"no_change"')
     expect(out).toMatchObject({ retries: 1, log: { result: 'applied' } })
-    expect(out.doc.block.p2).toMatchObject({ style: { size: 's' } })
+    expect(out.doc.block.get('p2')).toMatchObject({ style: { size: 's' } })
     const same = await runEdit({ doc: MIXED, selection: { blocks: ['p2'] }, instruction: 'make it the normal size', model: scripted([normal, normal]), tier0: false })
     expect(same).toMatchObject({ retries: 1, log: { result: 'unchanged' } })
   })
@@ -156,7 +156,7 @@ describe('an AI edit', () => {
     const retry = model.asked[1]!.messages.at(-1)!.content
     expect(retry).toContain('Block a is gone')
     expect(retry).not.toMatch(/\bt2\b/)
-    expect(out.doc.block.t2).toBeUndefined()
+    expect(out.doc.block.get('t2')).toBeUndefined()
   })
 
   it('takes content written inline in one call, and has the content step redo it if it breaks a rule', async () => {

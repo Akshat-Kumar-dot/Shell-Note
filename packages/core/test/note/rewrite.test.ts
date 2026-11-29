@@ -24,7 +24,7 @@ describe("a block's words rewritten", () => {
 
   it('leaves every text block of the two sample notes as it was, given its own words in plain', () => {
     for (const doc of [MIXED, PHYSICS]) {
-      for (const block of Object.values(doc.block)) {
+      for (const block of doc.block.list()) {
         if (block.type !== 'text') continue
         expect(rewriteMd(block.md, plainText(parseInline(block.md))), `${block.id}: ${block.md}`).toBe(block.md)
       }
@@ -32,7 +32,7 @@ describe("a block's words rewritten", () => {
   })
 
   it('never gives new words or spaces the marks of words far away (Gemma 4 E4B, the note check of 24 October 2026)', () => {
-    const p1 = MIXED.block.p1
+    const p1 = MIXED.block.get('p1')
     const old = p1?.type === 'text' ? p1.md : ''
     const md = rewriteMd(old, 'Waves carry energy, not matter. The relationship between period (T) and frequency (f) is f=1/T, and speed (v), frequency, and wavelength ($\\lambda$) are related by v = f$\\lambda$.')
     // Only "energy" was a marked word that stayed: no link, colour or code is left on anything else.
@@ -53,24 +53,24 @@ describe('blocks rewritten together', () => {
   }
   /** The frame's list items (role li), in order. */
   const items = (doc: Doc): string[] =>
-    (doc.block.fa as { kids: string[] }).kids.map((id) => doc.block[id] as { role?: string; md?: string }).filter((block) => block.role === 'li').map((block) => block.md!)
+    (doc.block.get('fa') as { kids: string[] }).kids.map((id) => doc.block.get(id) as { role?: string; md?: string }).filter((block) => block.role === 'li').map((block) => block.md!)
 
   it('keeps those that stayed, changes one that changed, by its id', () => {
     const { doc, result } = run(['Transverse waves', 'Sound', 'Longitudinal waves'])
     expect(result).toMatchObject({ kept: ['l1', 'l3'], changed: ['l2'], removed: [], made: [] })
     expect(result.ops).toEqual([{ op: 'update', id: 'l2', set: { md: 'Sound' } }])
-    expect((doc.block.l2 as { md: string }).md).toBe('Sound')
+    expect((doc.block.get('l2') as { md: string }).md).toBe('Sound')
   })
 
   it('adds a new one after the one before it, with its role and indent, and removes one that went', () => {
     const added = run(['Transverse waves', 'Light', 'Surface waves', 'Longitudinal waves'])
     expect(added.result.made).toHaveLength(1)
     // After "Light", an item one level in: the new one is too.
-    expect(added.doc.block[added.result.made[0]!]).toMatchObject({ type: 'text', role: 'li', indent: 1, md: 'Surface waves', parent: 'fa' })
+    expect(added.doc.block.get(added.result.made[0]!)).toMatchObject({ type: 'text', role: 'li', indent: 1, md: 'Surface waves', parent: 'fa' })
     expect(items(added.doc)).toEqual(['Transverse waves', 'Light', 'Surface waves', 'Longitudinal waves'])
     const removed = run(['Transverse waves', 'Longitudinal waves'])
     expect(removed.result).toMatchObject({ kept: ['l1', 'l3'], removed: ['l2'] })
-    expect(removed.doc.block.l2).toBeUndefined()
+    expect(removed.doc.block.get('l2')).toBeUndefined()
   })
 
   it('puts a new first one where the first was, even when that one went', () => {
@@ -80,7 +80,7 @@ describe('blocks rewritten together', () => {
     const replaced = rewriteBlocks(MIXED, ['l1'], ['Standing waves', 'Travelling waves'], (id) => idTaken(MIXED, id))
     const after = apply(MIXED, replaced.ops).doc
     expect(replaced.changed).toEqual(['l1'])
-    expect((after.block.fa as { kids: string[] }).kids.indexOf(replaced.made[0]!)).toBe((after.block.fa as { kids: string[] }).kids.indexOf('l1') + 1)
+    expect((after.block.get('fa') as { kids: string[] }).kids.indexOf(replaced.made[0]!)).toBe((after.block.get('fa') as { kids: string[] }).kids.indexOf('l1') + 1)
   })
 
   it('changes a role or an indent given for a part, the words the same', () => {

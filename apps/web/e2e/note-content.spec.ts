@@ -21,8 +21,8 @@ async function typed(page: Page, text: string, wait: string | RegExp): Promise<v
 const frameBlocks = (page: Page, frame: string): Promise<{ id: string; type: string; what: unknown }[]> =>
   page.evaluate((id) => {
     const doc = window.__shellnote!.doc
-    return ((doc.block[id] as { kids: string[] }).kids ?? []).map((kid) => {
-      const block = doc.block[kid] as { type: string; md?: string; rows?: string[][]; tex?: string; src?: string; alt?: string }
+    return ((doc.block.get(id) as { kids: string[] }).kids ?? []).map((kid) => {
+      const block = doc.block.get(kid) as { type: string; md?: string; rows?: string[][]; tex?: string; src?: string; alt?: string }
       return { id: kid, type: block.type, what: block.md ?? block.rows ?? block.tex ?? block.src ?? block.alt }
     })
   }, frame)
@@ -77,7 +77,7 @@ test("a picture of another note of the library put into this one, by its descrip
     const blob = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), 'image/png'))
     const hook = window.__shellnote!
     const picture = await hook.store.assets.add(blob)
-    const frame = Object.values(hook.doc.block).find((block) => block.type === 'frame')!.id
+    const frame = hook.doc.block.list().find((block) => block.type === 'frame')!.id
     hook.store.apply([{ op: 'asset', hash: picture.hash, meta: picture.meta }, { op: 'add', block: { id: 'labpic01', r: 0, type: 'image', parent: frame, asset: picture.hash, alt: 'Red square' } }], { origin: 'test' })
   })
   await page.waitForFunction(() => window.__shellnote!.keptRev === window.__shellnote!.doc.rev)
@@ -86,7 +86,7 @@ test("a picture of another note of the library put into this one, by its descrip
   await typed(page, 'picture: add picture="the red square from my Lab note" after="Results"\nThe square from the lab\nend', 'added the picture “Red square” from “Lab”')
   const image = await page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const block = Object.values(doc.block).find((one) => one.type === 'image') as { asset: string; alt?: string; caption?: string } | undefined
+    const block = doc.block.list().find((one) => one.type === 'image') as { asset: string; alt?: string; caption?: string } | undefined
     return block ? { alt: block.alt, caption: block.caption, meta: doc.asset[block.asset] !== undefined, bytes: window.__shellnote!.store.assets.blob(block.asset) !== undefined } : undefined
   })
   expect(image).toEqual({ alt: 'Red square', caption: 'The square from the lab', meta: true, bytes: true })

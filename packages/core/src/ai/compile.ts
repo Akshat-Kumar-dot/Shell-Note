@@ -257,8 +257,8 @@ function insert(op: InsertOp, input: CompileInput): Op[] {
     if (!here && doc.kind === 'board') return looseOnBoard(input, kind, content, role)
     if (!here) throw teach('bad_value', 'No place was marked as "here". Insert after or before a block.')
     if ('parent' in here) {
-      const kids = (doc.block[here.parent] as Frame).kids
-      const beside = doc.block[kids[here.at - 1] ?? kids[here.at] ?? '']
+      const kids = (doc.block.get(here.parent) as Frame).kids
+      const beside = doc.block.get(kids[here.at - 1] ?? kids[here.at] ?? '')
       return [{ op: 'add', block: make(input, kind, content, { parent: here.parent }, role, indentBeside(beside, role)), at: here.at }]
     }
     // A Select box (v1.1): new things go only into it. New words follow the
@@ -273,12 +273,12 @@ function insert(op: InsertOp, input: CompileInput): Op[] {
       const h = HEIGHT[kind]
       return placeFree(input, kind, content, role, besideFree(doc, block, 'after', h) ?? nextPageSpot(input, block, h))
     }
-    const frame = doc.block[block.parent] as Frame
+    const frame = doc.block.get(block.parent) as Frame
     return [{ op: 'add', block: make(input, kind, content, { parent: frame.id }, role, indentBeside(block, role)), at: frame.kids.indexOf(block.id) + 1 }]
   }
   const ref = blockOf(input, op.ref!)
   if ('parent' in ref) {
-    const frame = doc.block[ref.parent] as Frame
+    const frame = doc.block.get(ref.parent) as Frame
     const at = frame.kids.indexOf(ref.id) + (op.at === 'after' ? 1 : 0)
     return [{ op: 'add', block: make(input, kind, content, { parent: frame.id }, role, indentBeside(ref, role)), at }]
   }
@@ -386,7 +386,7 @@ function convert(op: AiOpOf<'convert'>, input: CompileInput): Op[] {
 
   let adds: Op[]
   if ('parent' in first) {
-    const frame = doc.block[first.parent] as Frame
+    const frame = doc.block.get(first.parent) as Frame
     const at = frame.kids.indexOf(first.id) + (picture ? 1 : 0)
     adds = made.map((m, i) => ({ op: 'add', block: make(input, m.kind, m.content, { parent: frame.id }, m.role), at: at + i }))
   } else {
@@ -417,7 +417,7 @@ function move(op: AiOpOf<'move'>, input: CompileInput): Op[] {
   if (block.type === 'node' || ref.type === 'node') throw teach('wrong_type', 'A step of a board stands where its links lead, and ShellNote places it: to change where it comes, link it differently.')
   if ('parent' in ref) {
     if (block.type === 'frame' || block.type === 'ink') throw teach('wrong_type', `${op.id} is placed on the page and cannot go into a text column.`)
-    const frame = doc.block[ref.parent] as Frame
+    const frame = doc.block.get(ref.parent) as Frame
     const kids = frame.kids.filter((id) => id !== block.id)
     const at = kids.indexOf(ref.id) + (op.at === 'after' ? 1 : 0)
     // Already there: nothing to do (and the edit loop asks the model once more).
@@ -536,7 +536,7 @@ function remove(op: AiOpOf<'delete'>, input: CompileInput): Op[] {
     else blocks.push(blockOf(input, alias).id)
   }
   for (const id of new Set(pieces.map((piece) => piece.block))) {
-    const block = input.doc.block[id]
+    const block = input.doc.block.get(id)
     if (block?.type !== 'text' || blocks.includes(id)) continue
     for (const cut of cutWords(block.md, pieces.filter((piece) => piece.block === id)).cuts) moved(input, id, cut.start, cut.end, 0)
   }
@@ -544,7 +544,7 @@ function remove(op: AiOpOf<'delete'>, input: CompileInput): Op[] {
 }
 
 function blockOf(input: CompileInput, alias: string): Block {
-  const block = input.doc.block[input.aliases.id(alias)]
+  const block = input.doc.block.get(input.aliases.id(alias))
   if (!block) throw teach('unknown_id', `Block ${alias} is gone: an earlier operation in this reply removed it. Use one operation.`, { got: alias })
   return block
 }

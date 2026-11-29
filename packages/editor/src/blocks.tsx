@@ -296,7 +296,7 @@ export function FrameView({ frame, doc, assets }: { frame: Frame; doc: Doc; asse
   return (
     <div className="nw-frame nw-free" data-id={frame.id} style={{ left: mm(frame.x), top: mm(frame.y), width: mm(frame.w) }}>
       {frame.kids.map((id) => {
-        const kid = doc.block[id] as ChildBlock | undefined
+        const kid = doc.block.get(id) as ChildBlock | undefined
         if (!kid) return null
         return <ChildView key={id} block={kid} doc={doc} assets={assets} mark={numbering.next(kid)} />
       })}
@@ -346,7 +346,7 @@ export function PageBox({ page, doc, assets, render, children }: { page: SizedPa
   return (
     <div className="nw-page" data-page={page.id} data-bg={page.bg} style={{ width: mm(page.w), height: mm(page.h) }}>
       {page.free.map((id) => {
-        const block = doc.block[id] as FreeBlock | undefined
+        const block = doc.block.get(id) as FreeBlock | undefined
         if (!block) return null
         return render ? <Fragment key={id}>{render(block)}</Fragment> : <FreeView key={id} block={block} doc={doc} assets={assets} />
       })}

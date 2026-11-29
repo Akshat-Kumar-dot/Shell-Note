@@ -214,7 +214,7 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
   }
 
   for (const id of page.free) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block)) continue
     const x = px(block.x)
     const y = px(block.y)
@@ -223,7 +223,7 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
     if (block.type === 'frame') {
       let at = y
       for (const kid of block.kids) {
-        const inner = doc.block[kid]
+        const inner = doc.block.get(kid)
         if (!inner || at > canvas.height) break
         at += await child(inner, x, at, w)
       }

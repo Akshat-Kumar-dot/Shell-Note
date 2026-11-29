@@ -30,7 +30,7 @@ describe('same', () => {
 
   it('takes two blocks as the same when only r differs', () => {
     const doc = FIXTURES.mixed
-    const block = Object.values(doc.block)[0]!
+    const block = doc.block.list()[0]!
     expect(sameBlock(block, { ...block, r: block.r + 5 })).toBe(true)
     expect(sameBlock(block, undefined)).toBe(false)
   })
@@ -49,7 +49,7 @@ describe('difference', () => {
 
   it('moves one block when one block moved, not the rest of the list', () => {
     const start = createDoc()
-    const frame = Object.keys(start.block)[0]!
+    const frame = start.block.ids()[0]!
     const add: Op[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ op: 'add', block: { id, r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md: id } }))
     const from = apply(start, add).doc
     const to = apply(from, [{ op: 'move', id: 'a', to: { parent: frame, at: 4 } }]).doc

@@ -42,7 +42,7 @@ function write(doc: Doc, page: Id, strokes: readonly Stroke[], gap = 300): { doc
 
 /** A block's strokes, back in page coordinates. */
 const onPage = (doc: Doc, id: Id): number[][] => {
-  const block = doc.block[id] as InkBlock
+  const block = doc.block.get(id) as InkBlock
   return block.strokes.map((stroke) => shifted(stroke, block.x, block.y).pts)
 }
 
@@ -58,7 +58,7 @@ describe('grouping strokes into ink blocks', () => {
   it('puts the first stroke in a new ink block in front, its box tight round the ink', () => {
     const { doc, page } = empty()
     const after = write(doc, page, [line(5000, 6000, 9000, 6200)])
-    const block = after.doc.block[after.blocks[0]!] as InkBlock
+    const block = after.doc.block.get(after.blocks[0]!) as InkBlock
     expect(block.type).toBe('ink')
     expect(after.doc.page[page]!.free.at(-1)).toBe(block.id)
     const reach = reachOf({ pts: [0, 0, 128], width: 'm' })
@@ -70,7 +70,7 @@ describe('grouping strokes into ink blocks', () => {
     const { doc, page } = empty()
     const after = write(doc, page, [line(5000, 6000, 5400, 6600), line(5600, 6000, 6000, 6600), line(6200, 6000, 6600, 6600)])
     expect(new Set(after.blocks).size).toBe(1)
-    const block = after.doc.block[after.blocks[0]!] as InkBlock
+    const block = after.doc.block.get(after.blocks[0]!) as InkBlock
     expect(block.strokes).toHaveLength(3)
     expect({ x: block.x, y: block.y, w: block.w, h: block.h }).toEqual(inkExtent(block))
   })
@@ -100,7 +100,7 @@ describe('grouping strokes into ink blocks', () => {
     expect(placed.block).toBe(id)
     expect(placed.ops.map((op) => op.op)).toEqual(['remove', 'add'])
     const after = step(first.doc, placed.ops).doc
-    const block = after.block[id] as InkBlock
+    const block = after.block.get(id) as InkBlock
     expect(onPage(after, id)).toEqual([...before, [4800, 5500, 128, 5200, 5900, 128]])
     expect({ x: block.x, y: block.y, w: block.w, h: block.h }).toEqual(inkExtent(block))
     // Its place among the page's blocks is kept.
@@ -110,7 +110,7 @@ describe('grouping strokes into ink blocks', () => {
   it('keeps a highlighter wide: its box holds its ink, not only its points', () => {
     const { doc, page } = empty()
     const after = write(doc, page, [{ ...line(5000, 6000, 9000, 6000), tool: 'highlighter', width: 'l' }])
-    const block = after.doc.block[after.blocks[0]!] as InkBlock
+    const block = after.doc.block.get(after.blocks[0]!) as InkBlock
     expect(block.h).toBe(PEN_SIZE.highlighter.l)
   })
 
@@ -118,7 +118,7 @@ describe('grouping strokes into ink blocks', () => {
     const { doc, page } = empty()
     const circle: Stroke = { ...line(6000, 5000, 5000, 6000, 4000, 5000, 5000, 4000, 6000, 5000), shape: { kind: 'circle', key: [5000, 5000, 1000] } }
     const after = write(doc, page, [circle])
-    const block = after.doc.block[after.blocks[0]!] as InkBlock
+    const block = after.doc.block.get(after.blocks[0]!) as InkBlock
     expect(block.strokes[0]!.shape!.key).toEqual([5000 - block.x, 5000 - block.y, 1000])
   })
 
@@ -127,7 +127,7 @@ describe('grouping strokes into ink blocks', () => {
     const after = write(doc, page, [line(5000, 6000, 9000, 6200)])
     const id = after.blocks[0]!
     const gone = step(after.doc, editInk(after.doc, id, { replace: new Map([[0, []]]) })).doc
-    expect(gone.block[id]).toBeUndefined()
+    expect(gone.block.get(id)).toBeUndefined()
   })
 })
 
@@ -147,7 +147,7 @@ describe('finding strokes', () => {
   it('finds a long line the eraser crosses between its two points', () => {
     const [ref] = strokesAlong(doc, page, [{ x: 9000, y: 11000 }, { x: 9000, y: 13000 }], 50)
     expect(ref).toBeDefined()
-    expect((doc.block[ref!.block] as InkBlock).strokes[ref!.index]!.pts).toHaveLength(6)
+    expect((doc.block.get(ref!.block) as InkBlock).strokes[ref!.index]!.pts).toHaveLength(6)
   })
 
   it('finds the strokes mostly inside a lasso or a box, not their neighbours', () => {
@@ -158,7 +158,7 @@ describe('finding strokes', () => {
   })
 
   it('lists ink blocks front to back', () => {
-    expect(inkBlocks(doc, page).map((block) => block.id)).toEqual([...doc.page[page]!.free].reverse().filter((id) => doc.block[id]!.type === 'ink'))
+    expect(inkBlocks(doc, page).map((block) => block.id)).toEqual([...doc.page[page]!.free].reverse().filter((id) => doc.block.get(id)!.type === 'ink'))
   })
 
   it('is quick on a page of 2,000 strokes', () => {
@@ -258,7 +258,7 @@ describe('scratching out', () => {
     expect(targets).toHaveLength(2)
     expect(targets).toEqual(expect.arrayContaining([{ block: blocks[0], index: 0 }, { block: blocks[0], index: 1 }]))
     const after = step(doc, eraseOps(doc, targets)).doc
-    expect(after.block[blocks[0]!]).toBeUndefined()
+    expect(after.block.get(blocks[0]!)).toBeUndefined()
     expect(onPage(after, blocks[2]!)).toEqual([[9000, 6000, 128, 9400, 6600, 128]])
   })
 

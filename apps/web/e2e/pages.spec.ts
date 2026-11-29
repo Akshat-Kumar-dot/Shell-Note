@@ -9,7 +9,7 @@ type Frame = { id: string; page: string; kids: string[]; next?: string; h: numbe
 function frames(page: Page): Promise<Frame[]> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    return doc.pages.flatMap((id) => doc.page[id]!.free.map((free) => doc.block[free] as unknown as Frame).filter((b) => (b as unknown as { type: string }).type === 'frame'))
+    return doc.pages.flatMap((id) => doc.page[id]!.free.map((free) => doc.block.get(free) as unknown as Frame).filter((b) => (b as unknown as { type: string }).type === 'frame'))
   })
 }
 
@@ -35,8 +35,8 @@ test('lines past the bottom margin continue on a new page, and the caret goes wi
   const words = await page.evaluate(() => {
     const doc = window.__shellnote!.doc
     const all: string[] = []
-    for (let at: string | undefined = doc.page[doc.pages[0]!]!.free[0]; at; at = (doc.block[at] as unknown as { next?: string }).next) {
-      for (const kid of (doc.block[at] as unknown as { kids: string[] }).kids) all.push((doc.block[kid] as unknown as { md: string }).md)
+    for (let at: string | undefined = doc.page[doc.pages[0]!]!.free[0]; at; at = (doc.block.get(at) as unknown as { next?: string }).next) {
+      for (const kid of (doc.block.get(at) as unknown as { kids: string[] }).kids) all.push((doc.block.get(kid) as unknown as { md: string }).md)
     }
     return all
   })
@@ -49,7 +49,7 @@ test('lines past the bottom margin continue on a new page, and the caret goes wi
   await page.keyboard.type(' and more')
   await expect.poll(async () => {
     const [, next] = await frames(page)
-    return page.evaluate((id) => (window.__shellnote!.doc.block[id] as unknown as { md: string }).md, next!.kids.at(-1)!)
+    return page.evaluate((id) => (window.__shellnote!.doc.block.get(id) as unknown as { md: string }).md, next!.kids.at(-1)!)
   }).toBe('Line 45 and more')
 
   // Undo takes back the push with the typing that caused it, and the note does not push again.

@@ -13,8 +13,8 @@ const run = (command: string, input: NoteInput, doc: Doc = MIXED, made: string[]
   const compiled = compileNote(doc, command, input, context(doc, made))
   return { ...compiled, doc: apply(doc, compiled.ops).doc }
 }
-const kids = (doc: Doc, frame = 'fa'): string[] => (doc.block[frame] as { kids: string[] }).kids
-const text = (doc: Doc, id: string): Text => doc.block[id] as Text
+const kids = (doc: Doc, frame = 'fa'): string[] => (doc.block.get(frame) as { kids: string[] }).kids
+const text = (doc: Doc, id: string): Text => doc.block.get(id) as Text
 
 describe('words written under a line', () => {
   it('part into paragraphs at blank lines, and into items a line each, their signs and levels read', () => {
@@ -142,13 +142,13 @@ describe('moving and removing', () => {
     // A picture placed on the page goes into the text (step 3: this note's pictures are moved).
     const photo = run('block.move', { block: 'the ripple tank photo', after: 'c1', page: 2 })
     expect(kids(photo.doc, 'fc')).toEqual(['c1', 'gi'])
-    expect(photo.doc.block.gi).toMatchObject({ type: 'image', parent: 'fc', asset: 'b7c4' })
-    expect('x' in photo.doc.block.gi!).toBe(false)
+    expect(photo.doc.block.get('gi')).toMatchObject({ type: 'image', parent: 'fc', asset: 'b7c4' })
+    expect('x' in photo.doc.block.get('gi')!).toBe(false)
   })
 
   it('block.remove takes a block away, never a whole frame', () => {
     const { doc, said } = run('block.remove', { block: 'the quote' })
-    expect(doc.block.qt).toBeUndefined()
+    expect(doc.block.get('qt')).toBeUndefined()
     expect(said).toBe('removed qt “Every wave is a pattern in motion.”')
     expect(() => compileNote(MIXED, 'block.remove', { block: 'fa' }, context(MIXED))).toThrow('fa is a text frame with 14 blocks in it')
   })
@@ -163,14 +163,14 @@ describe('tables, maths, diagrams and pictures (step 3)', () => {
 
   it('table.add puts a table in the text where asked, its header from the line of dashes', () => {
     const { doc, id } = withTable()
-    expect(doc.block[id]).toMatchObject({ type: 'table', parent: 'fa', rows: [['Wave', 'Speed'], ['Sound', '343 m/s'], ['Light', '3e8 m/s']], head: true })
+    expect(doc.block.get(id)).toMatchObject({ type: 'table', parent: 'fa', rows: [['Wave', 'Speed'], ['Sound', '343 m/s'], ['Light', '3e8 m/s']], head: true })
     expect(kids(doc).indexOf(id)).toBe(kids(doc).indexOf('p2') + 1)
     expect(() => compileNote(MIXED, 'table.add', { words: 'no table here | and | then\nnothing' }, context(MIXED))).toThrow('no | between cells')
   })
 
   it('rewrites a table, adds and removes its rows and columns by their words, and changes its look', () => {
     const { doc, id } = withTable()
-    const table = (one: Doc): Table => one.block[id] as Table
+    const table = (one: Doc): Table => one.block.get(id) as Table
     const rewritten = run('table.rewrite', { block: 'the table', words: '| Wave | Speed |\n|---|---|\n| Sound | 340 m/s |\n| Light | 3e8 m/s |' }, doc)
     expect(table(rewritten.doc).rows[1]).toEqual(['Sound', '340 m/s'])
     const row = run('table.addRow', { block: id, row: 'Sound', words: '| Wave | Speed |\n| Water | 1480 m/s |' }, doc)
@@ -188,26 +188,26 @@ describe('tables, maths, diagrams and pictures (step 3)', () => {
 
   it('maths: a formula added with its $ signs taken off, rewritten, its old value gone; a broken one refused with why', () => {
     const added = run('maths.add', { after: 'p1', words: '$$E_k = \\frac{1}{2} m v^2$$' })
-    expect(added.doc.block[added.made[0]!]).toMatchObject({ type: 'math', parent: 'fa', tex: 'E_k = \\frac{1}{2} m v^2' })
+    expect(added.doc.block.get(added.made[0]!)).toMatchObject({ type: 'math', parent: 'fa', tex: 'E_k = \\frac{1}{2} m v^2' })
     const rewritten = run('maths.rewrite', { block: 'mc', words: '\\sum_{x=1}^{20} x' })
-    expect(rewritten.doc.block.mc).toMatchObject({ tex: '\\sum_{x=1}^{20} x' })
-    expect('value' in rewritten.doc.block.mc!).toBe(false)
+    expect(rewritten.doc.block.get('mc')).toMatchObject({ tex: '\\sum_{x=1}^{20} x' })
+    expect('value' in rewritten.doc.block.get('mc')!).toBe(false)
     // A formula placed on the page is rewritten too.
-    expect(run('maths.rewrite', { block: 'mf', words: '\\int_0^2 x \\, dx' }).doc.block.mf).toMatchObject({ tex: '\\int_0^2 x \\, dx' })
+    expect(run('maths.rewrite', { block: 'mf', words: '\\int_0^2 x \\, dx' }).doc.block.get('mf')).toMatchObject({ tex: '\\int_0^2 x \\, dx' })
     expect(() => compileNote(MIXED, 'maths.add', { words: '\\frac{1}{2' }, context(MIXED))).toThrow('The formula cannot go in: A { is never closed')
   })
 
   it('diagrams: a flowchart added with its slips mended, for Mermaid to read at the door; another kind refused; a diagram keeps its kind', () => {
     const added = run('diagram.add', { after: 'p1', words: 'flowchart LR\n  A[Force (F)] -> B[Motion]' })
-    const src = (added.doc.block[added.made[0]!] as { src: string }).src
+    const src = (added.doc.block.get(added.made[0]!) as { src: string }).src
     expect(src).toBe('flowchart LR\n  A["Force (F)"] --> B[Motion]')
     expect(added.diagrams).toEqual([src])
     expect(() => compileNote(MIXED, 'diagram.add', { words: 'mindmap\n  root' }, context(MIXED))).toThrow('The diagram cannot go in: Write a flowchart, a pie or an xychart, not a mindmap.')
     // A pie's slices on one line, parted by commas: a line each (round 2 of the note test).
     const pie = run('diagram.add', { words: 'pie title A day\n    "Sleep": 8, "Work": 8, "Free": 8' })
-    expect((pie.doc.block[pie.made[0]!] as { src: string }).src).toBe('pie title A day\n  "Sleep": 8\n  "Work": 8\n  "Free": 8')
+    expect((pie.doc.block.get(pie.made[0]!) as { src: string }).src).toBe('pie title A day\n  "Sleep": 8\n  "Work": 8\n  "Free": 8')
     // The sequence diagram on page 1 may stay one.
-    expect(run('diagram.rewrite', { block: 'df', words: 'sequenceDiagram\n  Student->>Teacher: Why?' }).doc.block.df).toMatchObject({ src: 'sequenceDiagram\n  Student->>Teacher: Why?' })
+    expect(run('diagram.rewrite', { block: 'df', words: 'sequenceDiagram\n  Student->>Teacher: Why?' }).doc.block.get('df')).toMatchObject({ src: 'sequenceDiagram\n  Student->>Teacher: Why?' })
   })
 
   it("pictures: one of another note added with its asset, one this note has moved instead, a caption and a description written", () => {
@@ -219,9 +219,9 @@ describe('tables, maths, diagrams and pictures (step 3)', () => {
     expect(compiled.ops[0]).toEqual({ op: 'asset', hash: 'aa11', meta: pictures[0]!.meta })
     expect(compiled.assets).toEqual(['aa11'])
     const doc = apply(MIXED, compiled.ops).doc
-    expect(doc.block[compiled.made[0]!]).toMatchObject({ type: 'image', parent: 'fa', asset: 'aa11', alt: 'Circuit with a battery', caption: 'A simple circuit' })
+    expect(doc.block.get(compiled.made[0]!)).toMatchObject({ type: 'image', parent: 'fa', asset: 'aa11', alt: 'Circuit with a battery', caption: 'A simple circuit' })
     expect(() => compileNote(MIXED, 'picture.add', { picture: 'the ripple tank photo' }, { ...context(MIXED), pictures })).toThrow('block: move block=gi')
-    expect(run('picture.caption', { block: 'gi', words: 'A ripple tank\nfrom above' }).doc.block.gi).toMatchObject({ caption: 'A ripple tank from above' })
-    expect(run('picture.describe', { block: 'the picture on page 1', words: 'A sine wave' }).doc.block.ic).toMatchObject({ alt: 'A sine wave' })
+    expect(run('picture.caption', { block: 'gi', words: 'A ripple tank\nfrom above' }).doc.block.get('gi')).toMatchObject({ caption: 'A ripple tank from above' })
+    expect(run('picture.describe', { block: 'the picture on page 1', words: 'A sine wave' }).doc.block.get('ic')).toMatchObject({ alt: 'A sine wave' })
   })
 })

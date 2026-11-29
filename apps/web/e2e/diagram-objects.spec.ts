@@ -9,7 +9,7 @@ import { chooseTool } from './shell.js'
 
 type Diagram = { id: string; type: 'diagram'; src: string; parent?: string; page?: string; x?: number; y?: number; w?: number; h?: number }
 
-const block = (page: Page, id: string): Promise<Diagram | undefined> => page.evaluate((id) => window.__shellnote!.doc.block[id] as unknown as Diagram | undefined, id)
+const block = (page: Page, id: string): Promise<Diagram | undefined> => page.evaluate((id) => window.__shellnote!.doc.block.get(id) as unknown as Diagram | undefined, id)
 const chosen = (page: Page) => page.evaluate(() => ({ kind: window.__shellnote!.store.selectionKind, blocks: window.__shellnote!.store.selection.blocks }))
 
 /** The mixed sample, with both its diagrams drawn: `df` placed on the page, `dc` at the end of the text in the frame `fa`. */
@@ -125,6 +125,6 @@ test("a diagram in the text: its ⊕ chooses it and Delete removes it; dragged o
   await expect.poll(async () => (await block(page, 'dc'))!.w).toBe(placed.w)
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await block(page, 'dc'))?.parent).toBe('fa')
-  const kids = await page.evaluate(() => (window.__shellnote!.doc.block.fa as unknown as { kids: string[] }).kids)
+  const kids = await page.evaluate(() => (window.__shellnote!.doc.block.get('fa') as unknown as { kids: string[] }).kids)
   expect(kids.at(-1)).toBe('dc')
 })

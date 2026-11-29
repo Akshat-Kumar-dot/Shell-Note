@@ -85,7 +85,7 @@ export function regionChoice(doc: Doc, pageId: Id, sheet: Element, box: ScreenRe
   const words: WordRange[] = []
   const drawn = (id: Id): Element | null => sheet.querySelector(`[data-id="${CSS.escape(id)}"]`)
   for (const id of page?.free ?? []) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block) continue
     if (block.type !== 'frame') {
       const element = drawn(id)
@@ -94,7 +94,7 @@ export function regionChoice(doc: Doc, pageId: Id, sheet: Element, box: ScreenRe
     }
     const editor = frameEditors.get(id)
     for (const kid of block.kids) {
-      const child = doc.block[kid]
+      const child = doc.block.get(kid)
       const element = drawn(kid)
       if (!child || !element) continue
       if (child.type !== 'text') {

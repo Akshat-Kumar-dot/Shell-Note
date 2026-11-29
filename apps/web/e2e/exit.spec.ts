@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 function note(page: Page): Promise<Record<string, unknown>> {
-  return page.evaluate(() => structuredClone(window.__shellnote!.doc) as unknown as Record<string, unknown>)
+  return page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as Record<string, unknown>)
 }
 
 /** The note with its revision numbers, which every change moves on, set to 0, to compare content. */

@@ -16,8 +16,8 @@ test.skip(!inApp, 'the library is kept in a folder in the desktop app only')
 function inFile(path: string): string[] {
   try {
     const { doc } = unpack(new Uint8Array(readFileSync(path)))
-    const frame = Object.values(doc.block).find((block) => block.type === 'frame')
-    return frame?.type === 'frame' ? frame.kids.map((id) => doc.block[id]!).flatMap((block) => (block.type === 'text' ? [block.md] : [])) : []
+    const frame = doc.block.list().find((block) => block.type === 'frame')
+    return frame?.type === 'frame' ? frame.kids.map((id) => doc.block.get(id)!).flatMap((block) => (block.type === 'text' ? [block.md] : [])) : []
   } catch {
     // Not there yet, or being written.
     return []
@@ -62,7 +62,7 @@ test('a note is a file in the folder; another device’s note appears, and its c
 
   // Another device adds a paragraph to it while it is open here.
   fromAnotherDevice(file, (doc) => {
-    const frame = Object.values(doc.block).find((block) => block.type === 'frame')!
+    const frame = doc.block.list().find((block) => block.type === 'frame')!
     return [{ op: 'add', block: { id: 'fromPhone', r: 0, type: 'text', parent: frame.id, role: 'p', indent: 0, md: 'Back by Sunday' } }]
   })
   await expect.poll(() => onPage(page), { timeout: 15_000 }).toEqual(['Pack the tent', 'Back by Sunday'])

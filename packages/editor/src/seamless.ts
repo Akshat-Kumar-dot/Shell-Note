@@ -27,7 +27,7 @@ export function foldsOf(doc: Doc): Fold[] {
       bottom = Math.min(bottom, Math.max(0, page.h - (y + h)))
     }
     for (const blockId of page.free) {
-      const block = doc.block[blockId]
+      const block = doc.block.get(blockId)
       if (!block || !('page' in block)) continue
       const box = isPlacedBlock(block) ? bodyOf(block) : block
       keep(box.y, box.h)

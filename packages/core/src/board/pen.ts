@@ -86,7 +86,7 @@ function stepNear(doc: Doc, page: Id, point: XY, reach: number, except?: Id): No
   if (on || reach <= 0) return on
   const free = doc.page[page]?.free ?? []
   for (let i = free.length - 1; i >= 0; i--) {
-    const block = doc.block[free[i]!]
+    const block = doc.block.get(free[i]!)
     if (block?.type !== 'node' || block.id === except) continue
     if (insideShape(block.shape, { x: block.x - reach, y: block.y - reach, w: block.w + 2 * reach, h: block.h + 2 * reach }, point.x, point.y)) return block
   }

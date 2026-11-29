@@ -79,10 +79,10 @@ export function singlesOut(instruction: string): boolean {
 /** The page the selection is on: its first block's, or the marked place's, or the first page. */
 export function currentPage(doc: Doc, selection: Selection): Id {
   const pageOf = (id: Id): Id | undefined => {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block) return undefined
     if ('page' in block) return block.page
-    const frame = doc.block[block.parent]
+    const frame = doc.block.get(block.parent)
     return frame && 'page' in frame ? frame.page : undefined
   }
   for (const id of selection.blocks) {

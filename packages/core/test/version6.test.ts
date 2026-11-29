@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, createDoc, fromFiles, isEndless, outline, parseDoc, readBlocks, SCHEMA_VERSION, settle, startAs, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type Doc, type Op } from '../src/index.js'
 import { BOARD, PHYSICS } from './fixtures/index.js'
-import { expectError, step } from './helpers.js'
+import { asJson, cloneDoc, expectError, step } from './helpers.js'
 
 /** A node as `add` takes it. */
 const node = (id: string, more: Record<string, unknown> = {}): Block => ({ id, r: 0, type: 'node', page: 'p1', x: 0, y: 0, w: 4000, h: 1600, shape: 'box', md: id, ...more }) as Block
@@ -17,7 +17,7 @@ describe('file format version 6', () => {
   })
 
   it('opens a version 5 note unchanged but for its version', () => {
-    const old = { ...structuredClone(PHYSICS), v: 5 }
+    const old = { ...asJson(PHYSICS), v: 5 }
     expect(parseDoc(old)).toEqual({ ...PHYSICS, v: SCHEMA_VERSION })
   })
 
@@ -32,7 +32,7 @@ describe('file format version 6', () => {
     expect(doc.kind).toBe('board')
     expect(doc.pages).toHaveLength(1)
     expect(doc.page[doc.pages[0]!]).toEqual({ id: doc.pages[0], endless: true, bg: 'dots', free: [] })
-    expect(Object.keys(doc.block)).toHaveLength(0)
+    expect(doc.block.ids()).toHaveLength(0)
   })
 
   it('starts a new note as a board, keeping its id and title, as the library starts a note of a kind', () => {
@@ -58,21 +58,21 @@ describe('a board’s nodes and links', () => {
     const b = { ...node('b1', { to: [{ node: 'a1' }] }), page }
     // a1 points to b1 before b1 is there: the links are checked as the change finally stands.
     const made = step(doc, [{ op: 'add', block: a } as Op, { op: 'add', block: b } as Op])
-    expect(made.doc.block.a1).toMatchObject({ to: [{ node: 'b1', label: 'next' }] })
+    expect(made.doc.block.get('a1')).toMatchObject({ to: [{ node: 'b1', label: 'next' }] })
     // Alone, a link to a node that is not there is refused, with the way to fix it.
     expectError(() => apply(doc, [{ op: 'add', block: a } as Op]), 'unknown_id', /points to b1, which does not exist/u)
   })
 
   it('makes a link by update of the node it leaves, and undo takes it back', () => {
     const linked = step(BOARD, [{ op: 'update', id: 'n4', set: { to: [{ node: 'n1', label: 'again' }] } }])
-    expect(linked.doc.block.n4).toMatchObject({ to: [{ node: 'n1', label: 'again' }] })
+    expect(linked.doc.block.get('n4')).toMatchObject({ to: [{ node: 'n1', label: 'again' }] })
     const back = apply(linked.doc, linked.inverse).doc
-    expect(back.block.n4).not.toHaveProperty('to')
+    expect(back.block.get('n4')).not.toHaveProperty('to')
   })
 
   it('takes a node’s links away with an empty list, or null', () => {
-    expect(step(BOARD, [{ op: 'update', id: 'n3', set: { to: [] } }]).doc.block.n3).not.toHaveProperty('to')
-    expect(step(BOARD, [{ op: 'update', id: 'n3', set: { to: null } }]).doc.block.n3).not.toHaveProperty('to')
+    expect(step(BOARD, [{ op: 'update', id: 'n3', set: { to: [] } }]).doc.block.get('n3')).not.toHaveProperty('to')
+    expect(step(BOARD, [{ op: 'update', id: 'n3', set: { to: null } }]).doc.block.get('n3')).not.toHaveProperty('to')
   })
 
   it('refuses a link to what is not there, to what is not a node, to itself, or twice, each with a hint', () => {
@@ -87,15 +87,15 @@ describe('a board’s nodes and links', () => {
 
   it('removes a node with the links to it and the ink on it, and undo puts all of it back', () => {
     const gone = step(BOARD, [{ op: 'remove', id: 'n3' }])
-    expect(gone.doc.block.n3).toBeUndefined()
+    expect(gone.doc.block.get('n3')).toBeUndefined()
     // The ink written on it went with it; the link n2 had to it went too.
-    expect(gone.doc.block.k1).toBeUndefined()
-    expect(gone.doc.block.n2).not.toHaveProperty('to')
+    expect(gone.doc.block.get('k1')).toBeUndefined()
+    expect(gone.doc.block.get('n2')).not.toHaveProperty('to')
     expect(gone.doc.page.p1!.free).toEqual(['n1', 'n2', 'n4', 'f1'])
     expect(validateDoc(gone.doc)).toBe(gone.doc)
     const back = apply(gone.doc, gone.inverse).doc
     expect(back.page.p1!.free).toEqual(BOARD.page.p1!.free)
-    expect(back.block.n2).toMatchObject({ to: [{ node: 'n3' }] })
+    expect(back.block.get('n2')).toMatchObject({ to: [{ node: 'n3' }] })
   })
 
   it('removes a node whose ink lies behind it, and undo puts both back, which redo takes away again', () => {
@@ -110,7 +110,7 @@ describe('a board’s nodes and links', () => {
   })
 
   it('takes back a change that put ink on a node before adding the node: the node lets go of the ink first', () => {
-    const k9 = { ...BOARD.block.k1!, id: 'k9', on: 'n9' } as Block
+    const k9 = { ...BOARD.block.get('k1')!, id: 'k9', on: 'n9' } as Block
     // Ink moved onto a node, then the node; new ink on a new node, the ink first. step checks that each undo gives the
     // board back.
     const moved = step(BOARD, [{ op: 'update', id: 'k1', set: { on: 'n9' } }, { op: 'add', block: node('n9') }])
@@ -122,21 +122,21 @@ describe('a board’s nodes and links', () => {
 
   it('removes a node that others point to among several, leaving their other links', () => {
     const gone = step(BOARD, [{ op: 'remove', id: 'n2' }])
-    expect(gone.doc.block.n1).not.toHaveProperty('to')
-    expect(gone.doc.block.n3).toMatchObject({ to: [{ node: 'n4', label: 'yes' }] })
+    expect(gone.doc.block.get('n1')).not.toHaveProperty('to')
+    expect(gone.doc.block.get('n3')).toMatchObject({ to: [{ node: 'n4', label: 'yes' }] })
   })
 
   it('changes a node’s words as a paragraph’s, its shape and its colour', () => {
     const spliced = step(BOARD, [{ op: 'splice', id: 'n2', field: 'md', at: 0, del: 5, ins: 'Draft' }])
-    expect(spliced.doc.block.n2).toMatchObject({ md: 'Draft the **draft**' })
+    expect(spliced.doc.block.get('n2')).toMatchObject({ md: 'Draft the **draft**' })
     const shaped = step(BOARD, [{ op: 'update', id: 'n2', set: { shape: 'cylinder', color: 'green' } }])
-    expect(shaped.doc.block.n2).toMatchObject({ shape: 'cylinder', color: 'green' })
+    expect(shaped.doc.block.get('n2')).toMatchObject({ shape: 'cylinder', color: 'green' })
     expectError(() => apply(BOARD, [{ op: 'update', id: 'n2', set: { shape: 'blob' } }]), 'bad_shape')
   })
 
   it('moves a node as any block placed on a page, below zero too, its links untouched', () => {
     const moved = step(BOARD, [{ op: 'move', id: 'n3', to: { page: 'p1', x: -90000, y: -4000 } }])
-    expect(moved.doc.block.n3).toMatchObject({ x: -90000, y: -4000, to: [{ node: 'n4', label: 'yes' }, { node: 'n2', label: 'no', path: 'curved' }] })
+    expect(moved.doc.block.get('n3')).toMatchObject({ x: -90000, y: -4000, to: [{ node: 'n4', label: 'yes' }, { node: 'n2', label: 'no', path: 'curved' }] })
   })
 
   it('does not touch a node changed since an edit was prepared', () => {
@@ -149,8 +149,8 @@ describe('a board’s nodes and links', () => {
   it('keeps ink on a node of its own page, or on none', () => {
     expectError(() => apply(BOARD, [{ op: 'update', id: 'k1', set: { on: 't1' } }]), 'bad_ref', /not node/u)
     expectError(() => apply(BOARD, [{ op: 'update', id: 'k1', set: { on: 'zz' } }]), 'unknown_id')
-    expect(step(BOARD, [{ op: 'update', id: 'k1', set: { on: 'n1' } }]).doc.block.k1).toMatchObject({ on: 'n1' })
-    expect(step(BOARD, [{ op: 'update', id: 'k1', set: { on: null } }]).doc.block.k1).not.toHaveProperty('on')
+    expect(step(BOARD, [{ op: 'update', id: 'k1', set: { on: 'n1' } }]).doc.block.get('k1')).toMatchObject({ on: 'n1' })
+    expect(step(BOARD, [{ op: 'update', id: 'k1', set: { on: null } }]).doc.block.get('k1')).not.toHaveProperty('on')
   })
 })
 
@@ -183,20 +183,20 @@ describe('a board and the other kinds of note', () => {
 
   it('has no line to a next page, so nothing on it is ever moved to one', () => {
     expect(isEndless(BOARD.page.p1!)).toBe(true)
-    expect(settle(BOARD, Object.keys(BOARD.block))).toEqual([])
+    expect(settle(BOARD, BOARD.block.ids())).toEqual([])
   })
 
   it('finds a board that is broken when it is opened from a file', () => {
     const broken = (change: (doc: Doc) => void): Doc => {
-      const doc = structuredClone(BOARD) as Doc
+      const doc = cloneDoc(BOARD)
       change(doc)
       return doc
     }
-    const linkTo = (target: string) => (doc: Doc) => Object.assign(doc.block.n4!, { to: [{ node: target }] })
+    const linkTo = (target: string) => (doc: Doc) => Object.assign(doc.block.get('n4')!, { to: [{ node: target }] })
     expectError(() => validateDoc(broken(linkTo('zz'))), 'bad_doc', /points to zz/u)
     expectError(() => validateDoc(broken(linkTo('t1'))), 'bad_doc', /not a node of its page/u)
     expectError(() => validateDoc(broken(linkTo('n4'))), 'bad_shape', /itself/u)
-    expectError(() => validateDoc(broken((doc) => Object.assign(doc.block.k1!, { on: 'f1' }))), 'bad_doc', /ink k1 is on f1/u)
+    expectError(() => validateDoc(broken((doc) => Object.assign(doc.block.get('k1')!, { on: 'f1' }))), 'bad_doc', /ink k1 is on f1/u)
     expectError(() => validateDoc(broken((doc) => void delete doc.kind)), 'bad_doc', /not a board/u)
     expectError(() => validateDoc(broken((doc) => void (doc.page.p1 = { id: 'p1', w: 21000, h: 29700, bg: 'dots', free: doc.page.p1!.free }))), 'bad_doc', /a board has one page, and it is endless/u)
     expectError(() => validateDoc(broken((doc) => void Object.assign(doc.page.p1!, { w: 5 }))), 'bad_shape')
@@ -204,11 +204,11 @@ describe('a board and the other kinds of note', () => {
 
   it('checks a full board, fifty thousand nodes each pointing to the next, in time that grows with their number', () => {
     const chain = (count: number): Doc => {
-      const doc = structuredClone(createDoc({ board: true })) as Doc
+      const doc = cloneDoc(createDoc({ board: true }))
       const page = doc.pages[0]!
       for (let i = 0; i < count; i++) {
         const id = `n${i.toString(36)}`
-        doc.block[id] = { ...node(id, i + 1 < count ? { to: [{ node: `n${(i + 1).toString(36)}` }] } : {}), page } as Block
+        doc.block = doc.block.with({ ...node(id, i + 1 < count ? { to: [{ node: `n${(i + 1).toString(36)}` }] } : {}), page } as Block)
         doc.page[page]!.free.push(id)
       }
       return doc

@@ -428,7 +428,7 @@ test('the note this browser kept before the library moves in exactly, and the ol
   await card(page, raw.title).locator('.card-open').click()
   await page.waitForURL(/#\/note\//u)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(raw.title)
-  expect(await page.evaluate(() => window.__shellnote!.doc)).toEqual(raw)
+  expect(await page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as unknown)).toEqual(raw)
   await expect(page.getByRole('status')).toContainText('Changed since saved to waves.shellnote')
   // The old store is still there, with the note in it, and the move is not done twice.
   const old = await page.evaluate(

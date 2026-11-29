@@ -77,7 +77,7 @@ export function inBox(selection: Selection): boolean {
  * empty paper, and new things fill it.
  */
 export function boxAnchor(doc: Doc, aliases: Aliases): Selected | undefined {
-  return [...aliases.selected].reverse().find((s) => s.words !== undefined || doc.block[s.id] !== undefined)
+  return [...aliases.selected].reverse().find((s) => s.words !== undefined || doc.block.get(s.id) !== undefined)
 }
 
 /** Where new things go in a Select box: right after the chosen words, right after the chosen blocks, or filling empty paper. */
@@ -122,7 +122,7 @@ export function makeAliases(doc: Doc, selection: Selection): Aliases {
     add(order[order.indexOf(selected[0]!.id) - 1], 'before')
     add(order[order.indexOf(selected.at(-1)!.id) + 1], 'after')
   } else if (selection.here && 'parent' in selection.here) {
-    const frame = doc.block[selection.here.parent]
+    const frame = doc.block.get(selection.here.parent)
     if (frame?.type === 'frame') {
       add(frame.kids[selection.here.at - 1], 'before')
       add(frame.kids[selection.here.at], 'after')

@@ -26,7 +26,7 @@ export const samePoints = (a: readonly Pt[], b: readonly Pt[]): boolean => a.len
 
 /** The handwriting stroke a ref names, if it is still as it was seen. */
 function found(doc: Doc, ref: InkRef): { block: InkBlock; stroke: Stroke } | undefined {
-  const block = doc.block[ref.block]
+  const block = doc.block.get(ref.block)
   if (block?.type !== 'ink') return undefined
   const stroke = block.strokes[ref.index]
   if (!stroke || !isWriting(stroke) || !samePoints(pagePoints(block, stroke), ref.page)) return undefined
@@ -242,7 +242,7 @@ export function tidyStrokeOps(doc: Doc, ref: InkRef, earlier: readonly InkRef[],
 export function writingOn(doc: Doc, page: Id): InkRef[] {
   const refs: InkRef[] = []
   for (const id of doc.page[page]?.free ?? []) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type !== 'ink') continue
     block.strokes.forEach((stroke, index) => {
       if (isWriting(stroke)) refs.push({ block: id, index, page: pagePoints(block, stroke) })
@@ -264,7 +264,7 @@ function tidyLines(doc: Doc, refs: readonly InkRef[], into: Replacements, choice
 function byOwner(doc: Doc, refs: readonly InkRef[]): InkRef[][] {
   const groups = new Map<string, InkRef[]>()
   for (const ref of refs) {
-    const block = doc.block[ref.block]
+    const block = doc.block.get(ref.block)
     const owner = block?.type === 'ink' ? (block.on ?? '') : ''
     const group = groups.get(owner)
     if (group) group.push(ref)

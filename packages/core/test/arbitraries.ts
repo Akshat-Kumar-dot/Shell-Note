@@ -82,7 +82,7 @@ function boundaries(text: string): number[] {
 
 /** Turn a seed into an operation that is valid for `doc`, or undefined when none fits. */
 export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
-  const blocks = Object.values(doc.block)
+  const blocks = doc.block.list()
   const frames = blocks.filter((b) => b.type === 'frame')
   const pages = doc.pages.map((id) => doc.page[id]!)
   const assets = Object.keys(doc.asset)
@@ -273,8 +273,8 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
 /** True when frame `from` may continue in frame `to`: not itself, not already a continuation, no loop. */
 function canContinue(doc: Doc, from: string, to: string): boolean {
   if (from === to) return false
-  if (Object.values(doc.block).some((b) => b.type === 'frame' && b.id !== from && b.next === to)) return false
-  for (let at = doc.block[to]; at?.type === 'frame' && at.next !== undefined; at = doc.block[at.next]) {
+  if (doc.block.list().some((b) => b.type === 'frame' && b.id !== from && b.next === to)) return false
+  for (let at = doc.block.get(to); at?.type === 'frame' && at.next !== undefined; at = doc.block.get(at.next)) {
     if (at.next === from) return false
   }
   return true

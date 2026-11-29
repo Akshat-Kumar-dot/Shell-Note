@@ -11,7 +11,7 @@ test.use({ viewport: { width: 1280, height: 1000 } })
 type Block = { id: string; md: string; style?: Record<string, string> }
 
 function lines(page: Page): Promise<Block[]> {
-  return page.evaluate(() => Object.values(window.__shellnote!.doc.block).filter((b) => b.type === 'text') as unknown as Block[])
+  return page.evaluate(() => window.__shellnote!.doc.block.list().filter((b) => b.type === 'text') as unknown as Block[])
 }
 
 type Box = { left: number; top: number; right: number; bottom: number }

@@ -39,7 +39,7 @@ describe('a colour code in words', () => {
 describe('a colour code on a block', () => {
   it('is a style colour, in lowercase only', () => {
     const doc = apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { color: '#2a9d8f' } } }]).doc
-    expect(doc.block.t2).toMatchObject({ style: { color: '#2a9d8f' } })
+    expect(doc.block.get('t2')).toMatchObject({ style: { color: '#2a9d8f' } })
     expectError(() => apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { color: '#2A9D8F' } } }]), 'bad_shape', /color/)
     expectError(() => apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { color: 'teal' } } }]), 'bad_shape', /color/)
   })
@@ -56,7 +56,7 @@ describe('fonts', () => {
 
   it('are a style or a library id on a block; an unknown id is kept, so a newer note still opens', () => {
     const doc = apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { font: 'lora' } } }]).doc
-    expect(doc.block.t2).toMatchObject({ style: { font: 'lora' } })
+    expect(doc.block.get('t2')).toMatchObject({ style: { font: 'lora' } })
     expect(() => apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { font: 'a-font-from-the-future' } } }])).not.toThrow()
     expectError(() => apply(PHYSICS, [{ op: 'update', id: 't2', set: { style: { font: 'Comic Sans' } } }]), 'bad_shape', /font/)
     expect(FONT_LIBRARY.map((font) => font.id)).toHaveLength(15)

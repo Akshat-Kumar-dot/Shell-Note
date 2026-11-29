@@ -99,7 +99,7 @@ export function cutStroke(stroke: Stroke, path: readonly XY[], radius: number): 
 export function cutOps(doc: Doc, page: Id, path: readonly XY[], radius: number): Op[] {
   const byBlock = new Map<Id, Map<number, readonly Stroke[]>>()
   for (const ref of strokesAlong(doc, page, path, radius)) {
-    const block = doc.block[ref.block]
+    const block = doc.block.get(ref.block)
     if (block?.type !== 'ink') continue
     const local = path.map((pt) => ({ x: pt.x - block.x, y: pt.y - block.y }))
     const pieces = cutStroke(block.strokes[ref.index]!, local, radius)

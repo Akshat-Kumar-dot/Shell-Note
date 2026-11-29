@@ -26,7 +26,7 @@ import {
 import { upgradeMd } from '../src/schema/migrate.js'
 import { Namer, planTransaction, transactions } from './arbitraries.js'
 import { FIXTURES, PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 describe('words in version 2', () => {
   it('read and write underline, subscript, superscript, and a size or font on words', () => {
@@ -93,7 +93,7 @@ describe('exports of the new marks', () => {
 
 /** A version 1 document: the same blocks, with version 1's number. */
 function asVersion1(doc: Doc, md: (block: Block) => string | undefined): Record<string, unknown> {
-  const raw = structuredClone(doc) as unknown as Record<string, unknown> & { block: Record<string, Record<string, unknown>> }
+  const raw = asJson(doc) as unknown as Record<string, unknown> & { block: Record<string, Record<string, unknown>> }
   raw.v = 1
   for (const block of Object.values(raw.block)) {
     const words = md(block as unknown as Block)
@@ -127,7 +127,7 @@ describe('a version 1 file in version 2', () => {
     const raw = asVersion1(PHYSICS, (block) => (block.type === 'text' ? 'see [words]{.underline}, [2]{.sup} and [x]{.b}' : undefined))
     const doc = parseDoc(raw)
     expect(doc.v).toBe(SCHEMA_VERSION)
-    const md = (doc.block.t2 as { md: string }).md
+    const md = (doc.block.get('t2') as { md: string }).md
     expect(plainText(parseInline(md))).toBe('see [words]{.underline}, [2]{.sup} and x')
     expect(parseInline(md)).toEqual(parseInline('see [words]{.underline}, [2]{.sup} and [x]{.b}', { version: 1 }))
     // Text with no look-alike keeps its own form, even one version 2 would write another way.
@@ -158,7 +158,7 @@ describe('a version 1 file in version 2', () => {
         const raw = asVersion1(doc, () => words)
         const moved = parseDoc(raw)
         const v1Words = parseInline(words, { version: 1 })
-        for (const [id, block] of Object.entries(moved.block)) {
+        for (const [id, block] of moved.block.pairs()) {
           const was = (raw.block as Record<string, Record<string, unknown>>)[id]!
           if (block.type === 'text') expect(parseInline(block.md)).toEqual(v1Words)
           if ((block.type === 'image' || block.type === 'table') && block.caption !== undefined) expect(parseInline(block.caption)).toEqual(v1Words)
@@ -181,7 +181,7 @@ describe('a version 1 file in version 2', () => {
 
   it('an older app refuses a version 2 file with "Update the app"', () => {
     // What an app of version 1 does with a file of version 2, here one version on.
-    expectError(() => migrate({ ...structuredClone(PHYSICS), v: SCHEMA_VERSION + 1 }), 'too_new', /Update the app/)
+    expectError(() => migrate({ ...asJson(PHYSICS), v: SCHEMA_VERSION + 1 }), 'too_new', /Update the app/)
   })
 })
 
@@ -199,7 +199,7 @@ describe('version 2 save and open', () => {
           const { ops } = planTransaction(namer, doc, seeds)
           if (ops.length > 0) doc = apply(doc, ops).doc
         }
-        const texts = Object.values(doc.block).filter((b) => b.type === 'text')
+        const texts = doc.block.list().filter((b) => b.type === 'text')
         if (texts.length > 0) doc = apply(doc, texts.map((b) => ({ op: 'update' as const, id: b.id, set: { md: words } }))).doc
         const images = Object.fromEntries(Object.keys(doc.asset).map((hash, i) => [hash, new Uint8Array([i, hash.length])]))
         expect(unpack(pack(doc, images)).doc).toStrictEqual(doc)

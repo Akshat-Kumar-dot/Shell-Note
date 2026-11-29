@@ -19,6 +19,7 @@ import { isEndless, MAX_LINKS, type Block, type Doc, type Frame, type Id, type L
 import { has } from '../util.js'
 import { same, sameBlock, stable } from './diff.js'
 import { mergeList, mergeText } from './text.js'
+import { Blocks } from '../blocks.js'
 
 export interface MergeOptions {
   /** A version both sides come from, when one is known: the last one this device had in step with the others. */
@@ -160,7 +161,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   const L = mineFirst ? theirs : mine
   const sinceW = mineFirst ? options.mineSince : options.theirsSince
   const sinceL = mineFirst ? options.theirsSince : options.mineSince
-  const changed = (block: Block, since: number | undefined): boolean => (since !== undefined ? block.r > since : base ? !sameBlock(base.block[block.id], block) : true)
+  const changed = (block: Block, since: number | undefined): boolean => (since !== undefined ? block.r > since : base ? !sameBlock(base.block.get(block.id), block) : true)
 
   const block: Record<Id, Block> = {}
   /** Copies of blocks kept twice, each after the block it is a copy of. */
@@ -168,7 +169,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
 
   const both = (w: Block, l: Block): Block => {
     if (w.type !== l.type) return w
-    const b = base && has(base.block, w.id) && base.block[w.id]!.type === w.type ? (base.block[w.id] as Block & Fields) : undefined
+    const b = base && base.block.has(w.id) && base.block.get(w.id)!.type === w.type ? (base.block.get(w.id) as Block & Fields) : undefined
     const fw = w as Block & Fields
     const fl = l as Block & Fields
     const out: Fields = { ...w }
@@ -244,7 +245,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
 
     if (twice && l.type !== 'frame' && l.type !== 'ink') {
       const id = idFrom(stable({ ...l, r: 0 }))
-      if (!has(W.block, id) && !has(L.block, id) && !copies.some((made) => made.copy.id === id)) {
+      if (!W.block.has(id) && !L.block.has(id) && !copies.some((made) => made.copy.id === id)) {
         const copy: Fields = { ...l, id }
         for (const key of [...PLACE, ...SIZE]) delete copy[key]
         if ('parent' in out) copy.parent = out.parent
@@ -255,9 +256,9 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     return out as Block
   }
 
-  for (const id of new Set([...Object.keys(W.block), ...Object.keys(L.block)])) {
-    const w = has(W.block, id) ? W.block[id] : undefined
-    const l = has(L.block, id) ? L.block[id] : undefined
+  for (const id of new Set([...W.block.ids(), ...L.block.ids()])) {
+    const w = W.block.has(id) ? W.block.get(id) : undefined
+    const l = L.block.has(id) ? L.block.get(id) : undefined
     if (w && l) {
       if (sameBlock(w, l)) block[id] = w
       else {
@@ -271,7 +272,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   // A block that stays keeps its frame, even one the other side took away.
   for (const kept of Object.values(block)) {
     if (!('parent' in kept) || has(block, kept.parent)) continue
-    const frame = has(W.block, kept.parent) ? W.block[kept.parent] : has(L.block, kept.parent) ? L.block[kept.parent] : undefined
+    const frame = W.block.has(kept.parent) ? W.block.get(kept.parent) : L.block.has(kept.parent) ? L.block.get(kept.parent) : undefined
     if (frame?.type === 'frame') block[frame.id] = frame
     else delete block[kept.id]
   }
@@ -300,7 +301,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   const used = new Set<Id>()
   for (const kept of Object.values(block)) if ('page' in kept) used.add(kept.page)
   const page: Record<Id, Page> = {}
-  const keepPage = (id: Id, side: Doc): boolean => used.has(id) || !(base ? has(base.page, id) : Object.values(side.block).some((b) => 'page' in b && b.page === id))
+  const keepPage = (id: Id, side: Doc): boolean => used.has(id) || !(base ? has(base.page, id) : side.block.list().some((b) => 'page' in b && b.page === id))
   for (const id of new Set([...W.pages, ...L.pages])) {
     const w = has(W.page, id) ? W.page[id] : undefined
     const l = has(L.page, id) ? L.page[id] : undefined
@@ -335,7 +336,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     map.get(key)!.add(kept.id)
   }
   const frameOf = (doc: Doc | undefined, id: Id): Frame | undefined => {
-    const found = doc && has(doc.block, id) ? doc.block[id] : undefined
+    const found = doc && doc.block.has(id) ? doc.block.get(id) : undefined
     return found?.type === 'frame' ? found : undefined
   }
   for (const id of pages) {
@@ -433,7 +434,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     rev: mine.rev,
     pages,
     page,
-    block,
+    block: Blocks.of(block),
     asset,
     rules,
     ...(Object.keys(pen).length > 0 ? { pen: pen as NonNullable<Doc['pen']> } : {}),

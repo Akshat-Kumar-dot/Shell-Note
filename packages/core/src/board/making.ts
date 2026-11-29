@@ -42,7 +42,7 @@ export const LEAST_AREA = 2000
 export function nextAreaName(doc: Doc, page: Id): string {
   const names = new Set<string>()
   for (const id of doc.page[page]?.free ?? []) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (block?.type === 'area') names.add(block.name)
   }
   for (let n = 1; ; n++) if (!names.has(`Area ${n}`)) return `Area ${n}`
@@ -68,8 +68,8 @@ export function newStepOp(page: Id, box: Box, shape: NodeShape, id: Id, color?: 
  * joined that way already, or the first leads to as many steps as a step can.
  */
 export function joinOps(doc: Doc, from: Id, to: Id): Op[] {
-  const a = doc.block[from]
-  const b = doc.block[to]
+  const a = doc.block.get(from)
+  const b = doc.block.get(to)
   if (a?.type !== 'node' || b?.type !== 'node' || from === to || a.page !== b.page) return []
   const list = a.to ?? []
   if (list.some((link) => link.node === to) || list.length >= MAX_LINKS) return []
@@ -82,7 +82,7 @@ export function joinOps(doc: Doc, from: Id, to: Id): Op[] {
  * One change; undefined when the first step leads to as many as a step can.
  */
 export function joinNewOps(doc: Doc, from: Id, at: Point, free: boolean, id: Id): Op[] | undefined {
-  const a = doc.block[from]
+  const a = doc.block.get(from)
   if (a?.type !== 'node' || (a.to?.length ?? 0) >= MAX_LINKS) return undefined
   const box = about(at, nodeSize(a.shape, ''), free)
   return [newStepOp(a.page, box, a.shape, id), { op: 'update', id: from, set: { to: [...(a.to ?? []), { node: id }] } }]
@@ -94,8 +94,8 @@ export function joinNewOps(doc: Doc, from: Id, at: Point, free: boolean, id: Id)
  * join a step to itself or a pair joined that way already, or when `onto` leads to as many steps as a step can.
  */
 export function moveEndOps(doc: Doc, from: Id, to: Id, end: 'from' | 'to', onto: Id): Op[] {
-  const a = doc.block[from]
-  const target = doc.block[onto]
+  const a = doc.block.get(from)
+  const target = doc.block.get(onto)
   if (a?.type !== 'node' || target?.type !== 'node' || target.page !== a.page || onto === from || onto === to) return []
   const list = a.to ?? []
   const link = list.find((one) => one.node === to)
@@ -146,8 +146,8 @@ function chartOf(nodes: readonly NodeBlock[], first: Id): NodeBlock[] {
  * draws it), so the sides it leaves and enters by are those it takes once let go: code chooses them.
  */
 export function linkRoute(doc: Doc, from: Id, to: Id): Route | undefined {
-  const a = doc.block[from]
-  const b = doc.block[to]
+  const a = doc.block.get(from)
+  const b = doc.block.get(to)
   if (a?.type !== 'node' || b?.type !== 'node' || from === to || a.page !== b.page) return undefined
   const had = a.to?.find((link) => link.node === to)
   const joined: NodeBlock = had ? a : { ...a, to: [...(a.to ?? []), { node: to }] }

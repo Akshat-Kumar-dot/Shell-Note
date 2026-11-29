@@ -26,7 +26,7 @@ export function tableOp(doc: Doc, frame: Id, at: number, table: PipeTable): Extr
 
 /** Add a table to a frame at an index, as one undo step. Resolves to its id, or undefined when it does not fit. */
 export function addTable(store: EditorStore, frame: Id, at: number, table: PipeTable): Id | undefined {
-  const target = store.doc.block[frame]
+  const target = store.doc.block.get(frame)
   if (target?.type !== 'frame') return undefined
   const op = tableOp(store.doc, frame, Math.min(at, target.kids.length), table)
   try {

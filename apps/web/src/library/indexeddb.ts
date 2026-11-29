@@ -39,7 +39,7 @@ async function read(store: (name: StoreName) => IDBObjectStore): Promise<Library
 /** A document's id, made new when the library has a note with it already (the same file opened twice), so the two stay apart. */
 function ownId(doc: Doc, library: Library): Doc {
   if (!library.notes.some((n) => n.id === doc.id)) return doc
-  const taken = new Set([...library.notes.map((n) => n.id), ...Object.keys(doc.block), ...doc.pages])
+  const taken = new Set([...library.notes.map((n) => n.id), ...doc.block.ids(), ...doc.pages])
   return { ...doc, id: newId((id) => taken.has(id)) }
 }
 

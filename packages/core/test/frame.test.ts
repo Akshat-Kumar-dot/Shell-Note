@@ -6,8 +6,8 @@ import { MIXED, PHYSICS } from './fixtures/index.js'
 
 /** The editor's view of a frame as it is now. */
 function draftsOf(doc: Doc, frameId: string): ChildDraft[] {
-  return (doc.block[frameId] as Frame).kids.map((id) => {
-    const block = { ...doc.block[id]! } as Record<string, unknown>
+  return (doc.block.get(frameId) as Frame).kids.map((id) => {
+    const block = { ...doc.block.get(id)! } as Record<string, unknown>
     delete block.r
     delete block.parent
     return block as ChildDraft
@@ -30,14 +30,14 @@ describe('frameOps', () => {
 
   it('turns Enter into a splice and an add, and Backspace back again', () => {
     // Enter after "An object at rest" in t2.
-    const t2 = PHYSICS.block.t2 as TextBlock
+    const t2 = PHYSICS.block.get('t2') as TextBlock
     const split = [before[0]!, { ...before[1]!, md: 'An object at rest' } as ChildDraft, text('n1', t2.md.slice('An object at rest '.length)), before[2]!]
     const ops = frameOps(PHYSICS, 'f1', split)
     expect(ops.map((op) => op.op)).toEqual(['add', 'splice'])
     const after = apply(PHYSICS, ops).doc
-    expect((after.block.f1 as Frame).kids).toEqual(['t1', 't2', 'n1', 'm1'])
+    expect((after.block.get('f1') as Frame).kids).toEqual(['t1', 't2', 'n1', 'm1'])
     expect(frameOps(after, 'f1', before).map((op) => op.op)).toEqual(['remove', 'splice'])
-    expect(apply(after, frameOps(after, 'f1', before)).doc.block.t2).toMatchObject({ md: t2.md })
+    expect(apply(after, frameOps(after, 'f1', before)).doc.block.get('t2')).toMatchObject({ md: t2.md })
   })
 
   it('turns a role, indent, style or tick change into one update', () => {
@@ -50,15 +50,15 @@ describe('frameOps', () => {
     const typed = start.map((d) => (d.id === 'ic' ? { ...d, caption: 'One **period**' } : d))
     expect(frameOps(MIXED, 'fa', typed)).toEqual([{ op: 'splice', id: 'ic', field: 'caption', at: 0, del: 0, ins: 'One **period**' }])
     const after = apply(MIXED, frameOps(MIXED, 'fa', typed)).doc
-    expect(after.block.ic).toMatchObject({ caption: 'One **period**' })
+    expect(after.block.get('ic')).toMatchObject({ caption: 'One **period**' })
     expect(frameOps(after, 'fa', typed)).toEqual([])
-    expect(apply(after, frameOps(after, 'fa', start)).doc.block.ic).not.toHaveProperty('caption')
+    expect(apply(after, frameOps(after, 'fa', start)).doc.block.get('ic')).not.toHaveProperty('caption')
   })
 
   it('moves blocks that changed place', () => {
     const next = [before[2]!, before[0]!, before[1]!]
     const after = apply(PHYSICS, frameOps(PHYSICS, 'f1', next)).doc
-    expect((after.block.f1 as Frame).kids).toEqual(['m1', 't1', 't2'])
+    expect((after.block.get('f1') as Frame).kids).toEqual(['m1', 't1', 't2'])
   })
 
   it('brings any edit of a frame about exactly', () => {

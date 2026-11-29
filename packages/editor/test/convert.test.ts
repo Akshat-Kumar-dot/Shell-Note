@@ -1,6 +1,6 @@
 // A frame through the editor and back: opening a frame and reading it again
 // must change nothing, so typing in one block never touches the others.
-import { apply, frameOps, type ChildBlock, type ChildDraft, type Doc } from '@shellnote/core'
+import { Blocks, apply, frameOps, type ChildBlock, type ChildDraft, type Doc } from '@shellnote/core'
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection, type Command } from '@tiptap/pm/state'
 import { addColumnAfter, deleteColumn } from '@tiptap/pm/tables'
@@ -14,7 +14,7 @@ const schema = getSchema(frameExtensions({ takenElsewhere: () => false, newId: (
 describe('a frame in the editor', () => {
   for (const [name, doc] of Object.entries(FIXTURES)) {
     it(`reads back as exactly what core holds: ${name}`, () => {
-      for (const block of Object.values(doc.block)) {
+      for (const block of doc.block.list()) {
         if (block.type !== 'frame') continue
         const editor = schema.nodeFromJSON(frameJSON(doc, block.id))
         expect(frameOps(doc, block.id, keepForms(draftsOf(editor), doc)), block.id).toEqual([])
@@ -24,7 +24,7 @@ describe('a frame in the editor', () => {
 
   it('draws a link a note may not hold as plain words, and keeps its address in the note as written', () => {
     const md = '[run](javascript:alert(1)) and [read](https://example.com/page)'
-    const doc: Doc = { ...PHYSICS, block: { ...PHYSICS.block, t1: { ...(PHYSICS.block.t1 as ChildBlock), md } as ChildBlock } }
+    const doc: Doc = { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t1: { ...(PHYSICS.block.get('t1') as ChildBlock), md } as ChildBlock }) }
     const editor = schema.nodeFromJSON(frameJSON(doc, 'f1'))
     expect(draftsOf(editor)[0]).toMatchObject({ md })
     const drawn = (href: string) => schema.marks.link!.spec.toDOM!(schema.marks.link!.create({ href }), true)
@@ -35,19 +35,19 @@ describe('a frame in the editor', () => {
 
   it('reads the marks of file format version 2 back exactly: underline, subscript, superscript, ink, size and font', () => {
     const md = 'H[2]{.sub}O, x[2]{.sup}, [under]{.underline}, [big]{size=l} [serif]{font=serif} [lora]{font=lora} [ink]{color=ink} [**all**]{size=xl}'
-    const doc: Doc = { ...PHYSICS, block: { ...PHYSICS.block, t1: { ...(PHYSICS.block.t1 as ChildBlock), md } as ChildBlock } }
+    const doc: Doc = { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t1: { ...(PHYSICS.block.get('t1') as ChildBlock), md } as ChildBlock }) }
     const editor = schema.nodeFromJSON(frameJSON(doc, 'f1'))
     expect(draftsOf(editor)[0]).toMatchObject({ md })
     expect(frameOps(doc, 'f1', keepForms(draftsOf(editor), doc))).toEqual([])
   })
 
   it("keeps core's words for a block that looks the same, and takes the editor's once it changes", () => {
-    const doc: Doc = { ...PHYSICS, block: { ...PHYSICS.block, t1: { ...(PHYSICS.block.t1 as ChildBlock), md: 'A [span]{.b} form' } as ChildBlock } }
+    const doc: Doc = { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t1: { ...(PHYSICS.block.get('t1') as ChildBlock), md: 'A [span]{.b} form' } as ChildBlock }) }
     const read = draftsOf(schema.nodeFromJSON(frameJSON(doc, 'f1')))
     // The editor writes **span**, but the block looks the same, so core's form stays.
     expect(read[0]).toMatchObject({ md: 'A **span** form' })
     expect(keepForms(read, doc)[0]).toMatchObject({ md: 'A [span]{.b} form' })
-    const changed = draftsOf(schema.nodeFromJSON({ type: 'doc', content: [blockJSON({ ...(doc.block.t1 as ChildBlock), md: 'A **spans** form' } as ChildBlock)] }))
+    const changed = draftsOf(schema.nodeFromJSON({ type: 'doc', content: [blockJSON({ ...(doc.block.get('t1') as ChildBlock), md: 'A **spans** form' } as ChildBlock)] }))
     expect(keepForms(changed, doc)[0]).toMatchObject({ md: 'A **spans** form' })
   })
 
@@ -111,7 +111,7 @@ describe('a frame in the editor', () => {
   })
 
   it("reads a picture's caption back as written, keeping core's form of it", () => {
-    const doc: Doc = { ...MIXED, block: { ...MIXED.block, ic: { ...(MIXED.block.ic as ChildBlock), caption: 'One [period]{.b}' } as ChildBlock } }
+    const doc: Doc = { ...MIXED, block: Blocks.of({ ...MIXED.block.toJSON(), ic: { ...(MIXED.block.get('ic') as ChildBlock), caption: 'One [period]{.b}' } as ChildBlock }) }
     const read = draftsOf(schema.nodeFromJSON(frameJSON(doc, 'fa')))
     expect(read.find((draft) => draft.id === 'ic')).toMatchObject({ type: 'image', alt: 'Sine wave with the period marked', caption: 'One **period**' })
     expect(frameOps(doc, 'fa', keepForms(read, doc))).toEqual([])

@@ -17,8 +17,8 @@ const blankPage = (id: string) => ({ id, w: 21000, h: 29700, bg: 'blank' as cons
 describe('add', () => {
   it('inserts a child into a frame at an index and stamps r', () => {
     const { doc, changed } = step(base, [{ op: 'add', block: text('t3', 'Second law'), at: 2 }])
-    expect(doc.block.f1).toMatchObject({ kids: ['t1', 't2', 't3', 'm1'], r: 13 })
-    expect(doc.block.t3).toMatchObject({ md: 'Second law', r: 13 })
+    expect(doc.block.get('f1')).toMatchObject({ kids: ['t1', 't2', 't3', 'm1'], r: 13 })
+    expect(doc.block.get('t3')).toMatchObject({ md: 'Second law', r: 13 })
     expect(changed).toEqual(expect.arrayContaining(['f1', 't3']))
   })
 
@@ -45,13 +45,13 @@ describe('add', () => {
 describe('remove', () => {
   it('removes a child, and undo puts it back at the same index', () => {
     const { doc } = step(base, [{ op: 'remove', id: 't2' }])
-    expect(doc.block.t2).toBeUndefined()
-    expect(doc.block.f1).toMatchObject({ kids: ['t1', 'm1'] })
+    expect(doc.block.get('t2')).toBeUndefined()
+    expect(doc.block.get('f1')).toMatchObject({ kids: ['t1', 'm1'] })
   })
 
   it('removes a frame together with its children', () => {
     const { doc, inverse } = step(base, [{ op: 'remove', id: 'f1' }])
-    expect(Object.keys(doc.block).sort()).toEqual(['g1', 'k1'])
+    expect(doc.block.ids().sort()).toEqual(['g1', 'k1'])
     expect(doc.page.p1!.free).toEqual(['g1', 'k1'])
     expect(inverse.map((op) => op.op)).toEqual(['add', 'add', 'add', 'add'])
   })
@@ -63,16 +63,16 @@ describe('remove', () => {
       { op: 'update', id: 'f1', set: { next: 'f2' } },
     ]).doc
     const { doc } = step(linked, [{ op: 'remove', id: 'f2' }])
-    expect(doc.block.f1).not.toHaveProperty('next')
+    expect(doc.block.get('f1')).not.toHaveProperty('next')
   })
 })
 
 describe('update', () => {
   it('sets fields, and null removes an optional one', () => {
     const styled = step(base, [{ op: 'update', id: 't1', set: { role: 'h1', style: { color: 'blue', size: 'l' } } }]).doc
-    expect(styled.block.t1).toMatchObject({ role: 'h1', style: { color: 'blue', size: 'l' } })
+    expect(styled.block.get('t1')).toMatchObject({ role: 'h1', style: { color: 'blue', size: 'l' } })
     const plain = step(styled, [{ op: 'update', id: 't1', set: { style: null } }]).doc
-    expect(plain.block.t1).not.toHaveProperty('style')
+    expect(plain.block.get('t1')).not.toHaveProperty('style')
   })
 
   it('updates a page and the document itself', () => {
@@ -84,18 +84,18 @@ describe('update', () => {
   it('clears the cached math value when the formula changes', () => {
     const solved = apply(base, [{ op: 'update', id: 'm1', set: { tex: '3 \\cdot 4', value: '12' } }]).doc
     const { doc } = step(solved, [{ op: 'update', id: 'm1', set: { tex: '3 \\cdot 5' } }])
-    expect(doc.block.m1).not.toHaveProperty('value')
+    expect(doc.block.get('m1')).not.toHaveProperty('value')
   })
 
   it('ticks to-do items, and only those', () => {
     const todo = { id: 't3', r: 0, type: 'text', parent: 'f1', role: 'todo', indent: 0, md: 'Revise' } as Block
     const listed = step(base, [{ op: 'add', block: todo }]).doc
     const ticked = step(listed, [{ op: 'update', id: 't3', set: { done: true } }]).doc
-    expect(ticked.block.t3).toMatchObject({ done: true })
+    expect(ticked.block.get('t3')).toMatchObject({ done: true })
     expectError(() => apply(base, [{ op: 'update', id: 't2', set: { done: true } }]), 'bad_shape', /only for to-do items/)
     // A to-do that becomes a paragraph loses its tick; undo brings both back.
     const plain = step(ticked, [{ op: 'update', id: 't3', set: { role: 'p' } }]).doc
-    expect(plain.block.t3).not.toHaveProperty('done')
+    expect(plain.block.get('t3')).not.toHaveProperty('done')
   })
 
   it('says which operation to use for fields it cannot set', () => {
@@ -131,29 +131,29 @@ describe('update', () => {
 
 describe('move', () => {
   it('reorders a child within its frame', () => {
-    expect(step(base, [{ op: 'move', id: 'm1', to: { parent: 'f1', at: 0 } }]).doc.block.f1).toMatchObject({
+    expect(step(base, [{ op: 'move', id: 'm1', to: { parent: 'f1', at: 0 } }]).doc.block.get('f1')).toMatchObject({
       kids: ['m1', 't1', 't2'],
     })
   })
 
   it('takes a formula out of a frame onto the page, and back', () => {
     const out = step(base, [{ op: 'move', id: 'm1', to: { page: 'p1', x: 3000, y: 24000, w: 5000, h: 1500 } }]).doc
-    expect(out.block.m1).toEqual({ id: 'm1', r: 13, type: 'math', page: 'p1', x: 3000, y: 24000, w: 5000, h: 1500, tex: 'F = ma' })
+    expect(out.block.get('m1')).toEqual({ id: 'm1', r: 13, type: 'math', page: 'p1', x: 3000, y: 24000, w: 5000, h: 1500, tex: 'F = ma' })
     const back = step(out, [{ op: 'move', id: 'm1', to: { parent: 'f1', at: 1 } }]).doc
-    expect(back.block.m1).toEqual({ id: 'm1', r: 14, type: 'math', parent: 'f1', tex: 'F = ma' })
+    expect(back.block.get('m1')).toEqual({ id: 'm1', r: 14, type: 'math', parent: 'f1', tex: 'F = ma' })
   })
 
   it('keeps the stacking order when moving on the same page', () => {
     const { doc } = step(base, [{ op: 'move', id: 'g1', to: { page: 'p1', x: 0, y: 0 } }])
     expect(doc.page.p1!.free).toEqual(['f1', 'g1', 'k1'])
-    expect(doc.block.g1).toMatchObject({ x: 0, y: 0, w: 8000, h: 6000 })
+    expect(doc.block.get('g1')).toMatchObject({ x: 0, y: 0, w: 8000, h: 6000 })
   })
 
   it('moves blocks to another page', () => {
     const two = apply(base, [{ op: 'page', add: blankPage('p2') }]).doc
     const { doc } = step(two, [{ op: 'move', id: 'f1', to: { page: 'p2', x: 2000, y: 2000 } }])
     expect(doc.page.p2!.free).toEqual(['f1'])
-    expect(doc.block.t1).toMatchObject({ parent: 'f1' })
+    expect(doc.block.get('t1')).toMatchObject({ parent: 'f1' })
   })
 
   it('keeps each block type in the places it belongs', () => {
@@ -166,7 +166,7 @@ describe('move', () => {
 describe('splice', () => {
   it('replaces a range of text', () => {
     const { doc, inverse } = step(base, [{ op: 'splice', id: 't1', field: 'md', at: 0, del: 6, ins: 'Kepler' }])
-    expect(doc.block.t1).toMatchObject({ md: "Kepler's laws" })
+    expect(doc.block.get('t1')).toMatchObject({ md: "Kepler's laws" })
     expect(inverse).toEqual([{ op: 'splice', id: 't1', field: 'md', at: 0, del: 6, ins: 'Newton' }])
   })
 
@@ -188,9 +188,9 @@ describe('stroke', () => {
 
   it('adds and removes strokes in an ink block', () => {
     const added = step(base, [{ op: 'stroke', id: 'k1', at: 1, add: line }]).doc
-    expect((added.block.k1 as { strokes: unknown[] }).strokes).toHaveLength(2)
+    expect((added.block.get('k1') as { strokes: unknown[] }).strokes).toHaveLength(2)
     const removed = step(added, [{ op: 'stroke', id: 'k1', at: 0, remove: true }]).doc
-    expect((removed.block.k1 as { strokes: unknown[] }).strokes).toEqual([line])
+    expect((removed.block.get('k1') as { strokes: unknown[] }).strokes).toEqual([line])
   })
 
   it('works only on ink, at an existing index', () => {
@@ -218,9 +218,9 @@ describe('page', () => {
       { op: 'update', id: 'f2', set: { next: 'f3' } },
     ]).doc
     const { doc } = step(linked, [{ op: 'page', remove: 'p2' }])
-    expect(doc.block.f2).toBeUndefined()
-    expect(doc.block.t5).toBeUndefined()
-    expect(doc.block.f1).not.toHaveProperty('next')
+    expect(doc.block.get('f2')).toBeUndefined()
+    expect(doc.block.get('t5')).toBeUndefined()
+    expect(doc.block.get('f1')).not.toHaveProperty('next')
   })
 
   it("takes a video's marks on a removed page with it, and undo puts them back", () => {
@@ -267,7 +267,7 @@ describe('transactions', () => {
       'unknown_id',
     )
     expect(error.details.op).toBe(1)
-    expect(base.block.t1).toMatchObject({ role: 'h2' })
+    expect(base.block.get('t1')).toMatchObject({ role: 'h2' })
   })
 
   it('raise rev by one, however many operations they hold', () => {
@@ -278,7 +278,7 @@ describe('transactions', () => {
       { op: 'splice', id: 't3', field: 'md', at: 4, del: 0, ins: ' text' },
     ])
     expect(doc.rev).toBe(13)
-    expect(doc.block.f1).toMatchObject({ kids: ['t3', 't1', 't2', 'm1'] })
+    expect(doc.block.get('f1')).toMatchObject({ kids: ['t3', 't1', 't2', 'm1'] })
   })
 
   it('leave the document alone when empty', () => {
@@ -287,8 +287,8 @@ describe('transactions', () => {
 
   it('share unchanged blocks with the previous document', () => {
     const { doc } = apply(base, [{ op: 'update', id: 't1', set: { role: 'h1' } }])
-    expect(doc.block.k1).toBe(base.block.k1)
-    expect(doc.block.t1).not.toBe(base.block.t1)
+    expect(doc.block.get('k1')).toBe(base.block.get('k1'))
+    expect(doc.block.get('t1')).not.toBe(base.block.get('t1'))
   })
 
   it('change the lists of pages and frames as their own, never those of the documents before them', () => {
@@ -303,7 +303,7 @@ describe('transactions', () => {
         { op: 'remove', id: 't2' },
       ]).doc,
     )
-    expect(first.block.f1).toMatchObject({ kids: ['t3', 't1', 'm1', 't4'] })
+    expect(first.block.get('f1')).toMatchObject({ kids: ['t3', 't1', 'm1', 't4'] })
     expect(first.page.p1!.free).toEqual(['f3', 'f1', 'g1', 'k1', 'f2'])
     const second = step(first, [
       { op: 'move', id: 't4', to: { parent: 'f2', at: 0 } },
@@ -311,10 +311,10 @@ describe('transactions', () => {
       { op: 'remove', id: 'f3' },
       { op: 'remove', id: 't3' },
     ]).doc
-    expect(second.block.f1).toMatchObject({ kids: ['t1', 'm1'] })
-    expect(second.block.f2).toMatchObject({ kids: ['t4', 't5'] })
+    expect(second.block.get('f1')).toMatchObject({ kids: ['t1', 'm1'] })
+    expect(second.block.get('f2')).toMatchObject({ kids: ['t4', 't5'] })
     expect(second.page.p1!.free).toEqual(['f1', 'g1', 'k1', 'f2'])
-    expect(base.block.f1).toMatchObject({ kids: ['t1', 't2', 'm1'] })
+    expect(base.block.get('f1')).toMatchObject({ kids: ['t1', 't2', 'm1'] })
   })
 })
 

@@ -55,7 +55,7 @@ function overlapArea(a: Box, b: Box): number {
 export function joinedBlock(doc: Doc, page: Id, box: Box, now: number, last?: LastStroke, on?: Id | null): InkBlock | undefined {
   const fits = (block: InkBlock): boolean => on === undefined || (block.on ?? null) === on
   if (last && now - last.at <= JOIN_TIME) {
-    const block = doc.block[last.block]
+    const block = doc.block.get(last.block)
     if (block?.type === 'ink' && block.page === page && fits(block) && gap(inkBox(block), box) <= JOIN_GAP) return block
   }
   const area = Math.max(1, box.w * box.h)
@@ -91,7 +91,7 @@ export interface InkEdit {
  * A block left with no strokes goes.
  */
 export function editInk(doc: Doc, id: Id, edit: InkEdit): Op[] {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   if (block?.type !== 'ink') return []
   const replace = edit.replace ?? new Map<number, readonly Stroke[]>()
   const add = edit.add ?? []

@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { createDoc, nodeSize, pack, type Block, type Doc, type Link } from '@shellnote/core'
+import { Blocks, createDoc, nodeSize, pack, type Block, type Doc, type Link } from '@shellnote/core'
 import { chromium, type Page } from '@playwright/test'
 
 const { values: args } = parseArgs({ options: { url: { type: 'string', default: 'http://localhost:5190' }, steps: { type: 'string', default: '50000' }, per: { type: 'string', default: '10' }, runs: { type: 'string', default: '1' } } })
@@ -39,7 +39,7 @@ function bigBoard(steps: number, per: number): Doc {
     block[id] = { id, r: 1, type: 'node', page, x: (chart % across) * 9000 + Math.round((5000 - size.w) / 2), y: Math.floor(chart / across) * (per * 3600 + 6000) + i * 3600, w: size.w, h: size.h, shape, md, ...(to.length > 0 ? { to } : {}) } as Block
     free.push(id)
   }
-  return { ...doc, rev: 1, page: { [page]: { ...doc.page[page]!, free } }, block }
+  return { ...doc, rev: 1, page: { [page]: { ...doc.page[page]!, free } }, block: Blocks.of(block) }
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'shellnote-perf-'))

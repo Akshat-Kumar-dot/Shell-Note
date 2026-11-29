@@ -12,15 +12,15 @@ type Kid = { type: string; md?: string; caption?: string }
 type Drawn = [number, number, string]
 
 function pictures(page: Page): Promise<Picture[]> {
-  return page.evaluate(() => Object.values(window.__shellnote!.doc.block).filter((b) => b.type === 'image') as unknown as Picture[])
+  return page.evaluate(() => window.__shellnote!.doc.block.list().filter((b) => b.type === 'image') as unknown as Picture[])
 }
 
 /** The first frame's blocks, as core holds them. */
 function kids(page: Page): Promise<Kid[]> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = doc.block[doc.page[doc.pages[0]!]!.free[0]!] as unknown as { kids: string[] }
-    return frame.kids.map((id) => doc.block[id] as unknown as Kid)
+    const frame = doc.block.get(doc.page[doc.pages[0]!]!.free[0]!) as unknown as { kids: string[] }
+    return frame.kids.map((id) => doc.block.get(id) as unknown as Kid)
   })
 }
 

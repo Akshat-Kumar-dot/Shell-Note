@@ -27,10 +27,10 @@ function undoHere(undo: unknown, doc: Doc): LogItem['undo'] {
   if (undo.inverse.length === 0 || undo.inverse.length > MAX_UNDO) return undefined
   const marks = Object.entries(undo.after)
   // A column changes as its blocks come and go, and as the page is laid out: it is the blocks themselves that must be as they were left.
-  const blocks = marks.filter(([id]) => doc.block[id]?.type !== 'frame')
+  const blocks = marks.filter(([id]) => doc.block.get(id)?.type !== 'frame')
   if (blocks.length === 0) return undefined
   for (const [id, mark] of blocks) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (mark === null ? block !== undefined : block === undefined || blockPrint(block) !== mark) return undefined
   }
   try {

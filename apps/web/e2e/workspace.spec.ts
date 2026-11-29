@@ -252,7 +252,7 @@ test('down a side, the Style button shows its sign, the strip slim; pressed, it 
   await expect(style.locator('.sh-word-sign')).toBeVisible()
   await page.locator('.nw-frame .ProseMirror').first().click()
   await textStyle(page, 'Heading 1')
-  await expect.poll(() => page.evaluate(() => Object.values(window.__shellnote!.doc.block).some((block) => (block as { role?: string }).role === 'h1'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.block.list().some((block) => (block as { role?: string }).role === 'h1'))).toBe(true)
 })
 
 test('full screen keeps the workspace as laid out, the panel beside the notes and the video in it; the same button leaves it', async ({ page }) => {

@@ -126,7 +126,7 @@ const FAR_PX = 5
 function contentBox(doc: Doc, free: readonly Id[]): Box | undefined {
   let box: { x0: number; y0: number; x1: number; y1: number } | undefined
   for (const id of free) {
-    const block = doc.block[id]
+    const block = doc.block.get(id)
     if (!block || !('page' in block)) continue
     const b = boxOf(block)
     box = box ? { x0: Math.min(box.x0, b.x), y0: Math.min(box.y0, b.y), x1: Math.max(box.x1, b.x + b.w), y1: Math.max(box.y1, b.y + b.h) } : { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }
@@ -136,10 +136,10 @@ function contentBox(doc: Doc, free: readonly Id[]): Box | undefined {
 
 /** The block placed on the board that holds a chosen one: a text box for its paragraphs, else itself. */
 function ownerOf(doc: Doc, id: Id): FreeBlock | undefined {
-  const block = doc.block[id]
+  const block = doc.block.get(id)
   if (!block) return undefined
   if ('parent' in block) {
-    const frame = doc.block[block.parent]
+    const frame = doc.block.get(block.parent)
     return frame && 'page' in frame ? frame : undefined
   }
   return 'page' in block ? block : undefined
@@ -149,7 +149,7 @@ function ownerOf(doc: Doc, id: Id): FreeBlock | undefined {
 function stepOf(doc: Doc, block: FreeBlock | undefined): NodeBlock | undefined {
   if (block?.type === 'node') return block
   if (block?.type !== 'ink' || block.on === undefined) return undefined
-  const on = doc.block[block.on]
+  const on = doc.block.get(block.on)
   return on?.type === 'node' ? on : undefined
 }
 
@@ -191,8 +191,8 @@ function linksLive(links: readonly DrawnLink[], doc: Doc, boxes: ReadonlyMap<Id,
   return links.map((link) => {
     const [a, b] = [boxes.get(link.from), boxes.get(link.to)]
     if (!a && !b) return link
-    const from = doc.block[link.from] as NodeBlock
-    const to = doc.block[link.to] as NodeBlock
+    const from = doc.block.get(link.from) as NodeBlock
+    const to = doc.block.get(link.to) as NodeBlock
     const route = routeLink({ shape: from.shape, box: a ?? from }, { shape: to.shape, box: b ?? to }, link.flow, link.link.path)
     if (!link.label) return { ...link, route }
     const size = labelSize(link.link.label ?? '')
@@ -375,7 +375,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
         return
       }
       for (const id of change.changed) {
-        const block = change.doc.block[id]
+        const block = change.doc.block.get(id)
         if (block?.type === 'frame') frames.add(id)
         else if (block && 'parent' in block) frames.add(block.parent)
       }
@@ -388,7 +388,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
         if (!lastRecorded || !now) return
         const k = pxPerUnit(now.zoom)
         const ops = ids.flatMap((id) => {
-          const block = store.doc.block[id]
+          const block = store.doc.block.get(id)
           const drawn = desk.current?.querySelector(`.nw-frame[data-id="${CSS.escape(id)}"]`)
           const op = block?.type === 'frame' && drawn ? heightOp(block, drawn.getBoundingClientRect().height / k) : undefined
           return op ? [op] : []
@@ -443,7 +443,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     }
     return list
   }, [doc, selection, store])
-  const chosenKey = link && doc.block[link.from]?.type === 'node' && (doc.block[link.from] as NodeBlock).to?.some((one) => one.node === link.to) ? linkKey(link.from, link.to) : undefined
+  const chosenKey = link && doc.block.get(link.from)?.type === 'node' && (doc.block.get(link.from) as NodeBlock).to?.some((one) => one.node === link.to) ? linkKey(link.from, link.to) : undefined
 
   // A chosen link that is gone is let go.
   useEffect(() => {
@@ -474,7 +474,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     if (live.kind === 'size') boxes.set(live.id, live.box)
     else
       for (const id of live.ids) {
-        const block = doc.block[id]
+        const block = doc.block.get(id)
         if (block?.type === 'node') boxes.set(id, { x: block.x + live.dx, y: block.y + live.dy, w: block.w, h: block.h })
       }
     if (boxes.size === 0) return shown.lines
@@ -494,8 +494,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   const blocksDrawn = useMemo(() => {
     const inkOn = new Map<Id, InkBlock[]>()
     for (const id of shown.blocks) {
-      const block = doc.block[id]
-      if (block?.type === 'ink' && block.on !== undefined && doc.block[block.on]) inkOn.set(block.on, [...(inkOn.get(block.on) ?? []), block])
+      const block = doc.block.get(id)
+      if (block?.type === 'ink' && block.on !== undefined && doc.block.get(block.on)) inkOn.set(block.on, [...(inkOn.get(block.on) ?? []), block])
     }
     const drawInk = (block: InkBlock) => {
       const box = boxNow(block, live)
@@ -510,10 +510,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       )
     }
     return shown.blocks.map((id) => {
-      const block = doc.block[id]
+      const block = doc.block.get(id)
       // An area is drawn behind the links, with the others (areasDrawn).
       if (!block || !('page' in block) || block.type === 'area') return null
-      if (block.type === 'ink') return block.on !== undefined && doc.block[block.on] ? null : drawInk(block)
+      if (block.type === 'ink') return block.on !== undefined && doc.block.get(block.on) ? null : drawInk(block)
       const box = boxNow(block, live)
       if (block.type === 'node') {
         if (!overlaps(box, near)) return null
@@ -539,7 +539,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   const areasDrawn = useMemo(
     () =>
       shown.blocks.map((id) => {
-        const block = doc.block[id]
+        const block = doc.block.get(id)
         if (block?.type !== 'area') return null
         const box = boxNow(block, live)
         if (!overlaps(box, near) && naming !== id) return null
@@ -897,7 +897,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
         return
       }
       const inside = free.flatMap((id) => {
-        const block = store.doc.block[id]
+        const block = store.doc.block.get(id)
         // An area is chosen by its name or its edge, never by a box drawn over it: it lies behind what it holds.
         if (!block || !('page' in block) || block.type === 'area') return []
         const b = boxOf(block)
@@ -943,7 +943,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     /** The one step chosen, alone. */
     const oneStep = (): NodeBlock | undefined => {
       const blocks = store.selectionKind === 'objects' ? store.selection.blocks : []
-      const block = blocks.length === 1 ? store.doc.block[blocks[0]!] : undefined
+      const block = blocks.length === 1 ? store.doc.block.get(blocks[0]!) : undefined
       return block?.type === 'node' ? block : undefined
     }
     /** The one text box chosen: its paragraphs, or itself when it has none. */
@@ -963,7 +963,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       event.preventDefault()
       event.stopPropagation()
       const frameId = target.closest<HTMLElement>('.nw-frame')?.dataset.id
-      const frame = frameId === undefined ? undefined : store.doc.block[frameId]
+      const frame = frameId === undefined ? undefined : store.doc.block.get(frameId)
       ;(target as HTMLElement).blur?.()
       store.select({ blocks: frame?.type === 'frame' ? chosenIds(store.doc, frame) : [] }, 'objects')
       desk.current.focus({ preventScroll: true })
@@ -996,7 +996,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
         const step = oneStep()
         const box = step ? undefined : oneBox()
         const chosenBlocks = store.selectionKind === 'objects' ? store.selection.blocks : []
-        const area = chosenBlocks.length === 1 && store.doc.block[chosenBlocks[0]!]?.type === 'area' ? chosenBlocks[0] : undefined
+        const area = chosenBlocks.length === 1 && store.doc.block.get(chosenBlocks[0]!)?.type === 'area' ? chosenBlocks[0] : undefined
         if (step) typingStep.set(step.id)
         else if (chosenLink.value) linkWordsAsked.set(linkWordsAsked.value + 1)
         else if (box !== undefined) typeIn(box)
@@ -1012,7 +1012,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
         if (chosen) {
-          const from = store.doc.block[chosen.from]
+          const from = store.doc.block.get(chosen.from)
           if (from?.type === 'node') {
             const kept = (from.to ?? []).filter((one) => one.node !== chosen.to)
             run([{ op: 'update', id: from.id, set: { to: kept.length > 0 ? kept : null } }])
@@ -1050,7 +1050,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   // With an ink tool in hand, every press writes or erases: no corner sizes, and no point draws a link.
   const inking = isInkTool(tool)
   const alone = owners.length === 1 && owners[0]!.type !== 'ink' && !inking ? owners[0]! : undefined
-  const typed = typing === undefined ? undefined : doc.block[typing]
+  const typed = typing === undefined ? undefined : doc.block.get(typing)
 
   // The points where links join: on the chosen steps; on every step in view while the Step tool is in hand; on the step
   // a link being drawn would join. Never while the board is being moved or an ink tool is in hand, nor with the switch
@@ -1062,12 +1062,12 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     }
     if (tool === 'step')
       for (const id of shown.blocks) {
-        const block = doc.block[id]
+        const block = doc.block.get(id)
         if (block?.type === 'node' && overlaps(boxOf(block), near)) take(block)
       }
     for (const owner of owners) if (owner.type === 'node') take(owner)
     if (live?.kind === 'line' && live.target !== undefined) {
-      const target = doc.block[live.target]
+      const target = doc.block.get(live.target)
       if (target?.type === 'node') take(target)
     }
   }

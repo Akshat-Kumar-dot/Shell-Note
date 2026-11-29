@@ -23,10 +23,10 @@ import {
 import { PHYSICS } from './fixtures/index.js'
 
 function piece(text: string, doc: Doc = PHYSICS, block = 't2'): WordRange {
-  const start = plainText(parseInline((doc.block[block] as TextBlock).md)).indexOf(text)
+  const start = plainText(parseInline((doc.block.get(block) as TextBlock).md)).indexOf(text)
   return { block, start, end: start + text.length }
 }
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 const plain = (doc: Doc, id: string): string => plainText(parseInline(md(doc, id)))
 function scripted(replies: string[], caps: Partial<Caps> = {}): Model & { asked: CompleteRequest[] } {
   const asked: CompleteRequest[] = []
@@ -59,7 +59,7 @@ describe('a Select box', () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"here","kind":"text"}]}', 'or a pull'])
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: [], words: [piece('force')], here: box }, instruction: 'add "or a pull" after it', model, tier0: false })
     expect(plain(out.doc, 't2')).toBe('An object at rest stays at rest unless a force or a pull acts on it.')
-    expect((out.doc.block.f1 as Frame).kids).toEqual(['t1', 't2', 'm1'])
+    expect((out.doc.block.get('f1') as Frame).kids).toEqual(['t1', 't2', 'm1'])
     expect(model.asked[1]!.messages[1]!.content).toContain('CHOSEN WORDS\nforce\n')
   })
 
@@ -71,15 +71,15 @@ describe('a Select box', () => {
       model: scripted(['{"ops":[{"op":"insert","at":"here","kind":"table"}]}', '| Force | Unit |\n| --- | --- |\n| Weight | N |']),
       tier0: false,
     })
-    const kids = (out.doc.block.f1 as Frame).kids
+    const kids = (out.doc.block.get('f1') as Frame).kids
     expect(kids.slice(0, 2)).toEqual(['t1', 't2'])
-    expect(out.doc.block[kids[2]!]).toMatchObject({ type: 'table', rows: [['Force', 'Unit'], ['Weight', 'N']] })
+    expect(out.doc.block.get(kids[2]!)).toMatchObject({ type: 'table', rows: [['Force', 'Unit'], ['Weight', 'N']] })
     expect(kids[3]).toBe('m1')
   })
 
   it('on empty paper, fills the box', async () => {
     const out = await runEdit({ doc: PHYSICS, selection: { blocks: [], here: emptyPaper }, instruction: 'draw the steps here', model: scripted(['{"ops":[{"op":"insert","at":"here","kind":"diagram"}]}', 'flowchart LR\n  A --> B']) })
-    const diagram = Object.values(out.doc.block).find((b) => b.type === 'diagram')
+    const diagram = out.doc.block.list().find((b) => b.type === 'diagram')
     expect(diagram).toMatchObject({ page: 'p1', x: 2000, y: 23000, w: 8000, h: 3000, src: 'flowchart LR\n  A --> B' })
   })
 

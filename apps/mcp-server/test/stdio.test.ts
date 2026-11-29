@@ -14,6 +14,7 @@ import { PHYSICS } from '../../../packages/core/test/fixtures/index.js'
 import { contract } from '../src/contract.js'
 import { asked, nameOf, ownPlace } from '../src/main.js'
 import { NodeFiles } from '../src/nodeFiles.js'
+import { Blocks } from '@shellnote/core'
 
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -130,18 +131,18 @@ describe('the server program', () => {
       // The app, looking at its folder, has both.
       await app.sync()
       const now = (await app.open(note)).doc
-      expect((now.block.t1 as TextBlock).style).toEqual({ color: 'blue' })
-      const kids = (now.block.f1 as Frame).kids
-      expect(now.block[kids[2]!]).toMatchObject({ type: 'diagram', src: 'flowchart LR\n  A[Force] --> B[Acceleration]' })
+      expect((now.block.get('t1') as TextBlock).style).toEqual({ color: 'blue' })
+      const kids = (now.block.get('f1') as Frame).kids
+      expect(now.block.get(kids[2]!)).toMatchObject({ type: 'diagram', src: 'flowchart LR\n  A[Force] --> B[Acceleration]' })
 
       // The person changes t2; an edit made with the rev from before is refused, and t2 stays theirs.
       const mine = (await app.open(note)).doc
-      await app.exchange({ doc: { ...mine, block: { ...mine.block, t2: { ...(mine.block.t2 as TextBlock), md: 'Typed by the person.' } } }, since: mine, blob: () => undefined })
+      await app.exchange({ doc: { ...mine, block: Blocks.of({ ...mine.block.toJSON(), t2: { ...(mine.block.get('t2') as TextBlock), md: 'Typed by the person.' } }) }, since: mine, blob: () => undefined })
       const stale = await server.ask('tools/call', { name: 'edit_note', arguments: { note, rev: revOf(edited), ops: [{ op: 'rewrite', id: 't2', content: 'Written by an assistant.' }] } })
       expect(stale.result!.isError).toBe(true)
       expect(JSON.parse(text(stale))).toMatchObject({ error: 'stale' })
       await app.sync()
-      expect(((await app.open(note)).doc.block.t2 as TextBlock).md).toBe('Typed by the person.')
+      expect(((await app.open(note)).doc.block.get('t2') as TextBlock).md).toBe('Typed by the person.')
 
       // A tool that is not there, and arguments that do not fit, are answers too.
       const unknown = await server.ask('tools/call', { name: 'delete_everything', arguments: {} })
@@ -265,7 +266,7 @@ describe('a note kept as it was', () => {
       expect(back.lines[0]).toMatch(/^The note is as it was on /u)
       expect(back.stderr).toBe('')
       await app.sync()
-      expect(((await app.open(note)).doc.block.t2 as TextBlock).md).toBe((PHYSICS.block.t2 as TextBlock).md)
+      expect(((await app.open(note)).doc.block.get('t2') as TextBlock).md).toBe((PHYSICS.block.get('t2') as TextBlock).md)
 
       // The note from before it was brought back is kept too, and the log tells of both.
       const again = new Running([...args, '--copies'])

@@ -20,9 +20,9 @@ describe('removing chosen blocks', () => {
       { op: 'remove', id: 'mf' },
     ])
     const after = apply(MIXED, removalOps(MIXED, ['b1', 'b2'])).doc
-    expect(after.block.fb).toBeUndefined()
-    expect(after.block.b1).toBeUndefined()
-    expect((after.block.fa as Frame).kids).toHaveLength(14)
+    expect(after.block.get('fb')).toBeUndefined()
+    expect(after.block.get('b1')).toBeUndefined()
+    expect((after.block.get('fa') as Frame).kids).toHaveLength(14)
   })
 
   it('leaves out ids the note does not have', () => {
@@ -32,7 +32,7 @@ describe('removing chosen blocks', () => {
 
 describe('cutting the words a Select box holds', () => {
   // b1 reads "Right column: **summary**", in plain text "Right column: summary".
-  const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
+  const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
 
   it('cuts a piece out of a line with the space after it, keeping the formatting around it', () => {
     const after = apply(MIXED, removalOps(MIXED, [], [{ block: 'b1', start: 6, end: 13 }])).doc
@@ -56,8 +56,8 @@ describe('cutting the words a Select box holds', () => {
 
   it('removes a block left with no words, and leaves pieces of a block removed whole to that removal', () => {
     const emptied = apply(MIXED, removalOps(MIXED, [], [{ block: 'b1', start: 0, end: 21 }])).doc
-    expect(emptied.block.b1).toBeUndefined()
-    expect(emptied.block.fb).toBeDefined()
+    expect(emptied.block.get('b1')).toBeUndefined()
+    expect(emptied.block.get('fb')).toBeDefined()
     expect(removalOps(MIXED, ['b1'], [{ block: 'b1', start: 0, end: 5 }])).toEqual([{ op: 'remove', id: 'b1' }])
   })
 
@@ -70,11 +70,11 @@ describe('cutting the words a Select box holds', () => {
     store.select({ blocks: ['mf'], words: [{ block: 'b1', start: 6, end: 13 }], here: { page: 'w1', x: 0, y: 0, w: 100, h: 100 } }, 'objects')
     removeChosen(store)
     expect(md(store.doc, 'b1')).toBe('Right **summary**')
-    expect(store.doc.block.mf).toBeUndefined()
+    expect(store.doc.block.get('mf')).toBeUndefined()
     expect(store.selection).toEqual({ blocks: [] })
     store.undo()
     expect(md(store.doc, 'b1')).toBe(md(MIXED, 'b1'))
-    expect(store.doc.block.mf).toBeDefined()
+    expect(store.doc.block.get('mf')).toBeDefined()
   })
 })
 
@@ -96,11 +96,11 @@ describe('choosing', () => {
     expect(store.doc).toBe(MIXED)
     store.select({ blocks: ['p1', 'mf'] }, 'objects')
     removeChosen(store)
-    expect(store.doc.block.p1).toBeUndefined()
-    expect(store.doc.block.mf).toBeUndefined()
+    expect(store.doc.block.get('p1')).toBeUndefined()
+    expect(store.doc.block.get('mf')).toBeUndefined()
     // One undo step brings both back.
     store.undo()
-    expect(store.doc.block.p1).toBeDefined()
-    expect(store.doc.block.mf).toBeDefined()
+    expect(store.doc.block.get('p1')).toBeDefined()
+    expect(store.doc.block.get('mf')).toBeDefined()
   })
 })

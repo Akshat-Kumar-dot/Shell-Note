@@ -40,7 +40,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
       editable: !isInkTool(store.tool),
       extensions: frameExtensions({
         takenElsewhere: (id) => {
-          const block = store.doc.block[id]
+          const block = store.doc.block.get(id)
           return block ? !('parent' in block) || block.parent !== frameId : idTaken(store.doc, id)
         },
         newId: (alsoTaken) => newId((id) => idTaken(store.doc, id) || alsoTaken(id)),
@@ -69,7 +69,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
         // pipe table, unless the caret is in a table already or the clipboard
         // holds the table as HTML, which the editor reads itself.
         handlePaste: (view, event) => {
-          const kids = (store.doc.block[frameId] as Frame).kids.length
+          const kids = (store.doc.block.get(frameId) as Frame).kids.length
           const files = pictureFiles(event.clipboardData)
           if (files.length > 0) {
             void addPictures(store, files, { frame: frameId, at: caretIndex(view.state, kids) })
@@ -86,7 +86,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
           const files = moved ? [] : pictureFiles(event.dataTransfer)
           if (files.length === 0) return false
           const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })
-          const kids = (store.doc.block[frameId] as Frame).kids.length
+          const kids = (store.doc.block.get(frameId) as Frame).kids.length
           let at = kids
           if (pos) {
             const $pos = view.state.doc.resolve(pos.pos)
@@ -130,7 +130,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
     }
     const stop = store.subscribe((change) => {
       if (change.origin === frameId) return
-      const frameNow = change.doc.block[frameId] as Frame | undefined
+      const frameNow = change.doc.block.get(frameId) as Frame | undefined
       if (!frameNow) return
       const touched = change.changed.has(frameId) || frameNow.kids.some((id) => change.changed.has(id)) || [...editorIds()].some((id) => change.changed.has(id))
       if (touched) patch(editor, change.doc, frameId)
@@ -138,7 +138,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
     // Mark this frame's blocks while they are chosen as objects, and the words of its blocks a Select box holds.
     const showChosen = (): void => {
       const objects = store.selectionKind === 'objects'
-      const inFrame = (id: Id): boolean => (store.doc.block[id] as { parent?: Id } | undefined)?.parent === frameId
+      const inFrame = (id: Id): boolean => (store.doc.block.get(id) as { parent?: Id } | undefined)?.parent === frameId
       const blocks = objects ? store.selection.blocks.filter(inFrame) : []
       const words: [number, number][] = []
       for (const piece of objects ? (store.selection.words ?? []) : []) {
@@ -182,7 +182,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
       stopCaretByEditor()
       // Taken down while typed in, as React may do to set it up again: the next editor of this frame takes the caret.
       const head = editor.state.selection.$head
-      if (editor.isFocused && store.doc.block[frameId]) {
+      if (editor.isFocused && store.doc.block.get(frameId)) {
         store.focusRequest = head.depth > 0 ? { frame: frameId, block: head.node(1).attrs.id as Id, offset: head.depth === 1 ? head.parentOffset : 0 } : { frame: frameId }
       }
       if (frameEditors.get(frameId) === editor) frameEditors.delete(frameId)
@@ -222,7 +222,7 @@ function typingKey(ops: readonly Op[], transaction: Transaction): { key?: string
  * differs, so the caret, and anything typed elsewhere in the frame, stays.
  */
 export function patch(editor: Editor, doc: Doc, frameId: Id): void {
-  const frame = doc.block[frameId] as Frame
+  const frame = doc.block.get(frameId) as Frame
   const current = editor.state.doc
   // An empty frame and an editor showing only its empty paragraph already agree.
   if (frame.kids.length === 0 && current.childCount === 1 && current.firstChild?.type.name === 'textBlock' && current.firstChild.content.size === 0) return

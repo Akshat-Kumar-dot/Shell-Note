@@ -19,7 +19,7 @@ function boardOf(src: string): Doc {
   let count = 0
   return validateDoc(apply(doc, chartOps(doc, doc.pages[0]!, readFlowchart(src), () => `n${++count}`).ops).doc)
 }
-const node = (doc: Doc, id: Id): NodeBlock => doc.block[id] as NodeBlock
+const node = (doc: Doc, id: Id): NodeBlock => doc.block.get(id) as NodeBlock
 /** Ids for new nodes: m1, m2… */
 const namer = (): (() => Id) => {
   let count = 0
@@ -282,10 +282,10 @@ describe('one new step', () => {
     const after = step(BOARD, ops).doc
     const down = node(after, 'n3').y - node(BOARD, 'n3').y
     expect(down).toBeGreaterThan(0)
-    const [was, now] = [BOARD.block.k1 as Extract<Block, { type: 'ink' }>, after.block.k1 as Extract<Block, { type: 'ink' }>]
+    const [was, now] = [BOARD.block.get('k1') as Extract<Block, { type: 'ink' }>, after.block.get('k1') as Extract<Block, { type: 'ink' }>]
     expect([now.x - was.x, now.y - was.y]).toEqual([0, down])
     // The box of text beside the chart is no part of it, and stays.
-    expect(after.block.f1).toEqual(BOARD.block.f1)
+    expect(after.block.get('f1')).toEqual(BOARD.block.get('f1'))
   })
 
   it('is refused after a block that is no node, and for a node with no room for one more link', () => {

@@ -19,7 +19,7 @@ function t0(doc: Doc, selection: Selection, instruction: string): AiOp[] | undef
 }
 
 const words = (doc: Doc, block: string, text: string): NonNullable<Selection['range']> => {
-  const start = plainText(parseInline((doc.block[block] as TextBlock).md)).indexOf(text)
+  const start = plainText(parseInline((doc.block.get(block) as TextBlock).md)).indexOf(text)
   return { block, start, end: start + text.length }
 }
 

@@ -35,7 +35,7 @@ export function changeReport(before: Doc, after: Doc, drawnBefore?: ReadonlyMap<
     else if (prior.box && one.box && Math.abs(one.box.y - prior.box.y) >= MOVED) said.push(`${id} ${one.box.y > prior.box.y ? 'pushed down' : 'moved up'} ${mm(Math.abs(one.box.y - prior.box.y))} mm`)
     if (one.r !== prior.r) said.push(`${id} changed${one.words && one.words !== prior.words ? `: ${one.words}` : ''}`)
   }
-  for (const id of was.keys()) if (!is.has(id) && !after.block[id]) said.push(`${id} removed`)
+  for (const id of was.keys()) if (!is.has(id) && !after.block.get(id)) said.push(`${id} removed`)
   if (after.pages.length !== before.pages.length) said.push(`the note has ${after.pages.length} ${after.pages.length === 1 ? 'page' : 'pages'} now`)
   const overlapsBefore = pairs(old)
   const overlapsNow = pairs(now)
@@ -64,8 +64,8 @@ function boardThing(block: Block): string {
  */
 function boardReport(before: Doc, after: Doc): string | undefined {
   const said: string[] = []
-  for (const block of Object.values(after.block)) {
-    const prior = before.block[block.id]
+  for (const block of after.block.list()) {
+    const prior = before.block.get(block.id)
     if (!prior) {
       if (!('parent' in block)) said.push(`${block.id} new: ${boardThing(block)}`)
       continue
@@ -82,6 +82,6 @@ function boardReport(before: Doc, after: Doc): string | undefined {
     } else if ('page' in block && 'page' in prior && (prior.x !== block.x || prior.y !== block.y)) said.push(`${block.id} moved ${mm(Math.hypot(block.x - prior.x, block.y - prior.y))} mm`)
     else said.push(`${block.id} changed`)
   }
-  for (const id of Object.keys(before.block)) if (!after.block[id] && !('parent' in before.block[id]!)) said.push(`${id} removed`)
+  for (const id of before.block.ids()) if (!after.block.get(id) && !('parent' in before.block.get(id)!)) said.push(`${id} removed`)
   return said.length > 0 ? `changed: ${said.join(' · ')}` : undefined
 }

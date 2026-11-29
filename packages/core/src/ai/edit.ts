@@ -392,7 +392,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   /** The picture a content step reads: one being converted, or one that new things go next to (in a box, the one it ends with). */
   function pictureOf(op: AiOp): ImageBlock | undefined {
     const image = (alias: string | undefined): ImageBlock | undefined => {
-      const block = alias === undefined ? undefined : doc.block[aliases.id(alias)]
+      const block = alias === undefined ? undefined : doc.block.get(aliases.id(alias))
       return block?.type === 'image' ? block : undefined
     }
     if (op.op === 'convert') return op.ids.map(image).find((block) => block !== undefined)
@@ -406,7 +406,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     if (text === '') return 'The reply was empty. Write the content.'
     if (kind === 'diagram') {
       // A diagram being changed may keep the kind it has.
-      const changing = op.op === 'rewrite' ? doc.block[aliases.id(op.id)] : undefined
+      const changing = op.op === 'rewrite' ? doc.block.get(aliases.id(op.id)) : undefined
       const kept = changing?.type === 'diagram' ? diagramKind(changing.src) : undefined
       return diagramHint(text, kept) ?? (request.checks?.mermaid ? await request.checks.mermaid(text) : null)
     }
@@ -510,13 +510,13 @@ function neighbourOf(doc: Doc, op: AiOpOf<'insert'>, aliases: Aliases, selection
   if (op.at !== 'here') return op.ref === undefined ? undefined : aliases.id(op.ref)
   const here = selection.here
   if (!here || !('parent' in here)) return undefined
-  const frame = doc.block[here.parent]
+  const frame = doc.block.get(here.parent)
   return frame?.type === 'frame' ? (frame.kids[here.at - 1] ?? frame.kids[here.at]) : undefined
 }
 
 /** The role of a list item (bullet, numbered or to-do), so a new line can continue its list. */
 function listRole(doc: Doc, id: Id | undefined): Role | undefined {
-  const block = id === undefined ? undefined : doc.block[id]
+  const block = id === undefined ? undefined : doc.block.get(id)
   return block?.type === 'text' && (block.role === 'li' || block.role === 'oli' || block.role === 'todo') ? block.role : undefined
 }
 

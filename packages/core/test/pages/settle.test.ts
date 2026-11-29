@@ -22,6 +22,7 @@ import {
   type Stroke,
 } from '../../src/index.js'
 import { sameContent } from '../../src/sync/diff.js'
+import { Blocks } from '../../src/blocks.js'
 
 const A4 = { w: 21000, h: 29700 }
 const LINE = 27700
@@ -54,24 +55,24 @@ function note(pages: Page[], blocks: Block[]): Doc {
     rev: 0,
     pages: pages.map((p) => p.id),
     page: Object.fromEntries(pages.map((p) => [p.id, { ...p, free: [] as string[] }])),
-    block: {},
+    block: Blocks.of({}),
     asset: { a1b2c3d4: { mime: 'image/png', w: 400, h: 300, bytes: 4 } },
     rules: [],
   }
   for (const block of blocks) {
-    doc.block[block.id] = block
+    doc.block = doc.block.with(block)
     if ('page' in block) doc.page[block.page]!.free.push(block.id)
   }
   return validateDoc(doc)
 }
 
 /** The note after settling these blocks, and the operations. */
-function settled(doc: Doc, touched: string[] = Object.keys(doc.block)): { after: Doc; ops: ReturnType<typeof settle> } {
+function settled(doc: Doc, touched: string[] = doc.block.ids()): { after: Doc; ops: ReturnType<typeof settle> } {
   const ops = settle(doc, touched)
   return { after: ops.length === 0 ? doc : apply(doc, ops).doc, ops }
 }
 
-const at = (doc: Doc, id: string): FreeBlock => doc.block[id] as FreeBlock
+const at = (doc: Doc, id: string): FreeBlock => doc.block.get(id) as FreeBlock
 
 describe('a thing lying across a page line', () => {
   it('moves whole to the top of the next page’s writing area, and nothing else moves when there is room', () => {
@@ -150,7 +151,7 @@ describe('a thing lying across a page line', () => {
     const doc = note([page('p1')], [ink('t', 'p1', 3000, 5000, 200, 40000), ink('w', 'p1', 9000, 27000, 4000, 1500)])
     expect(settle(doc, ['t', 'w'])).toEqual(settle(doc, ['t', 'w']))
     const { after } = settled(doc, ['t', 'w'])
-    expect(settle(after, Object.keys(after.block))).toEqual([])
+    expect(settle(after, after.block.ids())).toEqual([])
   })
 
   it('is one change that undo takes back exactly', () => {
@@ -165,8 +166,8 @@ describe('something taller than a whole writing area', () => {
   it('is cut at the line when it is ink, the two parts meeting at the same point', () => {
     const doc = note([page('p1'), page('p2')], [ink('t', 'p1', 3000, 5000, 400, 30000)])
     const { after } = settled(doc, ['t'])
-    const top = after.block.t as InkBlock
-    const rest = Object.values(after.block).find((b): b is InkBlock => b.type === 'ink' && b.id !== 't')!
+    const top = after.block.get('t') as InkBlock
+    const rest = after.block.list().find((b): b is InkBlock => b.type === 'ink' && b.id !== 't')!
     expect(rest.page).toBe('p2')
     // The last point of the part above lies on the line; the first of the part below at the top of the next page.
     const lastAbove = top.strokes[0]!.pts.slice(-3)
@@ -183,7 +184,7 @@ describe('something taller than a whole writing area', () => {
     const doc = note([page('p1')], [ink('t', 'p1', 3000, 3000, 400, 70000)])
     const { after } = settled(doc, ['t'])
     expect(after.pages.length).toBeGreaterThanOrEqual(3)
-    for (const block of Object.values(after.block)) {
+    for (const block of after.block.list()) {
       if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
     }
   })
@@ -245,28 +246,28 @@ describe('settling any note', () => {
     fc.assert(
       fc.property(notes, (spec) => {
         const doc = make(spec)
-        const ops = settle(doc, Object.keys(doc.block))
+        const ops = settle(doc, doc.block.ids())
         const done = apply(doc, ops)
         const after = done.doc
         // Nothing lost: every block is still there, its kind and what it shows kept; ink only ever gains points.
         let before = 0
         let now = 0
-        for (const block of Object.values(doc.block)) {
-          const kept = after.block[block.id]
+        for (const block of doc.block.list()) {
+          const kept = after.block.get(block.id)
           expect(kept?.type).toBe(block.type)
           if (block.type === 'image') expect(kept).toMatchObject({ asset: block.asset })
           if (block.type === 'ink') before += block.strokes.reduce((n, s) => n + s.pts.length, 0)
         }
-        for (const block of Object.values(after.block)) if (block.type === 'ink') now += block.strokes.reduce((n, s) => n + s.pts.length, 0)
+        for (const block of after.block.list()) if (block.type === 'ink') now += block.strokes.reduce((n, s) => n + s.pts.length, 0)
         expect(now).toBeGreaterThanOrEqual(before)
         // No line runs through anything placed.
-        for (const block of Object.values(after.block)) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
+        for (const block of after.block.list()) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
         // Nothing is put over something it was not over before, as it lay then.
-        const free = Object.values(after.block).filter((b): b is FreeBlock => 'page' in b)
+        const free = after.block.list().filter((b): b is FreeBlock => 'page' in b)
         for (const a of free) {
           for (const b of free) {
             if (a.id >= b.id || a.page !== b.page || !strict(a, b)) continue
-            const was = [doc.block[a.id], doc.block[b.id]] as (FreeBlock | undefined)[]
+            const was = [doc.block.get(a.id), doc.block.get(b.id)] as (FreeBlock | undefined)[]
             if (!was[0] || !was[1] || (a.type === 'ink' && a.strokes !== (was[0] as InkBlock).strokes) || (b.type === 'ink' && b.strokes !== (was[1] as InkBlock).strokes)) continue
             if (a.w !== was[0].w || b.w !== was[1].w) continue
             expect(strict(was[0], was[1])).toBe(true)
@@ -274,10 +275,10 @@ describe('settling any note', () => {
           }
         }
         // Settled once is settled; and undo brings back the very note.
-        expect(settle(after, Object.keys(after.block))).toEqual([])
+        expect(settle(after, after.block.ids())).toEqual([])
         expect(sameContent(apply(after, done.inverse).doc, doc)).toBe(true)
         // A cut leaves each part's body within its band.
-        for (const block of Object.values(after.block)) if (block.type === 'ink') expect(bodyOf(block).h).toBeLessThanOrEqual(sized(after.page[block.page]!).h)
+        for (const block of after.block.list()) if (block.type === 'ink') expect(bodyOf(block).h).toBeLessThanOrEqual(sized(after.page[block.page]!).h)
       }),
       { numRuns: 400 },
     )

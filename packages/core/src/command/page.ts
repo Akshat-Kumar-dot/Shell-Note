@@ -78,14 +78,14 @@ function lineOf(block: Block, boxes: ReadonlyMap<string, Box> | undefined): stri
 
 /** The blocks placed on a page, top to bottom. */
 function placedOn(doc: Doc, page: string): Block[] {
-  return Object.values(doc.block)
+  return doc.block.list()
     .filter((block) => 'page' in block && block.page === page)
     .sort((a, b) => ('y' in a && 'y' in b ? a.y - b.y || a.x - b.x : 0))
 }
 
 /** What a page is about: its first heading, else the first words written on it. */
 function aboutOf(doc: Doc, page: string): string | undefined {
-  const texts = placedOn(doc, page).flatMap((block) => (block.type === 'frame' ? block.kids.map((kid) => doc.block[kid]) : [block])).filter((block): block is Extract<Block, { type: 'text' }> => block?.type === 'text' && block.md.trim() !== '')
+  const texts = placedOn(doc, page).flatMap((block) => (block.type === 'frame' ? block.kids.map((kid) => doc.block.get(kid)) : [block])).filter((block): block is Extract<Block, { type: 'text' }> => block?.type === 'text' && block.md.trim() !== '')
   const first = texts.find((block) => block.role === 'h1' || block.role === 'h2' || block.role === 'h3') ?? texts[0]
   return first ? short(first.md) : undefined
 }
@@ -108,7 +108,7 @@ export function blocksList(doc: Doc, only?: number, boxes?: ReadonlyMap<string, 
       out.push(`  ${lineOf(block, boxes)}`)
       if (block.type !== 'frame') continue
       for (const kid of block.kids) {
-        const child = doc.block[kid]
+        const child = doc.block.get(kid)
         if (child) out.push(`    ${lineOf(child, boxes)}`)
       }
     }
@@ -147,7 +147,7 @@ const tidy = (text: string): string => text.replace(/\s+/gu, ' ').trim().toLower
 function nearIds(written: string, doc: Doc): string[] {
   const wrong = written.toLowerCase()
   const most = Math.max(1, Math.min(2, Math.floor(written.length / 3)))
-  return Object.keys(doc.block)
+  return doc.block.ids()
     .map((id) => ({ id, d: distance(wrong, id.toLowerCase()) }))
     .filter(({ d }) => d <= most)
     .sort((a, b) => a.d - b.d)
@@ -160,9 +160,9 @@ function nearIds(written: string, doc: Doc): string[] {
  * Never a guess: words two blocks share are refused with each one's id, and words none has with the closest.
  */
 export function blockOf(doc: Doc, written: string): string {
-  if (doc.block[written]) return written
+  if (doc.block.get(written)) return written
   const wanted = tidy(written)
-  const said = Object.values(doc.block).flatMap((block) => {
+  const said = doc.block.list().flatMap((block) => {
     const words = wordsOf(block)
     return words === undefined ? [] : [{ block, words: tidy(words) }]
   })
@@ -178,18 +178,18 @@ export function blockOf(doc: Doc, written: string): string {
 /** The page a block is on: its own, or its frame's. */
 function pageOf(doc: Doc, block: Block): string | undefined {
   if ('page' in block) return block.page
-  const parent = doc.block[block.parent]
+  const parent = doc.block.get(block.parent)
   return parent && 'page' in parent ? parent.page : undefined
 }
 
 /** One block in full: what and where it is (its page, its frame, its box), when it last changed, then all its data. */
 export function blockDetail(doc: Doc, written: string, boxes?: ReadonlyMap<string, Box>): string {
-  const block = doc.block[blockOf(doc, written)]!
+  const block = doc.block.get(blockOf(doc, written))!
   const page = pageOf(doc, block)
   const where: string[] = []
   if (page) where.push(`page ${doc.pages.indexOf(page) + 1} (${page})`)
   if ('parent' in block) {
-    const parent = doc.block[block.parent]
+    const parent = doc.block.get(block.parent)
     if (parent?.type === 'frame') where.push(`in frame ${parent.id}, block ${parent.kids.indexOf(block.id) + 1} of ${parent.kids.length}`)
   }
   const box = boxOf(block, boxes)

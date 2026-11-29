@@ -22,7 +22,7 @@ export type ChildDraft = Draft<ChildBlock>
  * their content: the editor does not change them.
  */
 export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op[] {
-  const frame = doc.block[frameId] as Frame | undefined
+  const frame = doc.block.get(frameId) as Frame | undefined
   if (frame?.type !== 'frame') throw new Error(`${frameId} is not a frame`)
   const ops: Op[] = []
   const wanted = new Set(next.map((draft) => draft.id))
@@ -36,7 +36,7 @@ export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op
   next.forEach((draft, i) => {
     const at = kids.indexOf(draft.id)
     if (at === i) return
-    if (at === -1 && doc.block[draft.id] === undefined) {
+    if (at === -1 && doc.block.get(draft.id) === undefined) {
       ops.push({ op: 'add', block: { ...draft, r: 0, parent: frameId } as Block, at: i })
     } else {
       ops.push({ op: 'move', id: draft.id, to: { parent: frameId, at: i } })
@@ -46,7 +46,7 @@ export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op
   })
 
   for (const draft of next) {
-    const old = doc.block[draft.id]
+    const old = doc.block.get(draft.id)
     if (old?.type === 'table' && draft.type === 'table') {
       const set: Record<string, unknown> = {}
       if (JSON.stringify(draft.rows) !== JSON.stringify(old.rows)) set.rows = draft.rows

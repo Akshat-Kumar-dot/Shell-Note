@@ -51,11 +51,11 @@ export function askPrompt(doc: Doc, selection: Selection, question: string): str
   // Asking reads, so the model sees more of each block than an edit shows.
   if (aliases.selected.length > 0) {
     lines.push('SELECTED')
-    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words, 150) : blockLine(doc.block[id]!, 2000)}`)
+    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words, 150) : blockLine(doc.block.get(id)!, 2000)}`)
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block[near.id]!, 200)}`)
+    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 200)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   lines.push('QUESTION', question.trim())

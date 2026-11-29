@@ -13,6 +13,7 @@ import {
   type Block,
   type BlockType,
   type Doc,
+  type PlainDoc,
 } from '../schema/doc.js'
 import { has, isRecord } from '../util.js'
 import { ValidationError, zodHint } from './errors.js'
@@ -108,10 +109,11 @@ const Envelope = z.strictObject({
 })
 
 /** Check the shape of a whole document, entry by entry. */
-export function checkDocShape(value: unknown): Doc {
+export function checkDocShape(value: unknown): PlainDoc {
   parseWith(Envelope, value, 'Document')
-  const doc = value as Doc
+  const doc = value as PlainDoc
   for (const page of Object.values(doc.page)) checkPage(page)
+  // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   for (const block of Object.values(doc.block)) checkBlock(block)
   for (const [hash, asset] of Object.entries(doc.asset)) checkAsset(asset, hash)
   return doc

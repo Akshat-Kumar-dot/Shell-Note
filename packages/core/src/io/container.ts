@@ -62,6 +62,7 @@ export function fromFiles(files: Readonly<Record<string, string>>): Doc {
     const path = `pages/${pageId as string}.json`
     const file = readJson(files, path)
     if (!isRecord(file) || !isRecord(file.block)) throw new ValidationError('bad_doc', `${path} must hold an object with a "block" map.`)
+    // eslint-disable-next-line no-restricted-syntax -- a page file as data: its blocks one plain object
     for (const [id, value] of Object.entries(file.block)) {
       if (!Id.safeParse(id).success) throw new ValidationError('bad_doc', `${path} holds a block with the invalid id ${JSON.stringify(id)}.`)
       if (has(block, id)) throw new ValidationError('bad_doc', `Block ${id} is stored twice, in ${storedIn.get(id)} and ${path}.`)
@@ -74,7 +75,7 @@ export function fromFiles(files: Readonly<Record<string, string>>): Doc {
   const { page, asset, ...rest } = head
   const doc = parseDoc({ ...rest, page, block, asset })
   for (const [id, path] of storedIn) {
-    const on = pageOf(doc, doc.block[id]!)
+    const on = pageOf(doc, doc.block.get(id)!)
     if (path !== `pages/${on}.json`) throw new ValidationError('bad_doc', `Block ${id} is stored in ${path}, but it is on page ${on}.`)
   }
   return doc
@@ -104,7 +105,7 @@ export function pack(doc: Doc, assets: Readonly<Record<string, Uint8Array>> = {}
     const bytes = has(assets, hash) ? assets[hash] : undefined
     // Images and videos are compressed already, so they are stored as they are.
     if (bytes) zip[`assets/${hash}`] = [bytes, { level: 0 }]
-    else if (Object.values(doc.block).some((b) => b.type === 'image' && b.asset === hash) || doc.media?.some((m) => m.kind === 'file' && m.asset === hash) || Object.values(doc.block).some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === hash))) {
+    else if (doc.block.list().some((b) => b.type === 'image' && b.asset === hash) || doc.media?.some((m) => m.kind === 'file' && m.asset === hash) || doc.block.list().some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === hash))) {
       throw new ValidationError('bad_doc', `Asset ${hash} has no bytes to save. Load it before saving.`)
     }
   }
@@ -167,14 +168,14 @@ function entryLines(entries: readonly (readonly [string, unknown])[]): string {
 /** The blocks on a page, in its stacking order, each frame followed by its children. */
 function blocksOnPage(doc: Doc, free: readonly string[]): Block[] {
   return free.flatMap((id) => {
-    const block = doc.block[id]!
-    return block.type === 'frame' ? [block, ...block.kids.map((kid) => doc.block[kid]!)] : [block]
+    const block = doc.block.get(id)!
+    return block.type === 'frame' ? [block, ...block.kids.map((kid) => doc.block.get(kid)!)] : [block]
   })
 }
 
 function pageOf(doc: Doc, block: Block): string {
   if ('page' in block) return block.page
-  const frame = doc.block[block.parent]
+  const frame = doc.block.get(block.parent)
   return frame && 'page' in frame ? frame.page : ''
 }
 

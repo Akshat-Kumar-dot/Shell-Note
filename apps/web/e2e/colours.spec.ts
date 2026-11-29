@@ -11,8 +11,8 @@ type Block = { md?: string; style?: { color?: string } }
 function first(page: Page): Promise<Block> {
   return page.evaluate(() => {
     const doc = window.__shellnote!.doc
-    const frame = doc.block[doc.page[doc.pages[0]!]!.free[0]!] as unknown as { kids: string[] }
-    return doc.block[frame.kids[0]!] as unknown as Block
+    const frame = doc.block.get(doc.page[doc.pages[0]!]!.free[0]!) as unknown as { kids: string[] }
+    return doc.block.get(frame.kids[0]!) as unknown as Block
   })
 }
 

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply, fromFiles, migrate, parseDoc, SCHEMA_VERSION, toFiles, validateDoc, type Block, type Doc, type Stroke } from '../src/index.js'
 import { PHYSICS } from './fixtures/index.js'
-import { expectError } from './helpers.js'
+import { asJson, expectError } from './helpers.js'
 
 const stroke = (extra: Partial<Stroke> = {}): Stroke => ({ pts: [0, 0, 128, 500, 40, 140], color: 'ink', width: 'm', ...extra })
 
@@ -19,7 +19,7 @@ describe('file format version 3', () => {
   })
 
   it('opens a version 2 note unchanged but for its version', () => {
-    const old = { ...structuredClone(PHYSICS), v: 2 }
+    const old = { ...asJson(PHYSICS), v: 2 }
     const opened = parseDoc(old)
     expect(opened).toEqual({ ...PHYSICS, v: SCHEMA_VERSION })
   })
@@ -33,7 +33,7 @@ describe('file format version 3', () => {
     )
     expect(validateDoc(doc)).toBe(doc)
     const back = fromFiles(toFiles(doc))
-    expect(back.block.k9).toEqual(doc.block.k9)
+    expect(back.block.get('k9')).toEqual(doc.block.get('k9'))
   })
 
   it('refuses what a stroke cannot hold', () => {
@@ -68,7 +68,7 @@ describe("a note's own pen switches", () => {
   })
 
   it('make an older app say to update it', () => {
-    expectError(() => migrate({ ...structuredClone(PHYSICS), v: SCHEMA_VERSION + 1 }), 'too_new', /Update the app/)
+    expectError(() => migrate({ ...asJson(PHYSICS), v: SCHEMA_VERSION + 1 }), 'too_new', /Update the app/)
   })
 })
 
@@ -108,9 +108,9 @@ describe("the videos beside a note, their marks, and the video time on strokes (
 
   it('keeps on each stroke which video it was written beside and when, from and to', () => {
     const doc = withInk(stroke({ vt: { m: 'vid00001', t: 7512 } }))
-    expect(fromFiles(toFiles(doc)).block.k9).toEqual(doc.block.k9)
+    expect(fromFiles(toFiles(doc)).block.get('k9')).toEqual(doc.block.get('k9'))
     const both = withInk(stroke({ vt: { m: 'vid00001', t: 7512, e: 7530 } }))
-    expect(fromFiles(toFiles(both)).block.k9).toEqual(both.block.k9)
+    expect(fromFiles(toFiles(both)).block.get('k9')).toEqual(both.block.get('k9'))
     expect(() => withInk(stroke({ vt: { m: 'vid00001', t: 7512, e: 7512 } }))).toThrow()
   })
 })

@@ -7,15 +7,15 @@ import { EditorStore } from '../src/index.js'
 
 function note(): { doc: Doc; frame: string } {
   const start = createDoc({ title: 'Trip' })
-  const frame = Object.keys(start.block)[0]!
+  const frame = start.block.ids()[0]!
   const ops: Op[] = [
     ['a', 'Pack the tent.'],
     ['b', 'Leave on Friday.'],
   ].map(([id, md]) => ({ op: 'add', block: { id: id!, r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md: md! } }))
   return { doc: apply(start, ops).doc, frame }
 }
-const md = (doc: Doc, id: string): string => (doc.block[id] as TextBlock).md
-const kids = (doc: Doc, frame: string): string[] => (doc.block[frame] as Frame).kids
+const md = (doc: Doc, id: string): string => (doc.block.get(id) as TextBlock).md
+const kids = (doc: Doc, frame: string): string[] => (doc.block.get(frame) as Frame).kids
 
 describe('a change from elsewhere, into the open note', () => {
   it('goes in beside what was typed here, as no undo step', () => {
@@ -79,17 +79,17 @@ describe('a change from elsewhere, into the open note', () => {
     store.apply([{ op: 'update', id: 'a', set: { role: 'h2' } }])
     const theirs = apply(doc, [{ op: 'update', id: 'b', set: { md: 'Leave on Sunday.' } }]).doc
     store.absorb(doc, theirs)
-    const words = (): string[] => Object.values(store.doc.block).flatMap((block) => (block.type === 'text' ? [block.md] : []))
+    const words = (): string[] => store.doc.block.list().flatMap((block) => (block.type === 'text' ? [block.md] : []))
     // Both paragraphs are kept, the other device's as a copy.
     expect(words()).toEqual(expect.arrayContaining(['Leave on Saturday.', 'Leave on Sunday.']))
     store.undo()
-    expect(store.doc.block.a).toMatchObject({ role: 'h1' })
+    expect(store.doc.block.get('a')).toMatchObject({ role: 'h1' })
     store.undo()
     // The person's own change is taken back; the other device's words stay.
     expect(md(store.doc, 'b')).toBe('Leave on Friday.')
     expect(words()).toContain('Leave on Sunday.')
     store.undo()
-    expect(store.doc.block.a).toMatchObject({ role: 'p' })
+    expect(store.doc.block.get('a')).toMatchObject({ role: 'p' })
     expect(store.canUndo).toBe(false)
   })
 })
