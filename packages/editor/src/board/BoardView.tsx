@@ -220,7 +220,8 @@ function joinPoint(doc: Doc, joining: Joining, onto: Id): Point | undefined {
 /** A drag under way. */
 type Drag =
   | { kind: 'pan'; pointer: number; x: number; y: number; camera: Camera }
-  | { kind: 'move'; pointer: number; x: number; y: number; owners: FreeBlock[]; lead: Box; going: boolean }
+  /** `alone`: what one of several chosen, pressed, chooses by itself when let go without moving (a click, not a drag). */
+  | { kind: 'move'; pointer: number; x: number; y: number; owners: FreeBlock[]; lead: Box; going: boolean; alone?: Id[] }
   | { kind: 'size'; pointer: number; x: number; y: number; block: FreeBlock; corner: Corner }
   | { kind: 'box'; pointer: number; x: number; y: number; start: Point; going: boolean; shift: boolean; before: Id[] }
   | { kind: 'draw'; pointer: number; x: number; y: number; start: Point; going: boolean }
@@ -754,7 +755,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       return
     }
 
-    // A block: chosen, and what is chosen moves with the drag.
+    // A block: chosen, and what is chosen moves with the drag. One of several chosen keeps them all chosen while it is
+    // pressed, so that a drag moves them all; let go without moving, it is chosen alone.
     if (block) {
       chosenLink.set(undefined)
       const ids = chosenIds(doc, block)
@@ -767,7 +769,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       // A finger on a block not chosen yet chooses it, and a drag then moves the board: only what is chosen moves.
       if (event.pointerType === 'touch' && !already) return pan()
       const moving = already ? owners : [block]
-      return begin({ kind: 'move', pointer: event.pointerId, x: event.clientX, y: event.clientY, owners: moving, lead: boxOf(block), going: false })
+      return begin({ kind: 'move', pointer: event.pointerId, x: event.clientX, y: event.clientY, owners: moving, lead: boxOf(block), going: false, ...(already && owners.length > 1 ? { alone: ids } : {}) })
     }
 
     // The bare board: a finger moves it; the mouse and the pen draw a box that chooses what lies wholly inside.
@@ -856,7 +858,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
     setLive(undefined)
     if (event.type === 'pointercancel' || !store) return
     if (d.kind === 'move' && shown?.kind === 'move') run(movesOf(store.doc, d.owners, shown.dx, shown.dy))
-    else if (d.kind === 'size' && shown?.kind === 'size') {
+    else if (d.kind === 'move') {
+      // A click on one of several chosen: that one alone, so that what comes next (a key, a button, the AI) is for it.
+      if (!d.going && d.alone) store.select({ blocks: d.alone }, 'objects')
+    } else if (d.kind === 'size' && shown?.kind === 'size') {
       const ops: Op[] = []
       const from = boxOf(d.block)
       if (shown.box.x !== from.x || shown.box.y !== from.y || shown.box.w !== from.w || shown.box.h !== from.h) {
