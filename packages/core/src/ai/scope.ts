@@ -6,6 +6,7 @@
 // Compiling already keeps to this by construction. This is the second line:
 // a mistake in code, or a reply that slipped through, is refused here before
 // the note changes.
+import { linksPast, type Gone } from '../board/bridge.js'
 import { lettersOf } from '../markdown/range.js'
 import { isEndless, type Block, type Doc, type Frame, type Id, type Link } from '../schema/doc.js'
 import { same as sameValue } from '../sync/diff.js'
@@ -32,6 +33,8 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
   for (const id of new Set([...before.block.ids(), ...after.block.ids()])) {
     const old = before.block.get(id)
     const now = after.block.get(id)
+    // A block no change touched is the very same object in both: nothing to compare.
+    if (old === now) continue
     if (old && now) {
       if (same(old, now) || whole.has(id)) continue
       if (madeRoom(old, now, before, after)) continue
@@ -68,9 +71,9 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
 
 /**
  * On a board, what code does around a step that comes or goes (v1.2): steps, and the ink on them, moved aside to make
- * room; a link to a step that went, gone; a link to a new step, and a link that now runs through new steps to where
- * it ran before (a step put between two). Never a step's words, shape or colour, nor where its links lead among the
- * steps that stay.
+ * room; a link to a step that went, gone, or run on to where that step led (board/bridge.ts, as taking a step out
+ * does); a link to a new step, and a link that now runs through new steps to where it ran before (a step put between
+ * two). Never a step's words, shape or colour, nor where its links lead among the steps that stay.
  */
 function madeRoom(old: Block, now: Block, before: Doc, after: Doc): boolean {
   if (old.type !== now.type || (old.type !== 'node' && old.type !== 'ink') || !('page' in now) || old.page !== now.page) return false
@@ -85,12 +88,17 @@ function madeRoom(old: Block, now: Block, before: Doc, after: Doc): boolean {
       if (through?.type !== 'node' || seen.has(through.id)) return []
       return among(through.to, new Set([...seen, through.id])).map((onward) => ({ ...link, node: onward.node }))
     })
-  const kept = (block: Block): Record<string, unknown> => {
+  const kept = (block: Block, links = block.type === 'node' ? block.to : undefined): Record<string, unknown> => {
     const rest: Record<string, unknown> = { ...block, r: 0, x: 0, y: 0 }
-    if (block.type === 'node') rest.to = among(block.to, new Set())
+    if (block.type === 'node') rest.to = among(links, new Set())
     return rest
   }
-  return sameValue(kept(old), kept(now))
+  if (sameValue(kept(old), kept(now))) return true
+  const gone: Gone = (id) => {
+    const step = after.block.get(id) === undefined ? before.block.get(id) : undefined
+    return step?.type === 'node' ? step : undefined
+  }
+  return old.type === 'node' && sameValue(kept(old, linksPast(old.id, old.to ?? [], gone)), kept(now))
 }
 
 /** A block the same, apart from the revision it was last changed in. */

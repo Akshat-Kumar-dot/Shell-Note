@@ -3,7 +3,7 @@
 // place; what makes no sense on a step is refused with what to do instead. And on a note of pages, and for the app's
 // own models, nothing of it is offered.
 import { describe, expect, it } from 'vitest'
-import { allowedOps, apply, editById, outline, outsideScope, parseReply, replyJsonSchema, validateDoc, ValidationError, type Aliases, type Doc, type NodeBlock, type Scope } from '../../src/index.js'
+import { allowedOps, apply, editById, outline, outsideScope, parseReply, replyJsonSchema, validateDoc, ValidationError, type Aliases, type Doc, type NodeBlock, type Op, type Scope } from '../../src/index.js'
 import { BOARD, PHYSICS } from '../fixtures/index.js'
 
 const edit = (doc: Doc, ops: unknown, baseRev = doc.rev): Doc => {
@@ -203,6 +203,17 @@ describe('the scope rule on a board', () => {
     expect(outsideScope(BOARD, reworded, { blocks: ['n2'] }, only(['n2']))).toMatch(/Only what is selected may change/u)
     const reshaped = apply(BOARD, [{ op: 'update', id: 'n1', set: { shape: 'diamond' } }]).doc
     expect(outsideScope(BOARD, reshaped, { blocks: ['n2'] }, only(['n2']))).toMatch(/Only what is selected may change/u)
+  })
+
+  it('lets a step taken out leave the step before it joined to where it led, or a gap, and nowhere else', () => {
+    const check = (ops: Op[]): string | null => outsideScope(BOARD, apply(BOARD, ops).doc, { blocks: ['n2'] }, only(['n2']))
+    expect(check([{ op: 'update', id: 'n1', set: { to: [{ node: 'n3' }] } }, { op: 'remove', id: 'n2' }])).toBeNull()
+    expect(check([{ op: 'remove', id: 'n2' }])).toBeNull()
+    const away = /Only what is selected may change/u
+    // Led elsewhere, or with words it did not have, or across a step that stays.
+    expect(check([{ op: 'update', id: 'n1', set: { to: [{ node: 'n4' }] } }, { op: 'remove', id: 'n2' }])).toMatch(away)
+    expect(check([{ op: 'update', id: 'n1', set: { to: [{ node: 'n3', label: 'yes' }] } }, { op: 'remove', id: 'n2' }])).toMatch(away)
+    expect(check([{ op: 'update', id: 'n1', set: { to: [{ node: 'n3' }] } }])).toMatch(away)
   })
 })
 
