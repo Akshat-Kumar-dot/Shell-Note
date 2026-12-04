@@ -1,7 +1,9 @@
 // A board on the screen: made by its command, a flowchart drawn on it by board.draw, its steps and links drawn; the
 // whole board in view, from the board's row and from the Zoom menu; a step chosen and moved, its middle on a dot of the
 // paper and its links coming with it, placed freely with Alt held, sized from a corner and moved by the arrow keys,
-// each undone, and let go with Escape; a link and a step taken out, each undone; zoom about the pointer with Ctrl and
+// each undone, and let go with Escape; two chosen moved by a drag of one, and a click on one choosing it alone; a link
+// and a step taken out, each undone, a step that led one way leaving the step before it joined to the step after it;
+// zoom about the pointer with Ctrl and
 // the wheel; the board moved with Space held and by the wheel; the view found again where it was left; and far out,
 // words too small to read drawn as grey bars. Made with
 // the mouse and the keys: steps drawn with the Step tool and their words typed in place, Tab, links drawn by a drag (to
@@ -176,6 +178,28 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   await page.keyboard.press('Escape')
   await expect(board.locator('.nw-chosen')).toHaveCount(0)
 
+  // Two steps chosen, the second with Shift: a drag of one moves both; then a click on one, let go without moving,
+  // chooses it alone; Undo puts both back.
+  const write = board.locator('.nw-step', { hasText: 'Write the draft' })
+  const writeLeft = (): Promise<string> => write.evaluate((el) => (el as HTMLElement).style.left)
+  const wasWrite = await writeLeft()
+  await review.locator('path').click()
+  await write.locator('path').click({ modifiers: ['Shift'] })
+  await expect(board.locator('.nw-chosen')).toHaveCount(2)
+  const both = await middleOf(review.locator('path'))
+  await drag(page, both, { x: both.x - 150, y: both.y + 10 })
+  await expect.poll(left).not.toBe(was.left)
+  await expect.poll(writeLeft).not.toBe(wasWrite)
+  await expect(board.locator('.nw-chosen')).toHaveCount(2)
+  await review.locator('path').click()
+  await expect(board.locator('.nw-chosen')).toHaveCount(1)
+  expect(await page.evaluate(() => [...window.__shellnote!.store.selection.blocks])).toEqual([id])
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(left).toBe(was.left)
+  await expect.poll(writeLeft).toBe(wasWrite)
+  await page.keyboard.press('Escape')
+  await expect(board.locator('.nw-chosen')).toHaveCount(0)
+
   // A link chosen by its words and taken out with Delete; a step taken out, its links with it; each undone.
   await board.locator('.nw-link-words', { hasText: 'no' }).locator('rect').click()
   await expect(board.locator('.nw-link[data-chosen]')).toHaveCount(1)
@@ -189,6 +213,19 @@ test('a board shows its flowchart, its steps are chosen, moved and taken out, an
   await expect(board.locator('.nw-link')).toHaveCount(4)
   await row.getByRole('button', { name: 'Undo' }).click()
   await expect(steps).toHaveCount(5)
+
+  // A step that led one way taken out: the step before it leads on to where it led, in the same undo step.
+  const joined = board.locator(`.nw-link[data-from="${await write.getAttribute('data-id')}"][data-to="${await board.locator('.nw-step[data-shape="diamond"]').getAttribute('data-id')}"]`)
+  await expect(joined).toHaveCount(0)
+  await review.locator('path').click()
+  await page.keyboard.press('Delete')
+  await expect(steps).toHaveCount(4)
+  await expect(board.locator('.nw-link')).toHaveCount(4)
+  await expect(joined).toHaveCount(1)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect(steps).toHaveCount(5)
+  await expect(board.locator('.nw-link')).toHaveCount(5)
+  await expect(joined).toHaveCount(0)
 
   // Ctrl and the wheel zoom about the pointer: the step under it stays under it, and grows.
   const start = board.locator('.nw-step', { hasText: 'Start' }).locator('path')
