@@ -8,8 +8,10 @@
 // - Settings keep an OpenRouter key without showing it, and the key is never
 //   in the note, the library, the log or an error message.
 // - The benchmark's recorded replies, replayed through the app, end as the benchmark did.
+// - On a board, a flowchart asked for is drawn as steps where the person is looking, and chosen; a step added after
+//   another, a step's shape and a link are code's, with no model.
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page, type Route } from './fixtures.js'
+import { expect, test, type Locator, type Page, type Route } from './fixtures.js'
 import { chooseTool, noteMenu, openPart, openVideoMenu } from './shell.js'
 
 test.use({ viewport: { width: 1280, height: 1200 } })
@@ -941,4 +943,152 @@ test('on the scratch pad, what the AI makes waits under Output’s Made until pu
   // Taken off the pad.
   await flow.getByRole('button', { name: 'Take away a push' }).click()
   await expect(page.locator('.nw-made-item')).toHaveCount(1)
+})
+
+// ----- on a board ------------------------------------------------------------------
+
+/** Lines typed into the terminal, which is then closed, so it covers nothing. */
+async function terminal(page: Page, ...lines: string[]): Promise<void> {
+  await page.keyboard.press('Control+Shift+P')
+  const box = page.getByRole('textbox', { name: 'Terminal line' })
+  const outputs = page.locator('.nw-terminal-out')
+  for (const line of lines) {
+    const before = await outputs.count()
+    await box.fill(line)
+    await box.press('Enter')
+    await expect(outputs).toHaveCount(before + 1)
+  }
+  await box.press('Escape')
+}
+
+/** A new board on the screen. */
+async function newBoard(page: Page, name: string): Promise<Locator> {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, `note.new type=board name="${name}"`)
+  const board = page.locator('div.nw-board')
+  await expect(board).toBeVisible()
+  return board
+}
+
+type Rect = { x: number; y: number; width: number; height: number }
+/** A block placed on the board, as the note has it. */
+type Placed = { x: number; y: number; w: number; h: number }
+
+/** The box round everything a locator shows on the screen. */
+async function around(locator: Locator): Promise<Rect> {
+  const boxes = (await Promise.all((await locator.all()).map((each) => each.boundingBox()))).map((box) => box!)
+  const [left, top] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))]
+  return { x: left, y: top, width: Math.max(...boxes.map((b) => b.x + b.width)) - left, height: Math.max(...boxes.map((b) => b.y + b.height)) - top }
+}
+
+/** Whether a box's middle is within `by` pixels of another's. */
+const sameMiddle = (a: Rect, b: Rect, by: number): boolean => Math.abs(a.x + a.width / 2 - (b.x + b.width / 2)) < by && Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) < by
+
+/** A model's flowchart of making tea: four steps, one a decision, four links. */
+const TEA = 'flowchart TD\n  A([Boil the water]) --> B[Pour it on the tea]\n  B --> C{Strong enough?}\n  C -->|yes| D([Drink])\n  C -->|no| B'
+const teaModel = (page: Page): Promise<Body[]> => fakeModel(page, (body) => (choosing(body) ? JSON.stringify({ ops: [{ op: 'insert', at: 'here', kind: 'flowchart' }] }) : TEA))
+
+test('on a board, the AI box makes a flowchart in the middle of the view, chosen; code adds a step after one, the caret in its words, and shapes and links it, with no model', async ({ page }) => {
+  const calls = await teaModel(page)
+  const board = await newBoard(page, 'Tea')
+  const steps = board.locator('.nw-step')
+  const box = page.getByRole('dialog', { name: 'AI' })
+  const field = box.getByRole('textbox')
+  const chosen = (): Promise<string[]> => page.evaluate(() => [...window.__shellnote!.store.selection.blocks])
+  const id = async (step: Locator): Promise<string> => (await step.getAttribute('data-id'))!
+  const link = async (from: Locator, to: Locator): Promise<Locator> => board.locator(`.nw-link[data-from="${await id(from)}"][data-to="${await id(to)}"]`)
+
+  // Nothing chosen: Ctrl+K, and the flowchart is drawn where the person is looking, its steps chosen, one undo step.
+  await page.keyboard.press('Control+k')
+  await expect(field).toHaveAttribute('placeholder', /a flowchart of making tea/u)
+  await field.fill('a flowchart of making tea')
+  await field.press('Enter')
+  await expect(page.locator('.nw-ai-toast')).toContainText('fake-model')
+  await expect(steps).toHaveCount(4)
+  await expect(board.locator('.nw-link')).toHaveCount(4)
+  await expect(board.locator('.nw-step[data-shape="diamond"]')).toHaveText('Strong enough?')
+  expect(calls).toHaveLength(2)
+  expect(sameMiddle(await around(steps), (await board.boundingBox())!, 20)).toBe(true)
+  for (const step of await steps.all()) await expect(step).toBeInViewport()
+  expect((await chosen()).sort()).toEqual((await Promise.all((await steps.all()).map(id))).sort())
+  const row = page.getByRole('toolbar', { name: 'Board' })
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect(steps).toHaveCount(0)
+  await row.getByRole('button', { name: 'Redo' }).click()
+  await expect(steps).toHaveCount(4)
+
+  // A click on one step of the chart chooses it alone: ✨ beside it. "Add a step after this" is code's, as the ⚡ line
+  // says; the caret is in the new step's words.
+  const boil = board.locator('.nw-step', { hasText: 'Boil the water' })
+  const pour = board.locator('.nw-step', { hasText: 'Pour it on the tea' })
+  await boil.locator('path').click()
+  await expect.poll(chosen).toEqual([await id(boil)])
+  const sparkle = page.getByRole('button', { name: 'AI', exact: true })
+  const step = (await boil.boundingBox())!
+  const level = async (): Promise<boolean> => {
+    const at = (await sparkle.boundingBox())!
+    return at.x >= step.x + step.width && at.y + at.height / 2 > step.y && at.y + at.height / 2 < step.y + step.height
+  }
+  await expect.poll(level).toBe(true)
+  await sparkle.click()
+  await field.fill('add a step after this')
+  await expect(box.locator('.nw-ai-instant')).toHaveText('Instant, no model: new step')
+  await field.press('Enter')
+  await expect(page.locator('.nw-ai-toast')).toContainText('done without a model, 0 tokens')
+  await expect(steps).toHaveCount(5)
+  await page.keyboard.type('Warm the pot')
+  await page.keyboard.press('Enter')
+  const pot = board.locator('.nw-step', { hasText: 'Warm the pot' })
+  await expect(pot).toHaveCount(1)
+  await expect(await link(boil, pot)).toHaveCount(1)
+  await expect(await link(pot, pour)).toHaveCount(1)
+  await expect(await link(boil, pour)).toHaveCount(0)
+
+  // It stays chosen, so the next request works on it, the box beside it: a diamond, then a link to Drink, each code's.
+  expect(await chosen()).toEqual([await id(pot)])
+  await page.keyboard.press('Control+k')
+  const [made, opened] = [(await pot.boundingBox())!, (await box.boundingBox())!]
+  expect(opened.y >= made.y + made.height || opened.y + opened.height <= made.y).toBe(true)
+  await field.fill('make it a diamond')
+  await expect(box.locator('.nw-ai-instant')).toHaveText('Instant, no model: diamond')
+  await field.press('Enter')
+  await expect(pot).toHaveAttribute('data-shape', 'diamond')
+  await page.keyboard.press('Control+k')
+  await field.fill('link this to Drink')
+  await expect(box.locator('.nw-ai-instant')).toHaveText('Instant, no model: link')
+  await field.press('Enter')
+  await expect(await link(pot, board.locator('.nw-step', { hasText: 'Drink' }))).toHaveCount(1)
+  expect(calls).toHaveLength(2)
+})
+
+test('on a board, the side panel’s AI puts a flowchart in as steps where the person is looking, and one from the scratch pad beside it, clear of the first', async ({ page }) => {
+  await teaModel(page)
+  const board = await newBoard(page, 'Tea')
+  const steps = board.locator('.nw-step')
+  await aiTab(page)
+  await page.getByRole('radio', { name: 'Flowchart', exact: true }).click()
+  await page.getByLabel('Ask the AI, or say what to make').fill('making tea')
+  await page.getByRole('button', { name: 'Make a flowchart into the note' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Made, and put in the note.' })).toBeVisible()
+  await expect(steps).toHaveCount(4)
+  await expect(board.locator('.nw-link')).toHaveCount(4)
+  expect(sameMiddle(await around(steps), (await board.boundingBox())!, 20)).toBe(true)
+
+  // Made on the scratch pad, then put in: steps and links again, where the person is looking, moved aside until clear.
+  const first = await note(page)
+  await page.getByRole('radio', { name: 'On the scratch pad' }).click()
+  await page.getByLabel('Ask the AI, or say what to make').fill('making tea again')
+  await page.getByRole('button', { name: 'Make a flowchart', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'On the scratch pad.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open the scratch pad' }).click()
+  await page.locator('.nw-made-item').first().getByRole('button', { name: 'Put into the note' }).click()
+  await expect(steps).toHaveCount(8)
+  await expect(board.locator('.nw-link')).toHaveCount(8)
+  const after = await note(page)
+  const placed = (ids: string[]): Placed[] => ids.flatMap((one) => (after.block[one]?.type === 'node' ? [after.block[one] as unknown as Placed] : []))
+  const [old, made] = [placed(Object.keys(first.block)), placed(added(first, after, 'node'))]
+  expect(made).toHaveLength(4)
+  const overlaps = (a: Placed, b: Placed): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  expect(made.some((one) => old.some((other) => overlaps(one, other)))).toBe(false)
 })
