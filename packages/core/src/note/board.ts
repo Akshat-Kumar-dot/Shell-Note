@@ -7,8 +7,8 @@ import { diagramHint, diagramKind, mendFlowchart } from '../ai/mermaid.js'
 import { chartOps, emptySpot, fitOps, stepOps, tidyChartOps } from '../board/layout.js'
 import { newAreaOp } from '../board/making.js'
 import { readFlowchart } from '../board/mermaid.js'
+import { plain, stepsNamed, stepWords } from '../board/named.js'
 import { chartsIn } from '../board/order.js'
-import { SHAPE_WORDS } from '../board/shape.js'
 import { blockOf } from '../command/page.js'
 import { parseInline, plainText } from '../markdown/inline.js'
 import { isEndless, MAX_AREA_NAME, MAX_LABEL, MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock } from '../schema/doc.js'
@@ -28,20 +28,10 @@ export function boardPage(doc: Doc): Id {
 
 // ----- a step named in words ---------------------------------------------------------
 
-/** Words that mean any step. */
-const STEP_WORDS: ReadonlySet<string> = new Set(['step', 'box', 'node', 'card', 'shape'])
-/** Words that mean a step of one shape: "the diamond", "the decision". */
-const SHAPE_NAMES = Object.keys(SHAPE_WORDS).filter((word) => !STEP_WORDS.has(word))
-const KIND = `(${[...STEP_WORDS, ...SHAPE_NAMES].sort((a, b) => b.length - a.length).join('|')})`
 const ORDINALS: Readonly<Record<string, number>> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 }
 const BY_ORDER = /^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\s+(?:step|box|node|card)$/u
 const BY_NUMBER = /^(?:step|box|node|card)\s+(\d+)$/u
-const KIND_THEN_WORDS = new RegExp(`^${KIND}\\s+(?:(called|named|that says|saying|about|with)\\s+)?(.+)$`, 'u')
-const WORDS_THEN_KIND = new RegExp(`^(.+?)\\s+${KIND}$`, 'u')
-const KIND_ALONE = new RegExp(`^${KIND}$`, 'u')
 
-const plain = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[“”"'‘’]/gu, '').replace(/\s+/gu, ' ').trim()
-const stepWords = (node: NodeBlock): string => plainText(parseInline(node.md))
 /** A step as an offer: its id, shape and first words. */
 const offer = (node: NodeBlock): string => `${node.id} (${node.shape}${node.md === '' ? '' : ` ${quoted(stepWords(node))}`})`
 
@@ -61,24 +51,6 @@ function stepsHeld(doc: Doc): NodeBlock[] {
   }
   return steps
 }
-
-/** Each step's words as a reference reads them, worked out once for each version of a step (a step never changes in place). */
-const readWords = new WeakMap<NodeBlock, string>()
-function wordsRead(node: NodeBlock): string {
-  let words = readWords.get(node)
-  if (words === undefined) readWords.set(node, (words = plain(stepWords(node))))
-  return words
-}
-
-/** The steps a reference's words name: all its words, or how they start (three letters or more), or within them (about). */
-function byWords(steps: readonly NodeBlock[], wanted: string, about = false): NodeBlock[] {
-  const exact = steps.filter((node) => wordsRead(node) === wanted)
-  if (exact.length > 0 && !about) return exact
-  return steps.filter((node) => (about ? wordsRead(node).includes(wanted) : wanted.length >= 3 && wordsRead(node).startsWith(wanted)))
-}
-
-/** The steps of a shape a word names, or every step for a word that means any step. */
-const ofKind = (steps: readonly NodeBlock[], kind: string): NodeBlock[] => (STEP_WORDS.has(kind) ? [...steps] : steps.filter((node) => node.shape === SHAPE_WORDS[kind]))
 
 /** One step, or why the words name none or several. */
 function one(found: readonly NodeBlock[], said: string): Referred | undefined {
@@ -118,25 +90,9 @@ export function referOnBoard(doc: Doc, written: string): Referred {
     return step ? { ok: true, id: step.id } : { ok: false, why: `The board has ${all.length === 0 ? 'no' : all.length} ${all.length === 1 ? 'step' : 'steps'}${all.length > 0 ? `: ${all.slice(0, 10).map(offer).join(', ')}` : ''}.` }
   }
 
-  // Its kind alone: the diamond, the decision. Words of its own come first: "the end" is the step that says End.
-  const alone = KIND_ALONE.exec(text)
-  if (alone) {
-    const found = oneOf(byWords(steps, text), said, inOrder) ?? oneOf(ofKind(steps, alone[1]!), said, inOrder)
-    if (found) return found
-  }
-
-  const kindFirst = KIND_THEN_WORDS.exec(text)
-  if (kindFirst) {
-    const found = oneOf(byWords(ofKind(steps, kindFirst[1]!), kindFirst[3]!, kindFirst[2] === 'about' || kindFirst[2] === 'with'), said, inOrder)
-    if (found) return found
-  }
-  const kindLast = WORDS_THEN_KIND.exec(text)
-  if (kindLast) {
-    const found = oneOf(byWords(ofKind(steps, kindLast[2]!), kindLast[1]!), said, inOrder)
-    if (found) return found
-  }
-  const found = oneOf(byWords(steps, text), said, inOrder)
-  if (found) return found
+  // By its kind or its words (board/named.ts). Words of its own come first: "the end" is the step that says End.
+  const named = stepsNamed(steps, said)
+  if (named.length > 0) return oneOf(named, said, inOrder)!
 
   // Not a step: a text box's words, a picture's description.
   try {
