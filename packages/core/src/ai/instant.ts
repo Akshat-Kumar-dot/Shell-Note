@@ -8,6 +8,7 @@
 // longer request as such commands; each still runs through those functions.
 import { apply, type Applied } from '../apply.js'
 import { idTaken, newId as randomId } from '../ids.js'
+import type { Box } from '../ink/geometry.js'
 import { checkInline } from '../markdown/inline.js'
 import type { Doc, Id, Role } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
@@ -17,6 +18,7 @@ import type { Selection, WordRange } from '../select/selection.js'
 import type { ContentValidators } from '../validate/content.js'
 import { ValidationError } from '../validate/errors.js'
 import { makeAliases, type Aliases } from './alias.js'
+import { chooseNamed, middleOf } from './board.js'
 import { compile } from './compile.js'
 import { chosenTexts, occurrences, readRequest, type Band } from './intent.js'
 import { outsideScope } from './scope.js'
@@ -44,6 +46,8 @@ export interface InstantInput {
   instruction: string
   validators?: ContentValidators
   newId?: () => Id
+  /** On a board, what the person is looking at: a new step with nothing chosen goes in its middle. */
+  view?: Box
 }
 
 /** New ids that clash neither with the document nor with each other. */
@@ -58,12 +62,13 @@ export function freshIds(doc: Doc): () => Id {
 
 /**
  * What a request acts on: "all headings" and the like become the selection,
- * and the request loses those words. Every request starts
+ * and the request loses those words; on a board, the steps a link or a new
+ * step is asked between are chosen too (ai/board.ts). Every request starts
  * here, the model's too.
  */
-export function chooseByKind(doc: Doc, selection: Selection, instruction: string): { selection: Selection; instruction: string; byKind: ByKind | undefined } {
+export function chooseByKind(doc: Doc, selection: Selection, instruction: string, view?: Box): { selection: Selection; instruction: string; byKind: ByKind | undefined } {
   const byKind = selectByKind(doc, selection, instruction)
-  if (!byKind || byKind.selection.blocks.length === 0) return { selection, instruction, byKind }
+  if (!byKind || byKind.selection.blocks.length === 0) return { selection: chooseNamed(doc, selection, instruction, view), instruction, byKind }
   return { selection: byKind.selection, instruction: byKind.rest === '' ? instruction : byKind.rest, byKind }
 }
 
@@ -84,6 +89,7 @@ function run(commands: readonly string[], input: InstantInput, band: Instant['ba
   const { doc, selection, aliases } = input
   const validators = input.validators ?? { md: checkInline }
   const newId = input.newId ?? freshIds(doc)
+  const near = doc.kind === 'board' && input.view ? middleOf(input.view) : undefined
   const texts = chosenTexts(doc, aliases)
   const places = new Map<string, WordRange>(aliases.selected.flatMap((s) => (s.words ? [[s.alias, s.words] as const] : [])))
   let scratch = doc
@@ -117,7 +123,9 @@ function run(commands: readonly string[], input: InstantInput, band: Instant['ba
     let compiled: Op[]
     try {
       compiled = looks.flatMap((op) => {
-        const step = compile(op, { doc: scratch, aliases, selection, newId, places })
+        // A new step on a board comes with its words written: none yet, ready for the person's.
+        const content = op.op === 'insert' ? op.content : undefined
+        const step = compile(op, { doc: scratch, aliases, selection, newId, places, ...(content === undefined ? {} : { content }), ...(near ? { near } : {}) })
         if (step.length > 0) scratch = apply(scratch, step).doc
         return step
       })
@@ -140,11 +148,14 @@ function run(commands: readonly string[], input: InstantInput, band: Instant['ba
   return { ai, ops, ...(result ? { result } : {}), band, summary: [...new Set(said)].join(', ') }
 }
 
-/** What the ⚡ line in the prompt box says a request will do, or undefined when it needs the model. Changes nothing. */
-export function instantPreview(request: { doc: Doc; selection: Selection; instruction: string }): { band: Instant['band']; summary: string } | undefined {
-  const { selection, instruction } = chooseByKind(request.doc, request.selection, request.instruction)
-  const aliases = makeAliases(request.doc, selection)
-  const out = instantEdit({ doc: request.doc, selection, aliases, instruction })
+/**
+ * What the ⚡ line in the prompt box says a request will do, or undefined when it needs the model. Changes nothing.
+ * On a board, `view` is what the person is looking at, as the edit itself is given it.
+ */
+export function instantPreview(request: { doc: Doc; selection: Selection; instruction: string; view?: Box }): { band: Instant['band']; summary: string } | undefined {
+  const { selection, instruction } = chooseByKind(request.doc, request.selection, request.instruction, request.view)
+  const aliases = makeAliases(request.doc, selection, request.view)
+  const out = instantEdit({ doc: request.doc, selection, aliases, instruction, ...(request.view ? { view: request.view } : {}) })
   return out && { band: out.band, summary: out.summary }
 }
 
@@ -161,13 +172,16 @@ function swapSummary(command: string, texts: readonly string[]): string {
 const ROLE_NAMES: Record<Role, string> = { p: 'paragraph', h1: 'heading 1', h2: 'heading 2', h3: 'heading 3', li: 'bullet', oli: 'numbered item', todo: 'to-do', quote: 'quote' }
 const MARK_NAMES: Record<string, string> = { bold: 'bold', italic: 'italic', strike: 'strikethrough', code: 'code', highlight: 'highlight', underline: 'underline', sub: 'subscript', sup: 'superscript', link: 'link' }
 
-/** A tier 0 operation in a few words: "blue", "size L", "heading 2", "bold". */
+/** A tier 0 operation in a few words: "blue", "size L", "heading 2", "bold", "diamond", "link", "new step". */
 function describe(op: AiOp): string[] {
   if (op.op === 'delete') return ['delete']
   if (op.op === 'move') return [op.at === 'before' ? 'move up' : 'move down']
+  if (op.op === 'link') return [op.on === false ? 'unlink' : 'link']
+  if (op.op === 'insert') return [`new ${op.shape ?? 'step'}`]
   if (op.op !== 'style' && op.op !== 'mark') return []
   const out: string[] = []
   const fields = op as Record<string, unknown>
+  if (typeof fields.shape === 'string') out.push(fields.shape)
   if (typeof fields.color === 'string') out.push(fields.color === 'ink' ? 'default colour' : fields.color)
   if (typeof fields.size === 'string') out.push(`size ${fields.size.toUpperCase()}`)
   if (typeof fields.font === 'string') out.push(`${fields.font} font`)

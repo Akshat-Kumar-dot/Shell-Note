@@ -23,6 +23,7 @@ const ALT = 'Write a short description of an image for someone who cannot see it
 const ITEMS = `${RULEBOOK.topics.text}\n\nHere, write list items: one item per line, without "-" or "1." at the start.`
 const LINK = 'Reply with one web address only, starting with https:// (or mailto: for an email address).'
 const INK = 'Write what a piece of handwriting says, as plain text. Reply with the text only.'
+const STEPS = 'Write the words of the new steps of a flowchart: one step per line, a few words each, in the order they come, without "-" or "1." at the start. Reply with the steps only.'
 
 /**
  * The content step an operation needs, or undefined when it needs none.
@@ -85,11 +86,16 @@ export function contentTask(input: {
           },
         }
       }
-      const around = aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
+      // On a board (v1.2), the steps around are many and links, not neighbours in the text: only the step next to it.
+      const board = doc.kind === 'board'
+      const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
       const ref = op.ref !== undefined ? doc.block.get(aliases.id(op.ref)) : anchor ? doc.block.get(anchor.id) : undefined
-      const context = [...(ref ? [`NEXT TO: ${blockLine(ref, 300)}`] : []), ...around].join('\n')
-      // A step of a board is words, as a paragraph's; a flowchart is a diagram (v1.2).
-      const kind: ContentKind = op.kind === 'step' ? 'text' : op.kind === 'flowchart' ? 'diagram' : op.kind
+      const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? blockLine(ref, 300) : undefined
+      const context = [...(next === undefined ? [] : [`NEXT TO: ${next}`]), ...around].join('\n')
+      // A board's new steps are written one to a line, steps in a row; a flowchart is Mermaid that the board reads (v1.2).
+      if (op.kind === 'step') return { kind: 'items', prompt: { system: STEPS, user: `${context ? `${context}\n` : ''}${ask}` } }
+      if (op.kind === 'flowchart') return { kind: 'diagram', prompt: { system: RULEBOOK.topics.flowchart, user: ask } }
+      const kind: ContentKind = op.kind
       return { kind, prompt: { system: topic(kind), user: `${context ? `${context}\n` : ''}${ask}` } }
     }
     case 'convert': {

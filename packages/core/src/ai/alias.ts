@@ -6,10 +6,14 @@
 // alias. A block whose words are chosen is not itself selected: only those
 // words are. Then one neighbour before and one after, which the model may use
 // only as a place ("after c"), and not at all when a Select box marks the
-// place: new things then go only into the box.
+// place: new things then go only into the box. On a board (v1.2), the
+// neighbours are the steps linked to what is chosen, or the steps in view
+// (ai/board.ts), which a link may also point to.
+import type { Box } from '../ink/geometry.js'
 import { linearise } from '../linearise.js'
 import type { Doc, Id } from '../schema/doc.js'
 import type { Selection, WordRange } from '../select/selection.js'
+import { boardNear, chosenInOrder } from './board.js'
 
 export interface Near {
   alias: string
@@ -86,14 +90,38 @@ export function boxPlace(doc: Doc, aliases: Aliases): 'words' | 'blocks' | 'empt
   return anchor === undefined ? 'empty' : anchor.words ? 'words' : 'blocks'
 }
 
-export function makeAliases(doc: Doc, selection: Selection): Aliases {
+export function makeAliases(doc: Doc, selection: Selection, view?: Box): Aliases {
+  // On a board (v1.2), what is chosen alone is put in order, and its neighbours are the steps linked to it, or with
+  // nothing chosen, the steps in `view` (ai/board.ts): never every block of the board.
+  if (doc.kind === 'board') {
+    const order = chosenInOrder(doc, selection)
+    return aliasesOf(selection, order, order, (selected) => boardNear(doc, selected, view).map((id) => ({ id, side: 'after' as const })))
+  }
   // Content blocks in reading order. Frames are containers, not content.
   const order = linearise(doc)
     .filter((item) => item.block.type !== 'frame')
     .map((item) => item.block.id)
+  return aliasesOf(selection, order, selection.blocks, (selected) => {
+    const near: { id: Id | undefined; side: Near['side'] }[] = []
+    if (selected.length > 0) {
+      near.push({ id: order[order.indexOf(selected[0]!) - 1], side: 'before' }, { id: order[order.indexOf(selected.at(-1)!) + 1], side: 'after' })
+    } else if (selection.here && 'parent' in selection.here) {
+      const frame = doc.block.get(selection.here.parent)
+      if (frame?.type === 'frame') near.push({ id: frame.kids[selection.here.at - 1], side: 'before' }, { id: frame.kids[selection.here.at], side: 'after' })
+    }
+    return near
+  })
+}
+
+/**
+ * The aliases for the blocks `wanted` whole and the words chosen, in `order`, and for the neighbours `neighbours` finds for
+ * the blocks chosen (in that order): the one before and the one after in reading order, or on a board the steps
+ * around them. A block whose words are chosen is not itself chosen: only those words are.
+ */
+function aliasesOf(selection: Selection, order: readonly Id[], wanted: readonly Id[], neighbours: (selected: Id[]) => { id: Id | undefined; side: Near['side'] }[]): Aliases {
   const pieces = piecesOf(selection)
   const withWords = new Set(pieces.map((piece) => piece.block))
-  const chosen = new Set(selection.blocks.filter((id) => !withWords.has(id)))
+  const chosen = new Set(wanted.filter((id) => !withWords.has(id)))
   const toAlias = new Map<Id, string>()
   const toId = new Map<string, Id>()
   const toWords = new Map<string, WordRange>()
@@ -115,18 +143,8 @@ export function makeAliases(doc: Doc, selection: Selection): Aliases {
   }
 
   const near: Near[] = []
-  const add = (id: Id | undefined, side: Near['side']): void => {
+  for (const { id, side } of neighbours(selected.map((s) => s.id))) {
     if (id !== undefined && !chosen.has(id) && !withWords.has(id) && !toAlias.has(id)) near.push({ alias: name(id), id, side })
-  }
-  if (selected.length > 0) {
-    add(order[order.indexOf(selected[0]!.id) - 1], 'before')
-    add(order[order.indexOf(selected.at(-1)!.id) + 1], 'after')
-  } else if (selection.here && 'parent' in selection.here) {
-    const frame = doc.block.get(selection.here.parent)
-    if (frame?.type === 'frame') {
-      add(frame.kids[selection.here.at - 1], 'before')
-      add(frame.kids[selection.here.at], 'after')
-    }
   }
 
   const blocks = selected.filter((s) => s.words === undefined).map((s) => s.alias)

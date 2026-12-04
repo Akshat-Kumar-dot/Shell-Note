@@ -6,14 +6,19 @@
 // - a short part for this call: the page, the selected blocks, their
 //   neighbours, the notebook rules, recent edits when the request refers back,
 //   and the request itself.
+//
+// On a board (v1.2), the prefix adds the board's rules, its operations and
+// examples, and the part for this call shows each step with the steps it links
+// to (ai/board.ts).
 import { parseInline, plainText } from '../markdown/inline.js'
 import { pipeTable } from '../markdown/table.js'
 import { waysOut } from '../board/lines.js'
 import type { Block, Doc } from '../schema/doc.js'
 import { ALIGNS, FONTS, INTO, ACTIONS, KINDS, SIZES, type OpSet, type Scope, type Shape } from '../schema/protocol.js'
-import { Color } from '../schema/doc.js'
+import { Color, NodeShape } from '../schema/doc.js'
 import type { Selection, WordRange } from '../select/selection.js'
 import { boxPlace, type Aliases } from './alias.js'
+import { stepLine } from './board.js'
 import { RULEBOOK } from './rulebook.generated.js'
 
 export interface Prompt {
@@ -33,6 +38,8 @@ export interface PrefixOptions {
   merged?: boolean
   /** One call: the model writes new content in "content" itself, instead of a second call writing it. */
   inline?: boolean
+  /** On a board (v1.2): the board's rules, its operations and examples follow the others'. Left out, the prefix is as before, byte for byte. */
+  board?: boolean
 }
 
 const list = (values: readonly string[]): string => values.join(', ')
@@ -46,7 +53,7 @@ export function systemPrompt(options: PrefixOptions): string {
   const blockChanges = `size (${list(SIZES)}), color (${colours}), font (${list(FONTS)}), align (${list(ALIGNS)}), role (${roles}), indent (in: make it a sub-point, out), done (true or false: tick or untick a to-do)`
   const wordChanges = 'bold, italic, strike, code, highlight, underline, sub (subscript), sup (superscript) (each true or false), link (true: link the words to the address in the request; false: remove a link)'
   const next = options.inline ? 'put the new content in "content"' : 'the new content is written next'
-  const lines = [RULEBOOK.topics.core, '', 'Operations:']
+  const lines = [RULEBOOK.topics.core, '', ...(options.board ? [RULEBOOK.topics.board, ''] : []), 'Operations:']
   if (options.merged) {
     lines.push(
       `- style: change blocks, or words; ${changes('the changes')}: ${blockChanges}, ${wordChanges}. On words, only color and the word changes.`,
@@ -72,6 +79,15 @@ export function systemPrompt(options: PrefixOptions): string {
       `- calc: one formula: ${list(ACTIONS)} ("derive" means differentiate; "check" checks worked steps). Code does the math.`,
     )
   }
+  if (options.board) {
+    lines.push(
+      options.inline
+        ? '- insert on a board: kind "flowchart" for a whole new flowchart "here", its Mermaid in "content"; kind "step" for new steps "after" or "before" a step, one step per line of "content", the steps after it moving along, or "here" on their own. Give "shape" when a new step is not a box.'
+        : '- insert on a board: kind "flowchart" for a whole new flowchart "here"; kind "step" for new steps "after" or "before" a step, the steps after it moving along, or "here" on their own. Give "shape" when a new step is not a box. Their words are written next.',
+      '- link: point a SELECTED step ("from") to another step ("to"), with "label" for the words on it, "path" (straight, curved) and "line" (dotted, thick); "on": false takes the link away.',
+      `- style a step: "shape" (${list(NodeShape.options)}; pill for a start or an end, diamond for a decision, cylinder for data) or "color". To change its words, rewrite it.`,
+    )
+  }
   lines.push(
     '',
     options.maxOps === 1
@@ -80,9 +96,28 @@ export function systemPrompt(options: PrefixOptions): string {
   )
   if (options.inline) {
     lines.push('', 'In "content", follow the rules for its kind.', '', 'Text:', RULEBOOK.topics.text, '', 'Formula:', RULEBOOK.topics.math, '', 'Diagram:', RULEBOOK.topics.diagram)
+    if (options.board) lines.push('', 'Flowchart:', RULEBOOK.topics.flowchart, '', 'Steps: the words of each new step, one step per line, a few words each.')
   }
-  if (options.examples !== false) lines.push('', 'Examples:', ...examples(listShape, options.merged === true, options.inline === true))
+  if (options.examples !== false) {
+    lines.push('', 'Examples:', ...examples(listShape, options.merged === true, options.inline === true))
+    if (options.board) lines.push(...boardExamples(listShape, options.inline === true))
+  }
   return lines.join('\n')
+}
+
+/** The examples of a board's requests (v1.2): written by hand and the same for every board, never a person's own charts. */
+function boardExamples(listShape: boolean, inline: boolean): string[] {
+  const decision = listShape ? '"set":[{"shape":"diamond"}]' : '"shape":"diamond"'
+  return [
+    inline
+      ? 'ASK a flowchart of making tea → {"ops":[{"op":"insert","at":"here","kind":"flowchart","content":"flowchart TD\\n  A([Start]) --> B[Boil the water]\\n  B --> C{Milk?}\\n  C -->|yes| D[Add the milk]\\n  C -->|no| E([Pour])\\n  D --> E"}]}'
+      : 'ASK a flowchart of making tea → {"ops":[{"op":"insert","at":"here","kind":"flowchart"}]}',
+    inline
+      ? 'ASK add review and publish after this → {"ops":[{"op":"insert","at":"after","ref":"a","kind":"step","content":"Review\\nPublish"}]}'
+      : 'ASK add review and publish after this → {"ops":[{"op":"insert","at":"after","ref":"a","kind":"step"}]}',
+    'ASK if it fails, go back to the draft → {"ops":[{"op":"link","from":"a","to":"c","label":"fails"}]}',
+    `ASK make this a decision → {"ops":[{"op":"style","ids":["a"],${decision}}]}`,
+  ]
 }
 
 function examples(listShape: boolean, merged: boolean, inline: boolean): string[] {
@@ -123,15 +158,28 @@ export interface CallInput {
 /** The part for this call. */
 export function userPrompt(input: CallInput): string {
   const { doc, selection, aliases } = input
+  const board = doc.kind === 'board'
   const lines: string[] = []
-  const firstPage = pageOf(doc, aliases.selected[0]?.id ?? hereAnchor(selection))
-  if (firstPage !== undefined) lines.push(`PAGE ${doc.pages.indexOf(firstPage) + 1}/${doc.pages.length}`)
+  if (board) {
+    // How much the board holds, never what: what is chosen and the steps around it follow.
+    const held = doc.page[doc.pages[0] ?? '']?.free.length ?? 0
+    lines.push(held === 0 ? 'BOARD empty' : `BOARD ${held} ${held === 1 ? 'block' : 'blocks'}`)
+  } else {
+    const firstPage = pageOf(doc, aliases.selected[0]?.id ?? hereAnchor(selection))
+    if (firstPage !== undefined) lines.push(`PAGE ${doc.pages.indexOf(firstPage) + 1}/${doc.pages.length}`)
+  }
+  /** A block as the model reads it: on a board, a step with the steps it links to, by their aliases. */
+  const line = (id: string, max: number): string => {
+    const block = doc.block.get(id)!
+    return board && block.type === 'node' ? stepLine(block, aliases.alias, max) : blockLine(block, max)
+  }
 
   if (aliases.selected.length > 0) {
     lines.push('SELECTED')
-    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words) : blockLine(doc.block.get(id)!, 300)}`)
+    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words) : line(id, 300)}`)
   }
-  if (selection.here) {
+  if (board) lines.push('HERE: where the person is looking on the board')
+  else if (selection.here) {
     const here = selection.here
     if ('parent' in here) {
       const before = aliases.near.find((n) => n.side === 'before')
@@ -144,7 +192,7 @@ export function userPrompt(input: CallInput): string {
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80)}`)
+    for (const near of aliases.near) lines.push(board ? `${near.alias} ${line(near.id, 80)}` : `${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   if (input.recent && input.recent.length > 0 && refersBack(input.instruction)) lines.push('EARLIER', ...input.recent.slice(-2))
@@ -227,5 +275,5 @@ function pageOf(doc: Doc, id: string | undefined): string | undefined {
 
 /** Prefix options that match a request scope. */
 export function prefixFor(scope: Scope, examples = true): PrefixOptions {
-  return { set: scope.set, shape: scope.shape, maxOps: scope.maxOps, examples, ...(scope.merged ? { merged: true } : {}), ...(scope.inline ? { inline: true } : {}) }
+  return { set: scope.set, shape: scope.shape, maxOps: scope.maxOps, examples, ...(scope.merged ? { merged: true } : {}), ...(scope.inline ? { inline: true } : {}), ...(scope.board ? { board: true } : {}) }
 }

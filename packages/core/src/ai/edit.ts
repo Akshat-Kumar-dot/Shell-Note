@@ -7,6 +7,8 @@
 // 5. Compile, check and apply as one transaction, so it is one undo step.
 // 6. On a teaching error, one retry. If that fails too, the error goes to the person.
 import { apply, type Applied } from '../apply.js'
+import { MAX_CHART_NODES } from '../board/mermaid.js'
+import type { Box } from '../ink/geometry.js'
 import { checkInline } from '../markdown/inline.js'
 import type { Block, Doc, Id, Role } from '../schema/doc.js'
 import type { LogEntry } from '../schema/log.js'
@@ -17,6 +19,7 @@ import type { Selection, WordRange } from '../select/selection.js'
 import type { ContentValidators } from '../validate/content.js'
 import { ValidationError } from '../validate/errors.js'
 import { boxAnchor, inBox, makeAliases, type Aliases } from './alias.js'
+import { middleOf } from './board.js'
 import { compile } from './compile.js'
 import { parsePipeTable } from '../markdown/table.js'
 import { cleanContent, colourIn, contentTask, linkIn, type ContentKind } from './content.js'
@@ -80,6 +83,11 @@ export interface EditRequest {
    * reads it, as it reads a chosen picture; it is not put in the note.
    */
   attachment?: string
+  /**
+   * On a board (v1.2), what the person is looking at, on the board: with nothing chosen, the model is shown the steps
+   * in it, and a new flowchart goes in its middle. Missing, a new flowchart goes where the board has room.
+   */
+  view?: Box
 }
 
 type ImageBlock = Extract<Block, { type: 'image' }>
@@ -191,9 +199,13 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   }
 
   // 1. "all headings" and the like become the selection.
-  const { selection, instruction, byKind } = chooseByKind(doc, request.selection, request.instruction)
-  const aliases = makeAliases(doc, selection)
+  const { selection, instruction, byKind } = chooseByKind(doc, request.selection, request.instruction, request.view)
+  const aliases = makeAliases(doc, selection, request.view)
   const href = linkIn(request.instruction)
+  // On a board (v1.2): its own operations are offered, and what is new goes where the person is looking.
+  const board = doc.kind === 'board'
+  const view = request.view
+  const near = board && view ? middleOf(view) : undefined
 
   const finish = (tier: 0 | 1, by: string, ops: AiOp[], applied: { result?: Applied; ops: Op[] }, extra: { declined?: string; error?: string; stopped?: true } = {}): EditOutcome => {
     const result = applied.result
@@ -236,12 +248,19 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     const compiled: Op[] = []
     // Where each item of words is as the operations change the text around it.
     const places = new Map<string, WordRange>(aliases.selected.flatMap((s) => (s.words ? [[s.alias, s.words] as const] : [])))
-    ops.forEach((op, i) => {
+    // On a board, the step each place last had a new step put after it, so steps added together keep their order.
+    const chain = new Map<string, Id>()
+    // On a board, each line of a step's words is a step of its own, in a row (v1.2).
+    const each = ops.flatMap((op, i) => {
       const content = (op as { content?: string }).content ?? contents[i]
-      const link = href ?? links[i]
-      const step = compile(op, { doc: scratch, aliases, selection, newId, places, ...(content === undefined ? {} : { content }), ...(link === undefined ? {} : { href: link }) })
+      const pieces = board && op.op === 'insert' && op.kind === 'step' && content !== undefined ? stepsIn(content) : [content]
+      return pieces.map((piece) => ({ op, content: piece, link: href ?? links[i] }))
+    })
+    each.forEach(({ op, content, link }, i) => {
+      const step = compile(op, { doc: scratch, aliases, selection, newId, places, chain, ...(content === undefined ? {} : { content }), ...(link === undefined ? {} : { href: link }), ...(near ? { near } : {}) })
       if (step.length === 0) return
-      scratch = apply(scratch, step).doc
+      // The next is compiled against the note as this one leaves it; after the last, the whole is applied below.
+      if (i < each.length - 1) scratch = apply(scratch, step).doc
       compiled.push(...step)
     })
     if (compiled.length === 0) return { ops: [] }
@@ -300,7 +319,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   // out ("add a row Green, 5,000.00, UK, Qtr 2"), the words of look ("make it blue"), and the same said any way
   // ("his name is actually Akshat, please fix it"). A reading that is only likely runs when the person took it.
   if (request.tier0 !== false) {
-    const instant = instantEdit({ doc, selection, aliases, instruction, validators, newId })
+    const instant = instantEdit({ doc, selection, aliases, instruction, validators, newId, ...(view ? { view } : {}) })
     if (instant && (instant.band !== 'likely' || request.acceptSuggestion === true)) {
       return finish(0, 'tier0', instant.ai, { ...(instant.result ? { result: instant.result } : {}), ops: instant.ops })
     }
@@ -313,13 +332,15 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     blocks: aliases.blocks,
     refs: aliases.refs,
     colors: [colourIn(request.instruction)].filter((code): code is string => code !== undefined),
-    here: selection.here !== undefined,
+    // On a board, "here" is where the person is looking, whatever is chosen.
+    here: board || selection.here !== undefined,
     box: inBox(selection),
     maxOps: model.caps.opSet === 'small' ? 1 : 8,
     inline: model.caps.inlineContent,
     shape: request.shape ?? 'list',
     ...(request.merged ? { merged: true } : {}),
     ...(model.caps.strictSchema ? { strict: true } : {}),
+    ...(board ? { board: true } : {}),
     // A picture sent into an empty place: nothing is chosen to change, so the one choice is the kind of block to make
     // of it. Offered none as well, gemma-4-e4b declined every such request (found in testing).
     ...(request.attachment !== undefined && aliases.selected.length === 0 && selection.here !== undefined ? { only: 'insert' as const } : {}),
@@ -404,6 +425,9 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   /** Why written content cannot be used, or null when it can: empty, a diagram of another kind or that does not parse, a table that is not one. */
   async function refusal(kind: ContentKind, text: string, op: AiOp): Promise<string | null> {
     if (text === '') return 'The reply was empty. Write the content.'
+    // A flowchart for a board is read into steps by the board itself as it is compiled, which says line by line what
+    // does not read, for the content's one rewrite (v1.2): never by Mermaid's drawing.
+    if (op.op === 'insert' && op.kind === 'flowchart') return null
     if (kind === 'diagram') {
       // A diagram being changed may keep the kind it has.
       const changing = op.op === 'rewrite' ? doc.block.get(aliases.id(op.id)) : undefined
@@ -535,5 +559,21 @@ function withRealIds(op: AiOp, aliases: Aliases): Record<string, unknown> {
   if (Array.isArray(out.ids)) out.ids = [...new Set(out.ids.map(real))]
   if (out.id !== undefined) out.id = real(out.id)
   if (out.ref !== undefined) out.ref = real(out.ref)
+  // A board's link (v1.2): the step it leaves and the step it points to.
+  if (out.from !== undefined) out.from = real(out.from)
+  if (out.to !== undefined) out.to = real(out.to)
   return out
+}
+
+/**
+ * The words of a board's new steps, one step a line, in a row (v1.2): each line's words, without a "-" or "1." a model
+ * may start it with. No words at all make one empty step, to type in.
+ */
+function stepsIn(content: string): string[] {
+  const lines = content
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim())
+    .filter((line) => line !== '')
+  if (lines.length > MAX_CHART_NODES) throw new ValidationError('content', `At most ${MAX_CHART_NODES} steps go in a row. Make a flowchart of the rest.`)
+  return lines.length > 0 ? lines : ['']
 }

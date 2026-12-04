@@ -1,16 +1,35 @@
 // Tier 0: simple commands handled by code, with no model
 // and zero tokens. A fixed vocabulary, with typos forgiven by edit distance.
 // Only a request where every word is understood is handled here; anything
-// else goes to the model.
-import type { Doc } from '../schema/doc.js'
+// else goes to the model. On a board (v1.2), a step's shape and colour too, a
+// link between two steps, and a new empty step (ai/board.ts).
+import { SHAPE_NAMES, STEP_WORDS } from '../board/named.js'
+import { SHAPE_WORDS } from '../board/shape.js'
+import type { Block, Doc, NodeShape } from '../schema/doc.js'
 import type { AiOp } from '../schema/protocol.js'
 import { isKind } from '../select/kind.js'
 import type { Selection } from '../select/selection.js'
 import type { Aliases } from './alias.js'
+import { linkAsked, linkOps, newStepOps, stepAsked } from './board.js'
 import { colourIn } from './content.js'
 
 /** "the heading", "this formula": words that describe the selection rather than change it. */
 export const POINTER = /\b(?:the|this|that|these|those|my)\s+(headings?|headers?|titles?|paragraphs?|bullets?|list items?|items?|to-?dos?|tasks?|quotes?|formulas?|formulae|equations?|maths?|images?|pictures?|photos?|diagrams?|charts?|flowcharts?|drawings?|handwriting|lines?|text)\b/gu
+
+/** On a board, words that point at the chosen steps: "this step", "these boxes", "the decision". */
+export const STEP_POINTER =new RegExp(`\\b(?:the|this|that|these|those|my)\\s+(${[...STEP_WORDS, ...SHAPE_NAMES].sort((a, b) => b.length - a.length).join('|')})(?:e?s)?\\b`, 'gu')
+/** Whether a block is a step a pointing word names: any step, or a step of that shape. */
+const isStep = (word: string, block: Block): boolean => block.type === 'node' && (STEP_WORDS.has(word) || block.shape === SHAPE_WORDS[word])
+/** On a board, the words for a step's shape ("diamond", "decision", "database"); "step" means any step, and "join" a link. */
+const SHAPES: ReadonlyMap<string, NodeShape> = new Map(Object.entries(SHAPE_WORDS).filter(([word]) => word !== 'step' && word !== 'join'))
+/** On a board, words that carry no instruction of their own, besides FILLER. */
+const BOARD_FILLER: ReadonlySet<string> = new Set(['shape', 'shaped'])
+const BOARD_WORDS = [...SHAPES.keys(), ...BOARD_FILLER]
+
+/** The shape a word names, of one step or several: "diamond", "diamonds", "boxes". */
+function shapeOf(word: string): NodeShape | undefined {
+  return SHAPES.get(word) ?? (word.endsWith('es') ? SHAPES.get(word.slice(0, -2)) : undefined) ?? (word.endsWith('s') ? SHAPES.get(word.slice(0, -1)) : undefined)
+}
 
 export type Change =
   | { style: Record<string, string | boolean> }
@@ -91,8 +110,23 @@ const VOCABULARY = [
  */
 export function tier0(instruction: string, input: { doc: Doc; selection: Selection; aliases: Aliases }): AiOp[] | undefined {
   const { doc, aliases } = input
+  const board = doc.kind === 'board'
+  if (board) {
+    // A board's own requests: a link between two steps, or a new step (ai/board.ts).
+    const link = linkAsked(instruction)
+    if (link !== undefined) return linkOps(link, doc, aliases)
+    const step = stepAsked(instruction)
+    if (step !== undefined) return newStepOps(step, doc, aliases)
+  }
   if (aliases.selected.length === 0) return undefined
   let text = instruction.toLowerCase()
+  if (board) {
+    // "this step", "the decision" point at the chosen steps, as "the heading" does below.
+    for (const match of text.matchAll(STEP_POINTER)) {
+      if (!aliases.selected.every((s) => isStep(match[1]!, doc.block.get(s.id)!))) return undefined
+    }
+    text = text.replace(STEP_POINTER, ' ')
+  }
   // "the heading" points at the selection. If the selection is not that kind of block, the
   // request means something tier 0 cannot see, so the model takes it.
   for (const match of text.matchAll(POINTER)) {
@@ -106,10 +140,11 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
   const words = text.split(/[^a-z0-9-]+/u).filter(Boolean)
   const changes: Change[] = []
   for (const raw of words) {
-    const word = closest(raw)
+    const word = board && shapeOf(raw) !== undefined ? raw : closest(raw, board ? BOARD_WORDS : [])
     if (word === undefined) return undefined
-    if (FILLER.has(word)) continue
-    const change = word === 'colourcode' && code !== undefined ? { style: { color: code } } : meaning(word)
+    if (FILLER.has(word) || (board && BOARD_FILLER.has(word))) continue
+    const shape = board ? shapeOf(word) : undefined
+    const change = word === 'colourcode' && code !== undefined ? { style: { color: code } } : shape !== undefined ? { style: { shape } } : meaning(word)
     if (!change) return undefined
     changes.push(change)
   }
@@ -122,6 +157,8 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
     if (actions.length !== changes.length || actions.length > 1) return undefined
     const action = actions[0]!.action
     if (action === 'delete') return [{ op: 'delete', ids }]
+    // On a board, code places every step: nothing moves up or down.
+    if (board) return undefined
     // Only a whole block moves, and only outside a Select box, which keeps new places inside it.
     const side = action === 'up' ? 'before' : 'after'
     const neighbour = aliases.near.find((n) => n.side === side)
@@ -144,10 +181,14 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
   }
 
   const blocks = aliases.selected.map((s) => ({ alias: s.alias, block: doc.block.get(s.id)! }))
-  // Tier 0 never guesses: styles and marks apply to text, and colour also to handwriting.
+  // Tier 0 never guesses: styles and marks apply to text, colour also to handwriting and steps, and a shape only to steps.
   const textOnly = blocks.every((b) => b.block.type === 'text')
   const colourOnly = Object.keys(style).every((key) => key === 'color') && !step
-  const fits = textOnly || (colourOnly && blocks.every((b) => b.block.type === 'text' || b.block.type === 'ink'))
+  const stepLook = Object.keys(style).every((key) => key === 'color' || key === 'shape') && !step
+  const fits =
+    'shape' in style
+      ? stepLook && blocks.every((b) => b.block.type === 'node')
+      : textOnly || (colourOnly && blocks.every((b) => b.block.type === 'text' || b.block.type === 'ink' || b.block.type === 'node'))
   const ops: AiOp[] = []
   if (Object.keys(style).length > 0 || step) {
     // A size, font, alignment or role belongs to whole blocks; with words chosen, the model decides.
@@ -192,14 +233,14 @@ export function meaning(word: string): Change | undefined {
   return undefined
 }
 
-/** The vocabulary word a typed word means: exact, or within a small edit distance for longer words. */
-export function closest(word: string): string | undefined {
-  if (VOCABULARY.includes(word)) return word
+/** The vocabulary word a typed word means, `extra` words with it: exact, or within a small edit distance for longer words. */
+export function closest(word: string, extra: readonly string[] = []): string | undefined {
+  if (VOCABULARY.includes(word) || extra.includes(word)) return word
   if (word.length < 4) return undefined
   const limit = word.length >= 8 ? 2 : 1
   let best: string | undefined
   let bestDistance = limit + 1
-  for (const candidate of VOCABULARY) {
+  for (const candidate of extra.length === 0 ? VOCABULARY : [...VOCABULARY, ...extra]) {
     // Short words are never typo targets: "read" must not become "red".
     if (candidate.length < 4 || Math.abs(candidate.length - word.length) > limit) continue
     const d = distance(word, candidate)

@@ -34,6 +34,14 @@ export interface CompileInput {
    * date by compile itself; missing, the words are where the aliases say.
    */
   places?: Map<string, WordRange>
+  /** On a board (v1.2), the middle of what the person is looking at: a flowchart, or anything else put "here", goes there, moved aside until clear. */
+  near?: { x: number; y: number }
+  /**
+   * On a board, the step each place last had a new step put after it by the operations of one reply, by the place's
+   * alias ("" for "here"): the next step put after the same place goes after that one, so steps added together keep
+   * their order ("add review and publish after this"). Kept up to date by compile itself.
+   */
+  chain?: Map<string, Id>
 }
 
 /** Style values that are the theme's default: setting one removes the field. */
@@ -307,24 +315,35 @@ function onBoard(op: InsertOp, input: CompileInput): Op[] {
   const content = written(input)
   if (op.kind === 'flowchart') {
     if (op.shape !== undefined) throw teach('bad_value', 'A flowchart gives each of its steps a shape in its Mermaid: leave "shape" out.')
-    return chartOps(doc, page, readFlowchart(content), input.newId).ops
+    return chartOps(doc, page, readFlowchart(content), input.newId, input.near).ops
   }
   const md = tidy(content.replace(/\s*\n\s*/gu, ' ').trim())
   const shape = op.shape ?? 'box'
-  if (op.at === 'here') return chartOps(doc, page, { flow: 'down', nodes: [{ key: 'step', shape, md }], links: [] }, input.newId).ops
+  // A step after one this reply already put after the same place goes after that one (`chain`).
+  const key = op.at === 'before' ? undefined : (op.ref ?? '')
+  const last = key === undefined ? undefined : input.chain?.get(key)
+  const made = (step: { ops: Op[]; id: Id }): Op[] => {
+    if (key !== undefined) input.chain?.set(key, step.id)
+    return step.ops
+  }
+  if (last !== undefined && doc.block.get(last)?.type === 'node') return made(stepOps(doc, last, 'after', { md, shape }, input.newId))
+  if (op.at === 'here') {
+    const chart = chartOps(doc, page, { flow: 'down', nodes: [{ key: 'step', shape, md }], links: [] }, input.newId, input.near)
+    return made({ ops: chart.ops, id: chart.made.get('step')! })
+  }
   const ref = blockOf(input, op.ref!)
   if (ref.type !== 'node') {
     const what = ref.type === 'frame' ? 'a text column' : `a ${ref.type} block`
     throw teach('wrong_type', `${op.ref} is ${what}, not a step: a new step goes after or before a step of the flowchart. To put words beside it, insert kind "text".`)
   }
-  return stepOps(doc, ref.id, op.at, { md, shape }, input.newId).ops
+  return made(stepOps(doc, ref.id, op.at, { md, shape }, input.newId))
 }
 
 /** Words, a table, a formula or a diagram put "here" on a board with no place marked: where the board has room. */
 function looseOnBoard(input: CompileInput, kind: Made, content: string, role: Role): Op[] {
   const page = boardPage(input.doc)
   const size = kind === 'math' ? { w: 8000, h: 1500 } : kind === 'diagram' ? { w: 12000, h: 6000 } : { w: 6000, h: 1200 }
-  const at = emptySpot(input.doc, page, size)
+  const at = emptySpot(input.doc, page, size, input.near)
   return placeFree(input, kind, content, role, { page, ...at, w: size.w, h: kind === 'math' || kind === 'diagram' ? size.h : 0 })
 }
 
