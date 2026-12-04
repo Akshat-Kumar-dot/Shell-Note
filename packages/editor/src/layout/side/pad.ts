@@ -1,7 +1,9 @@
 // The scratch pad's data: what the AI made, kept per note in the person's
 // browser until it is put into the note, and where it goes then. Apart from the list's drawing (made.tsx), so the
-// commands (pad.put, pad.remove) need nothing drawn.
-import { answerOps, idTaken, MARGIN, newId, type Id, sizedPage } from '@shellnote/core'
+// commands (pad.put, pad.remove) need nothing drawn. On a board, a flowchart goes in as steps and links, and the rest
+// where the person is looking.
+import { answerOps, chartOps, emptySpot, idTaken, MARGIN, mendFlowchart, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
+import { boardScreen } from '../../board/active.js'
 import type { EditorStore } from '../../store.js'
 import { Shared } from '../../video/state.js'
 
@@ -64,10 +66,37 @@ export function putMade(store: EditorStore, text: string, room: Room | undefined
     return id
   }
   const selection = room ? { blocks: [], here: room } : store.selection
-  const ops = answerOps(doc, selection, text, fresh)
+  const ops = (doc.kind === 'board' ? stepsOf(store, text, fresh) : undefined) ?? answerOps(doc, selection, text, fresh)
   if (ops.length === 0) return false
   store.apply(ops, { origin: 'toolbar' })
   return true
+}
+
+/** On a board, the board point in the middle of what the person is looking at; none while no board is on the screen. */
+const boardMiddle = (store: EditorStore): { x: number; y: number } | undefined => (store.doc.kind === 'board' ? boardScreen()?.middle() : undefined)
+
+/**
+ * A flowchart made, as a board's steps and links where the person is looking, as board.draw draws one; none when it is
+ * not a flowchart a board reads, which then goes in as a diagram.
+ */
+function stepsOf(store: EditorStore, text: string, fresh: () => Id): Op[] | undefined {
+  const page = store.doc.pages[0]
+  const src = /^```mermaid\n([\s\S]*)\n```$/u.exec(text.trim())?.[1]
+  if (page === undefined || src === undefined) return undefined
+  try {
+    const chart = readFlowchart(mendFlowchart(src))
+    return chart.nodes.length > 0 ? chartOps(store.doc, page, chart, fresh, boardMiddle(store)).ops : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** On a board, room for a thing made where the person is looking, moved aside until clear: 120 mm wide. */
+function boardRoom(store: EditorStore): Room | undefined {
+  const page = store.doc.pages[0]
+  if (page === undefined) return undefined
+  const size = { w: 12_000, h: 6000 }
+  return { page, ...emptySpot(store.doc, page, size, boardMiddle(store)), ...size }
 }
 
 /** Room below the page's last block for a thing made, at least: 40 mm. */
@@ -75,9 +104,11 @@ const ROOM_LEAST = 4000
 
 /**
  * Where a thing made goes when nothing is chosen in the note: the empty part of the page in view, below its last
- * block as drawn (a text frame's height is its text's), within the margins; none when that page is full.
+ * block as drawn (a text frame's height is its text's), within the margins; none when that page is full. On a board,
+ * where the person is looking.
  */
 export function emptyPartInView(store: EditorStore): Room | undefined {
+  if (store.doc.kind === 'board') return boardRoom(store)
   let best: { sheet: HTMLElement; seen: number } | undefined
   for (const sheet of document.querySelectorAll<HTMLElement>('.nw-page[data-page]')) {
     const box = sheet.getBoundingClientRect()

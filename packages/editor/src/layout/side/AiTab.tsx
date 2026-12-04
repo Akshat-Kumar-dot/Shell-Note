@@ -275,13 +275,14 @@ export function AiTab({ store, host }: { store: EditorStore; host: AiHost | unde
     return id
   }
 
-  /** A thing made into the note: into what is chosen, or the empty part of the page in view. */
+  /** A thing made into the note: into what is chosen, or the empty part of the page in view; on a board, where the person is looking. */
   const make = async (sent: Mode, about: string, instruction: string, withPicture: boolean): Promise<number> => {
     const id = start(about, sent)
     const m = model(id)
     if (!m || !sees(id, m, withPicture)) return id
-    const chosen = store.selection.blocks.length > 0 || store.selection.here !== undefined
-    if (!chosen) {
+    // On a board, what is made goes where the person is looking (ai/run.ts): no room to find first.
+    const placed = store.doc.kind === 'board' || store.selection.blocks.length > 0 || store.selection.here !== undefined
+    if (!placed) {
       const room = emptyPartInView(store)
       if (!room) {
         update(id, { working: false, note: { tone: 'info', text: 'No room left on this page: choose where it goes in the note first (a Select box), then ask again.' } })
