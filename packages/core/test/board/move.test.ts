@@ -28,8 +28,10 @@ describe('a step moved, with the ink on it', () => {
         for (const seeds of plan) {
           const { ops } = planTransaction(namer, doc, seeds)
           if (ops.length > 0) doc = apply(doc, ops).doc
-          // Some steps, some ink and text boxes among them, and one named twice.
+          // Some steps, some ink and text boxes among them, and one named twice. The changes may have taken every block
+          // away: then there is nothing to choose.
           const ids = doc.block.ids()
+          if (ids.length === 0) continue
           const chosen = picks.map((pick) => ids[pick % ids.length]!)
           chosen.push(chosen[0]!)
           expect(moveOps(doc, chosen, dx, 500)).toEqual(walked(doc, chosen, dx, 500))
