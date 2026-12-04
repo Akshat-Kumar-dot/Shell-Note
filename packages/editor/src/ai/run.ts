@@ -2,7 +2,9 @@
 // an answer put into the note. A request reads the note and the selection as
 // they are when it is sent. An edit comes back as core's operations and is
 // applied as one undo step, unless a block it touches changed while the model
-// worked, by typing say: then nothing changes, and the person is told.
+// worked, by typing say: then nothing changes, and the person is told. On a
+// board, a request reads what the person is looking at too, and what it made is
+// chosen afterwards.
 import {
   answerOps,
   idTaken,
@@ -14,6 +16,7 @@ import {
   runEdit,
   ValidationError,
   type AskOutcome,
+  type Box,
   type Doc,
   type EditOutcome,
   type EditRequest,
@@ -25,6 +28,7 @@ import {
   type StepProgress,
   type WordRange,
 } from '@shellnote/core'
+import { boardScreen, typingStep } from '../board/active.js'
 import type { EditorStore } from '../store.js'
 
 /** What a person is told when the note changed where an edit was going. */
@@ -151,14 +155,40 @@ function keepChosen(store: EditorStore, before: Doc): void {
   store.select(next, 'objects')
 }
 
+/** On a board, what the person is looking at, on the board: a request with nothing chosen works there. */
+export function boardView(store: EditorStore): Box | undefined {
+  return store.doc.kind === 'board' ? boardScreen()?.view() : undefined
+}
+
+/**
+ * On a board, what an edit put on it is chosen afterwards, so that a second request works on it ("now make them
+ * green"); one empty step, as "add a step after this" makes, has the caret in its words, as Tab's does. False when it
+ * put nothing there, or the note is not a board.
+ */
+function chooseMade(store: EditorStore, before: Doc, ops: readonly Op[]): boolean {
+  if (before.kind !== 'board') return false
+  // What was put on the board itself, still there: a block put into a text box has a parent, not a page.
+  const made = ops.flatMap((op) => {
+    const block = op.op === 'add' ? op.block : undefined
+    return block && 'page' in block && store.doc.block.has(block.id) ? [block.id] : []
+  })
+  if (made.length === 0) return false
+  store.select({ blocks: made }, 'objects')
+  const only = made.length === 1 ? store.doc.block.get(made[0]!) : undefined
+  if (only?.type === 'node' && only.md === '') typingStep.set(only.id)
+  return true
+}
+
 /** Run an edit on what is selected, and apply it as one undo step. */
 export async function aiEdit(store: EditorStore, options: EditOptions): Promise<AiEdit> {
   const base = store.doc
+  const view = boardView(store)
   const outcome = await runEdit({
     doc: base,
     selection: store.selection,
     instruction: options.instruction,
     model: options.model,
+    ...(view ? { view } : {}),
     ...(options.writer ? { writer: options.writer } : {}),
     ...(options.tier0 === false ? { tier0: false } : {}),
     ...(options.acceptSuggestion ? { acceptSuggestion: true } : {}),
@@ -173,7 +203,7 @@ export async function aiEdit(store: EditorStore, options: EditOptions): Promise<
   if (outcome.log.result !== 'applied' || outcome.applied.length === 0) return { outcome, entry: outcome.log, message: messageFor(outcome) }
   try {
     const applied = store.apply(outcome.applied, { origin: 'ai', baseRev: base.rev })
-    keepChosen(store, base)
+    if (!chooseMade(store, base, outcome.applied)) keepChosen(store, base)
     return { outcome, entry: outcome.log, undo: { inverse: applied.inverse, rev: store.doc.rev } }
   } catch (error) {
     if (!(error instanceof ValidationError) || error.code !== 'stale') throw error

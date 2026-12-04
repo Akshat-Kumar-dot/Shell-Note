@@ -18,7 +18,7 @@ import { checkDiagram, prepareDiagrams } from '../diagram.js'
 import { inWindowsApp } from '../host.js'
 import { addPictures, pictureSpot, type PictureSpot } from '../pictures.js'
 import type { EditorStore } from '../store.js'
-import { aiAsk, aiEdit, fileData, isLatest, undoEdit, CHANGED_SINCE, type Undo } from './run.js'
+import { aiAsk, aiEdit, boardView, fileData, isLatest, undoEdit, CHANGED_SINCE, type Undo } from './run.js'
 
 /** What the app gives the AI: the model, the settings, the edit log and the side panel. */
 export interface AiHost {
@@ -121,6 +121,15 @@ function deskView(desk: Element): { ceiling: number; floor: number } {
   const over = bar !== undefined && bar.top <= view.top + 64 && bar.bottom > view.top
   return { ceiling: Math.max(view.top, over ? bar.bottom : view.top) + GAP, floor: view.bottom - GAP }
 }
+
+/** What code will do with no model, as the ⚡ line says it: on a board, with what the person is looking at. */
+function previewOf(store: EditorStore, instruction: string): ReturnType<typeof instantPreview> {
+  const view = boardView(store)
+  return instantPreview({ doc: store.doc, selection: store.selection, instruction, ...(view ? { view } : {}) })
+}
+
+/** Whether an edit has something to work on: something chosen, or a place marked; on a board, where the person is looking. */
+const canEdit = (store: EditorStore): boolean => store.doc.kind === 'board' || store.selection.blocks.length > 0 || store.selection.here !== undefined
 
 /** Whether something is chosen that a request can act on, in a way the ✨ button shows for. */
 function hasChoice(store: EditorStore): boolean {
@@ -234,12 +243,12 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
   const [instant, setInstant] = useState<Pick<Instant, 'band' | 'summary'> | null>(null)
   useEffect(() => {
     const request = text.trim()
-    if (!open || mode !== 'edit' || working || request === '' || (store.selection.blocks.length === 0 && store.selection.here === undefined)) {
+    if (!open || mode !== 'edit' || working || request === '' || !canEdit(store)) {
       setInstant(null)
       return
     }
     // A moment after the last key, not on each.
-    const timer = setTimeout(() => setInstant(instantPreview({ doc: store.doc, selection: store.selection, instruction: request }) ?? null), 150)
+    const timer = setTimeout(() => setInstant(previewOf(store, request) ?? null), 150)
     return () => clearTimeout(timer)
   }, [text, open, mode, working, store])
 
@@ -347,7 +356,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
         instant: async (request) => {
           const now = own.current
           if (!now.enabled) throw new Error(READ_ONLY)
-          if (!instantPreview({ doc: store.doc, selection: store.selection, instruction: request })) throw new Error('Code cannot do this with no model: send it to the AI (ai.send), or choose something first.')
+          if (!previewOf(store, request)) throw new Error('Code cannot do this with no model: send it to the AI (ai.send), or choose something first.')
           now.setMode('edit')
           now.setText(request)
           if (!now.isOpen) now.openBox()
@@ -442,13 +451,13 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
     listening?.stop()
     const chosen = hostRef.current.model()
     // An instant change needs no model, so none need be set up; anything that would reach one says what is missing.
-    const ready = sent === 'edit' ? instantPreview({ doc: store.doc, selection: store.selection, instruction: request }) : undefined
+    const ready = sent === 'edit' ? previewOf(store, request) : undefined
     const instantly = ready !== undefined && (ready.band !== 'likely' || accept)
     if (typeof chosen === 'string' && !instantly) return tell('info', chosen)
     const model = typeof chosen === 'string' ? missingModel(chosen) : chosen
     const picture = attached
     if (picture && !model.caps.vision) return tell('info', NO_VISION)
-    if (sent === 'edit' && store.selection.blocks.length === 0 && store.selection.here === undefined) return tell('info', 'Choose something first: draw a Select box, click a block, or select words.')
+    if (sent === 'edit' && !canEdit(store)) return tell('info', 'Choose something first: draw a Select box, click a block, or select words.')
     last.current = request
     const stop = new AbortController()
     setWorking(stop)
@@ -603,7 +612,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
           autoFocus
           rows={2}
           aria-label={mode === 'edit' ? 'What should change?' : 'What do you want to know?'}
-          placeholder={mode === 'edit' ? 'What should change? For example: make this a table' : 'What do you want to know?'}
+          placeholder={mode === 'edit' ? `What should change? For example: ${store.doc.kind === 'board' ? 'a flowchart of making tea' : 'make this a table'}` : 'What do you want to know?'}
           value={text}
           readOnly={working !== null}
           onChange={(event) => setText(event.target.value)}
