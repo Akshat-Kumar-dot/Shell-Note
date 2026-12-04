@@ -10,6 +10,7 @@ import { idTaken } from '../../src/ids.js'
 import { compileNote, type NoteInput } from '../../src/note/compile.js'
 import { referTo } from '../../src/note/refer.js'
 import type { Doc, NodeBlock } from '../../src/schema/doc.js'
+import { sameContent } from '../../src/sync/diff.js'
 import { validateDoc } from '../../src/validate/doc.js'
 import { BOARD, MIXED } from '../fixtures/index.js'
 
@@ -191,11 +192,21 @@ describe('the note’s other commands, on a board', () => {
     expect(refusal('block.move', { block: 'n2', beside: 'n3' })).toMatch(/n2 is a step: its place follows its links/u)
   })
 
-  it('remove a step with its links and the ink on it', () => {
-    const { doc } = run('block.remove', { block: 'the diamond' })
+  it('remove a step with its links and the ink on it; a decision, which led two ways, leaves a gap', () => {
+    const { doc, said } = run('block.remove', { block: 'the diamond' })
     expect(doc.block.get('n3')).toBeUndefined()
     expect(doc.block.get('k1')).toBeUndefined()
     expect(node(doc, 'n2').to).toBeUndefined()
+    expect(said).toBe('removed n3')
+  })
+
+  it('remove a step that led one way: the step that led into it leads on to where it led, and says so', () => {
+    const { doc, ops, said } = run('block.remove', { block: 'n2' })
+    expect(node(doc, 'n1').to).toEqual([{ node: 'n3' }])
+    expect(node(doc, 'n3').to).toEqual([{ node: 'n4', label: 'yes' }])
+    expect(said).toBe('removed n2; linked n1 → n3 across it')
+    // One change: undone, all of it is back.
+    expect(sameContent(apply(doc, apply(BOARD, ops).inverse).doc, BOARD)).toBe(true)
   })
 })
 

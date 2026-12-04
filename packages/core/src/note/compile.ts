@@ -4,6 +4,7 @@
 // model says them (refer.ts); words come as written under the command and are rewritten by diff
 // (rewrite.ts).
 import { diagramHint, diagramKind, mendFlowchart } from '../ai/mermaid.js'
+import { joinAcross } from '../board/bridge.js'
 import type { Flow } from '../board/mermaid.js'
 import { newId } from '../ids.js'
 import { parseInline, plainText } from '../markdown/inline.js'
@@ -653,7 +654,10 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (!found.ok) throw new Error(found.why)
       const block = doc.block.get(found.id)!
       if (block.type === 'frame') throw new Error(`${found.id} is a text frame with ${block.kids.length} blocks in it: remove its blocks one by one (a frame goes with a later step).`)
-      return { ops: [{ op: 'remove', id: found.id }], made: [], said: `removed ${found.id}${block.type === 'text' ? ` ${shown(block.md)}` : ''}` }
+      // A step of a board that led one way: the steps that led into it lead on to where it led.
+      const joins = joinAcross(doc, [found.id])
+      const across = joins.joined.map(({ from, to }) => `; linked ${from} → ${to} across it`).join('')
+      return { ops: [...joins.ops, { op: 'remove', id: found.id }], made: [], said: `removed ${found.id}${block.type === 'text' ? ` ${shown(block.md)}` : ''}${across}` }
     }
     default:
       throw new Error(`There is no note command ${command}.`)
