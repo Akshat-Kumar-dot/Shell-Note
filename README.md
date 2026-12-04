@@ -30,6 +30,8 @@ notes on your own device.
   Start one from Home or New; move it with the Hand, Space and a drag, or two fingers, and zoom with Ctrl and the wheel.
 - Draw a step with the Step tool, or hold a shape still with the pen; draw a line from one step to another to join
   them. Tab adds the next step, and Tidy lays a whole flowchart out again.
+- Take a step out of the middle of a flowchart and the steps on either side of it are joined, so the chart still runs
+  through. A decision leads more than one way, so its arrows go with it.
 - Arrows run at right angles, straight or curved, with their words placed where they cover nothing.
 - Draw areas to print: each area prints on an A4 page of its own, or the whole board prints on one page.
 - A board of 50,000 steps moves and zooms as smoothly as one of ten.
@@ -40,6 +42,9 @@ notes on your own device.
 - Select something, type what you want ("make the heading blue", "turn this into a flowchart"), and only that changes,
   as one step you can undo.
 - Simple requests ("bold", "make it red", "delete this") run instantly, with no model at all.
+- On a board, ask for "a flowchart of making tea" (Ctrl+K, or the side panel's chat) and it is drawn where you are
+  looking. Adding a step after another, changing a step's shape and joining two steps ("link this to Start") need no
+  model.
 - Works with small models on your own computer through [LM Studio](https://lmstudio.ai), or with hosted models through
   [OpenRouter](https://openrouter.ai).
 
