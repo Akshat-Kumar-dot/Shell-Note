@@ -85,8 +85,7 @@ import {
 } from '@shellnote/core'
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { clampZoom, px } from '../geometry.js'
-import { caretNear } from '../caret.js'
-import { frameEditors } from '../frame/active.js'
+import { caretAt, onWords } from '../caret.js'
 import { sheetOfSpare } from '../seamless.js'
 import { inDesktopApp } from '../host.js'
 import { INK_TOOLS, isInkTool, type EditorStore, type Tool } from '../store.js'
@@ -226,30 +225,6 @@ const TAP_TIME = 350
 const TAP_SIZE = 150
 /** How far a pen moves on the screen, in pixels, before its touch is a stroke and not a tap. */
 const PEN_SLOP = 4
-
-/** Whether typed words lie under a point of the screen: a line of text, or a table's cell, with words in it. */
-const onWords = (x: number, y: number): boolean =>
-  document.elementsFromPoint(x, y).some((el) => {
-    const text = el.closest('.ProseMirror .nw-text, .ProseMirror td, .ProseMirror th')
-    return text !== null && (text.textContent ?? '').trim() !== ''
-  })
-
-/** The caret at a point of the screen, as a click puts it: in the typed words there, or on the nearest line of the page. */
-function caretAt(store: EditorStore, x: number, y: number): void {
-  const under = document.elementsFromPoint(x, y)
-  const frame = under.map((el) => el.closest<HTMLElement>('.nw-frame[data-id]')).find((el) => el !== null)
-  const editor = frame?.dataset.id === undefined ? undefined : frameEditors.get(frame.dataset.id)
-  if (editor && !editor.isDestroyed) {
-    const found = editor.view.posAtCoords({ left: x, top: y })
-    if (found) {
-      editor.chain().focus().setTextSelection(found.pos).run()
-      return
-    }
-  }
-  const sheet = under.map((el) => el.closest<HTMLElement>('.nw-page') ?? sheetOfSpare(el)).find((el) => el !== null)
-  const page = sheet?.dataset.page
-  if (sheet && page !== undefined && store.doc.page[page]) caretNear(store.doc, page, sheet, x, y)
-}
 
 /** A pointer event's own values, to send it again. */
 function again(event: PointerEvent): PointerEventInit {

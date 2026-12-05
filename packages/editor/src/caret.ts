@@ -1,13 +1,17 @@
 // With the Type tool, a click on bare paper puts the caret on the nearest line
 // of text, as Word does: beside a line, at its
 // start or end; above the text, at its start; below it, at its end. The Free
-// cursor still makes a new frame where it clicks.
+// cursor still makes a new frame where it clicks. A click on words with another
+// tool in hand (Select, or the pen's tap) puts the caret in them, and a key
+// typed while nothing has the caret goes where the caret last was.
 import type { Doc, Id } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { Selection, TextSelection } from '@tiptap/pm/state'
+import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { frameEditors } from './frame/active.js'
+import { sheetOfSpare } from './seamless.js'
+import type { EditorStore } from './store.js'
 
 /** The frame on a page nearest a point on the screen, with its editor and where it is drawn. */
 function nearestFrame(doc: Doc, pageId: Id, sheet: Element, x: number, y: number): { editor: Editor; rect: DOMRect } | undefined {
@@ -55,5 +59,52 @@ export function caretNear(doc: Doc, pageId: Id, sheet: Element, x: number, y: nu
   }
   editor.view.dispatch(state.tr.setSelection(selection).scrollIntoView())
   editor.view.focus()
+  return true
+}
+
+/** Whether typed words lie under a point of the screen: a line of text, or a table's cell, with words in it. */
+export const onWords = (x: number, y: number): boolean =>
+  document.elementsFromPoint(x, y).some((el) => {
+    const text = el.closest('.ProseMirror .nw-text, .ProseMirror td, .ProseMirror th')
+    return text !== null && (text.textContent ?? '').trim() !== ''
+  })
+
+/**
+ * The caret at a point of the screen, as a click puts it: in the typed words there, or on the nearest line of the page.
+ * At once, so the next key typed lands there. True when it was put.
+ */
+export function caretAt(store: EditorStore, x: number, y: number): boolean {
+  const under = document.elementsFromPoint(x, y)
+  const frame = under.map((el) => el.closest<HTMLElement>('.nw-frame[data-id]')).find((el) => el !== null)
+  const editor = frame?.dataset.id === undefined ? undefined : frameEditors.get(frame.dataset.id)
+  if (editor && !editor.isDestroyed) {
+    const found = editor.view.posAtCoords({ left: x, top: y })
+    if (found) {
+      const { state } = editor
+      editor.view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(found.pos))).scrollIntoView())
+      editor.view.focus()
+      return true
+    }
+  }
+  const sheet = under.map((el) => el.closest<HTMLElement>('.nw-page') ?? sheetOfSpare(el)).find((el) => el !== null)
+  const page = sheet?.dataset.page
+  return sheet !== undefined && page !== undefined && store.doc.page[page] !== undefined && caretNear(store.doc, page, sheet, x, y)
+}
+
+/**
+ * A key's words typed into an editor where its caret is, as if typed there: its typing rules apply ("# " at the start
+ * of a line makes a heading), and so do the marks switched on for the next words. False when the editor has no caret
+ * in words to take them (a picture chosen in it, or the caret beside a table), where nothing is typed. `ready` runs
+ * just before, only when it will type.
+ */
+export function typeAt(editor: Editor, text: string, ready?: () => void): boolean {
+  const { view } = editor
+  const { selection } = view.state
+  if (!(selection instanceof TextSelection) || !selection.$from.parent.inlineContent) return false
+  ready?.()
+  view.focus()
+  const { from, to } = view.state.selection
+  const insert = (): Transaction => view.state.tr.insertText(text, from, to)
+  if (!view.someProp('handleTextInput', (f) => f(view, from, to, text, insert))) view.dispatch(insert().scrollIntoView())
   return true
 }
