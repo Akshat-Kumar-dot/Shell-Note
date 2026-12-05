@@ -333,7 +333,7 @@ test('a click chooses a block on the page, and Shift+click adds one or takes it 
   await expect.poll(async () => (await chosen(page)).selection.blocks).toEqual(['k1'])
 })
 
-test('with Type, a click or a drag on bare paper lets go of what is chosen, puts the caret on the nearest line, and makes nothing', async ({ page }) => {
+test('with Type, a click on bare paper lets go of what is chosen and puts the caret on the nearest line; a drag there draws a box, as Select does; neither makes anything', async ({ page }) => {
   await start(page, '/?sample=physics')
   await page.mouse.click(...Object.values(await onPage(page, 150, 150)) as [number, number])
   await expect.poll(async () => (await chosen(page)).selection.blocks).toEqual(['g1'])
@@ -343,10 +343,37 @@ test('with Type, a click or a drag on bare paper lets go of what is chosen, puts
   await expect(page.locator('[data-id="f1"] .ProseMirror')).toBeFocused()
   expect((await chosen(page)).kind).toBe('text')
   await expect(page.locator('.nw-draft')).toHaveCount(0)
-  await drag(page, await onPage(page, 20, 230), await onPage(page, 120, 280))
-  await expect(page.locator('.nw-marquee, .nw-region')).toHaveCount(0)
-  expect((await chosen(page)).kind).toBe('text')
+  // As in PowerPoint: a drag on bare paper draws a box, with Type still in hand, and takes what lies inside it.
+  await drag(page, await onPage(page, 20, 185), await onPage(page, 90, 210))
+  await expect.poll(async () => (await chosen(page)).selection.blocks).toEqual(['k1'])
+  expect((await chosen(page)).kind).toBe('objects')
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'type')
+  await expect(page.locator('[data-id="f1"] .ProseMirror')).not.toBeFocused()
   expect(await blockIds(page)).toEqual(before)
+})
+
+test('after Select has moved a thing, a click on a line puts the caret there and the keys type, with no tool to change', async ({ page }) => {
+  await start(page, '/?sample=physics')
+  await useTool(page, 'Select')
+  // The handwriting chosen with a box, then dragged 20 mm down.
+  await drag(page, await onPage(page, 20, 185), await onPage(page, 90, 210))
+  await expect.poll(async () => (await chosen(page)).selection.blocks).toEqual(['k1'])
+  await drag(page, await onPage(page, 55, 197), await onPage(page, 55, 217))
+  await expect.poll(() => page.evaluate(() => (window.__shellnote!.doc.block.get('k1') as unknown as { y: number }).y)).toBeGreaterThan(20500)
+  // A click before the first word, then typing: the words take the keys, and Type is back in hand.
+  const [t2] = await drawnLetters(page, ['t2'])
+  const first = t2!.rects[0]!
+  await page.mouse.click(first.left + 1, (first.top + first.bottom) / 2)
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'type')
+  await page.keyboard.type('So: ')
+  await expect.poll(() => md(page, 't2')).toMatch(/^So: An object at rest/u)
+  // A drag over words with Select still draws a box.
+  await useTool(page, 'Select')
+  const [typed] = await drawnLetters(page, ['t2'])
+  const row = lines(typed!)[0]!
+  await drag(page, { x: row[3]!.left - 2, y: row[3]!.top - 2 }, { x: row[3]!.right + 2, y: row[3]!.bottom + 2 })
+  await expect(page.locator('.nw-region')).toHaveCount(1)
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'select')
 })
 
 test('with the Free cursor, a click on bare paper puts a caret there; typing makes a frame on that spot, and a click that types nothing leaves nothing', async ({ page }) => {

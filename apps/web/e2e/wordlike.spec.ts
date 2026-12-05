@@ -1,6 +1,8 @@
 // The editor like Word what is chosen shows only its words, never the blank
 // space beside them; a click on bare paper puts the caret on the nearest line;
-// and a click with the Select tool chooses the block under it.
+// a click on words with the Select tool puts the caret there, and with Shift
+// chooses the block under it; and a key typed while nothing has the caret goes
+// where it last was.
 import { expect, test, type Page } from './fixtures.js'
 import { chooseTool } from './shell.js'
 
@@ -88,7 +90,7 @@ test('with Type, a click on bare paper puts the caret on the nearest line: besid
   await expect(page.locator('.nw-draft')).toHaveCount(0)
 })
 
-test('with Select, a click chooses the block under it, Shift adds or lets go, and Delete removes it in one undo step', async ({ page }) => {
+test('with Select, a click on words puts the caret there with Type back in hand; Shift+click chooses the block under it or lets it go, and Delete removes it in one undo step', async ({ page }) => {
   await start(page)
   await threeLines(page)
   const gh = await wordsOf(page, 'gh')
@@ -96,10 +98,20 @@ test('with Select, a click chooses the block under it, Shift adds or lets go, an
   const [ghId, gId] = [await idOf(page, 'gh'), await idOf(page, 'g')]
   const chosen = () => page.evaluate(() => ({ blocks: window.__shellnote!.store.selection.blocks, kind: window.__shellnote!.store.selectionKind }))
   await useTool(page, 'Select')
+  // As in Word: the caret goes where the click is, and the keys type there at once.
+  await page.mouse.click(gh.left + 1, (gh.top + gh.bottom) / 2)
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'type')
+  expect((await chosen()).kind).toBe('text')
+  await page.keyboard.type('X')
+  expect(await texts(page)).toEqual(['Alpha beta gamma', 'Xgh', 'g'])
+  await page.keyboard.press('Control+z')
+  expect(await texts(page)).toEqual(['Alpha beta gamma', 'gh', 'g'])
+  // With Shift, a click chooses the block under it, adds another, or lets one go.
+  await useTool(page, 'Select')
+  await page.keyboard.down('Shift')
   await page.mouse.click(gh.left + 3, (gh.top + gh.bottom) / 2)
   expect(await chosen()).toEqual({ blocks: [ghId], kind: 'objects' })
   await expect(page.locator('.nw-chosen-words')).toHaveCount(1)
-  await page.keyboard.down('Shift')
   await page.mouse.click(g.left + 2, (g.top + g.bottom) / 2)
   expect((await chosen()).blocks).toEqual([ghId, gId])
   await page.mouse.click(gh.left + 3, (gh.top + gh.bottom) / 2)
@@ -109,4 +121,32 @@ test('with Select, a click chooses the block under it, Shift adds or lets go, an
   expect(await texts(page)).toEqual(['Alpha beta gamma', 'gh'])
   await page.keyboard.press('Control+z')
   expect(await texts(page)).toEqual(['Alpha beta gamma', 'gh', 'g'])
+})
+
+test('a key typed while nothing has the caret goes where the caret last was, with the pen in hand too; after a press elsewhere in the app it stays out of the note', async ({ page }) => {
+  await start(page)
+  await threeLines(page)
+  const frame = (await page.locator('.nw-frame').first().boundingBox())!
+  const sheet = (await page.locator('.nw-page').first().boundingBox())!
+  const gh = await wordsOf(page, 'gh')
+  const text = page.locator('.nw-frame .ProseMirror').first()
+  // The caret at the end of "gh", then a press beside the page: nothing has the caret, which shows grey where it was.
+  await page.mouse.click((frame.x + frame.width + sheet.x + sheet.width) / 2, (gh.top + gh.bottom) / 2)
+  await page.mouse.click(sheet.x - 30, sheet.y + 200)
+  await expect(text).not.toBeFocused()
+  await expect(page.locator('.nw-last-caret')).toHaveCount(1)
+  await page.keyboard.type('Z')
+  expect(await texts(page)).toEqual(['Alpha beta gamma', 'ghZ', 'g'])
+  await expect(text).toBeFocused()
+  // With the pen in hand, a key typed brings Type back and goes to the caret.
+  await chooseTool(page, 'pen')
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'pen')
+  await page.keyboard.type('!')
+  await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'type')
+  expect(await texts(page)).toEqual(['Alpha beta gamma', 'ghZ!', 'g'])
+  // After a press on the status line, which is not the note's, a key typed changes nothing.
+  await page.locator('.sh-status .sh-kind').click()
+  await expect(text).not.toBeFocused()
+  await page.keyboard.type('Q')
+  expect(await texts(page)).toEqual(['Alpha beta gamma', 'ghZ!', 'g'])
 })

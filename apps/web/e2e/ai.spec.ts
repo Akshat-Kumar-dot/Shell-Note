@@ -349,9 +349,11 @@ test('Ask answers in the side panel and never changes the note; Insert answer is
   await start(page, '/?sample=physics')
   const before = await note(page)
   await useTool(page, 'Select')
-  // A click chooses the block under it.
+  // Shift and a click choose the block under it; a click alone puts the caret in its words.
   const t2 = (await page.locator('.nw-page [data-id="t2"]').boundingBox())!
+  await page.keyboard.down('Shift')
   await page.mouse.click(t2.x + 20, t2.y + t2.height / 2)
+  await page.keyboard.up('Shift')
   await request(page, 'what does this mean?', 'Ask')
 
   const panel = page.getByRole('complementary', { name: 'Answer' })
