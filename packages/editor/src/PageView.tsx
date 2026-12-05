@@ -20,7 +20,8 @@ import { FreeView, PageBox, type AssetUrls, type FreeRenderer } from './blocks.j
 import { MADE_TYPE, putMade, roomAt } from './layout/side/made.js'
 import { ProgramMarks } from './program/ProgramMarks.js'
 import { VideoMarks } from './video/VideoMarks.js'
-import { caretNear } from './caret.js'
+import { caretAt, caretNear, typeAt } from './caret.js'
+import { activeEditor } from './frame/active.js'
 import { DraftFrame, type DraftSpot } from './frame/DraftFrame.js'
 import { FrameEditor } from './frame/FrameEditor.js'
 import { isInkTool, PenLayer } from './ink/PenLayer.js'
@@ -61,6 +62,10 @@ const MARK_KEYS: Partial<Record<string, keyof WordMarks>> = { b: 'bold', i: 'ita
 const SHIFT_MARK_KEYS: Partial<Record<string, keyof WordMarks>> = { x: 'strike', h: 'highlight', '=': 'sup', '+': 'sup' }
 /** How far a pointer travels, in screen pixels, before a press becomes a Select box. */
 const SLOP = 3
+/** A line of typed words in a frame, or a table's cell: a click there puts the caret in it, whatever tool is in hand. */
+const TEXT_LINE = '.nw-frame .ProseMirror .nw-text, .nw-frame .ProseMirror td, .nw-frame .ProseMirror th'
+/** The note's own places: its pages, its tool bar, and the menus that open from it. */
+const NOTE_PLACES = '.nw-desk, .nw-bar[data-bar="tools"], .nw-popover, [role="menu"], .nw-more-colours, .nw-font-library'
 /** How long "Page N deleted" stays, with its Undo. */
 const TOAST_MS = 8000
 
@@ -81,6 +86,33 @@ function areaOf(doc: Doc, pageId: Id, sheet: Element, box: ScreenRect): Area {
   const x = (clientX: number): number => Math.round(Math.min(page.w, Math.max(0, ((clientX - rect.left) / rect.width) * page.w)))
   const y = (clientY: number): number => Math.round(Math.min(page.h, Math.max(0, ((clientY - rect.top) / rect.height) * page.h)))
   return { page: pageId, x: x(box.left), y: y(box.top), w: x(box.right) - x(box.left), h: y(box.bottom) - y(box.top) }
+}
+
+/**
+ * A Select box drawn from a press at `start` on the page drawn in `sheet`: once the pointer has moved a few pixels,
+ * the box follows it (`show`), and let go, it chooses what lies inside it (region.ts). A press that never moved is a
+ * click, and `click` runs instead.
+ */
+function drawBox(store: EditorStore, sheet: HTMLElement, pageId: Id, start: { x: number; y: number }, show: (area: Area | null) => void, click: () => void): void {
+  let dragged = false
+  const box = (e: PointerEvent): ScreenRect => ({ left: Math.min(start.x, e.clientX), top: Math.min(start.y, e.clientY), right: Math.max(start.x, e.clientX), bottom: Math.max(start.y, e.clientY) })
+  const move = (e: PointerEvent): void => {
+    if (!dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < SLOP) return
+    dragged = true
+    show(areaOf(store.doc, pageId, sheet, box(e)))
+  }
+  const end = (e: PointerEvent): void => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', end)
+    window.removeEventListener('pointercancel', end)
+    show(null)
+    if (e.type === 'pointercancel' || !store.doc.page[pageId]) return
+    if (!dragged) click()
+    else store.select(regionChoice(store.doc, pageId, sheet, box(e), areaOf(store.doc, pageId, sheet, box(e))), 'objects')
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', end)
+  window.addEventListener('pointercancel', end)
 }
 
 /**
@@ -336,6 +368,8 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   // picture, takes only what is inside it (region.ts). The press is caught on
   // its way down, before the text or the picture under it can take it; only
   // a block placed on the page and chosen alone keeps its press, to be moved.
+  // A click with no box on typed words puts the caret there, as in Word, and
+  // Type comes back: there is no tool to change before typing again.
   useEffect(() => {
     if (!store || tool !== 'select') return
     const el = desk.current!
@@ -347,6 +381,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       const before = store.selectionKind === 'objects' ? store.selection.blocks : []
       // Found now: letting go of the choice below redraws chosen words, taking the element pressed out of the page.
       const hit = blockUnder(store.doc, target)
+      const words = !event.shiftKey && target.closest(TEXT_LINE) !== null
       // A block placed on the page that is already chosen, alone, moves, or resizes from a corner, as with Type.
       const placed = target.closest<HTMLElement>('[data-free]')
       if (placed?.dataset.selected !== undefined && !event.shiftKey && before.length === 1) return
@@ -357,35 +392,52 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       event.preventDefault()
       event.stopPropagation()
       const start = { x: event.clientX, y: event.clientY }
-      let dragged = false
-      const box = (e: PointerEvent): ScreenRect => ({ left: Math.min(start.x, e.clientX), top: Math.min(start.y, e.clientY), right: Math.max(start.x, e.clientX), bottom: Math.max(start.y, e.clientY) })
-      const move = (e: PointerEvent): void => {
-        if (!dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < SLOP) return
-        dragged = true
-        setMarquee(areaOf(store.doc, pageId, sheet, box(e)))
-      }
-      const end = (e: PointerEvent): void => {
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', end)
-        window.removeEventListener('pointercancel', end)
-        setMarquee(null)
-        if (e.type === 'pointercancel' || !store.doc.page[pageId]) return
-        if (!dragged) {
-          // A click, not a box: it chooses the block under it, or with Shift adds it or lets it go.
-          if (hit === undefined || !store.doc.block.get(hit)) return
-          const blocks = !event.shiftKey ? [hit] : before.includes(hit) ? before.filter((id) => id !== hit) : [...before, hit]
-          store.select({ blocks }, 'objects')
+      drawBox(store, sheet, pageId, start, setMarquee, () => {
+        if (words) {
+          store.setTool('type')
+          caretAt(store, start.x, start.y)
           return
         }
-        store.select(regionChoice(store.doc, pageId, sheet, box(e), areaOf(store.doc, pageId, sheet, box(e))), 'objects')
-      }
-      window.addEventListener('pointermove', move)
-      window.addEventListener('pointerup', end)
-      window.addEventListener('pointercancel', end)
+        // A click elsewhere chooses the block under it, or with Shift adds it or lets it go.
+        if (hit === undefined || !store.doc.block.get(hit)) return
+        const blocks = !event.shiftKey ? [hit] : before.includes(hit) ? before.filter((id) => id !== hit) : [...before, hit]
+        store.select({ blocks }, 'objects')
+      })
     }
     el.addEventListener('pointerdown', onDown, true)
     return () => el.removeEventListener('pointerdown', onDown, true)
   }, [store, tool])
+
+  // A key typed while nothing has the caret goes where the caret last was, shown grey, as typing in Word always goes to
+  // the insertion point: a letter is never lost, and with another tool in hand Type comes back. Only after a press on
+  // the note, its tool bar or a menu from it, so that keys typed after a press on another panel stay out of the note.
+  useEffect(() => {
+    if (!store) return
+    let ours = true
+    const onPress = (event: PointerEvent): void => {
+      ours = event.target instanceof Element && event.target.closest(NOTE_PLACES) !== null
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      // A letter, a digit, a sign or a space: one character, not a named key such as Enter or an arrow.
+      if (!ours || event.defaultPrevented || event.isComposing || [...event.key].length !== 1) return
+      // AltGr, which some keyboards need for letters and signs, comes as Ctrl and Alt together.
+      if (event.metaKey || ((event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph'))) return
+      if (document.activeElement !== null && document.activeElement !== document.body) return
+      if (document.querySelector('[aria-modal="true"]')) return
+      if (store.selectionKind === 'objects' && (store.selection.blocks.length > 0 || (store.selection.words?.length ?? 0) > 0)) return
+      const editor = activeEditor.get()
+      const typing = (): void => {
+        if (store.tool !== 'type' && store.tool !== 'free') store.setTool('type')
+      }
+      if (editor && typeAt(editor, event.key, typing)) event.preventDefault()
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [store])
 
   // The Hand: a drag moves the sheet, as a finger does, and writes or chooses nothing.
   useEffect(() => {
@@ -418,9 +470,11 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   /**
    * A press on bare paper, or beside the pages, lets go of what is chosen, or
    * with Shift keeps it. With Type, a click on a page puts the caret on the
-   * nearest line, as in Word; with the Free cursor, a caret where it clicks,
-   * for a new frame. Blocks handle presses on themselves; the Select tool
-   * handles every press itself, above.
+   * nearest line, as in Word, and a mouse's drag there draws a Select box, as
+   * in PowerPoint, so Select is needed only for a box over text; with the Free
+   * cursor, a click puts a caret where it clicks, for a new frame. Blocks
+   * handle presses on themselves; the Select tool handles every press itself,
+   * above.
    */
   const onPaper = (event: ReactPointerEvent): void => {
     if (!store || event.button !== 0 || tool === 'select' || isInkTool(tool)) return
@@ -433,6 +487,13 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     const pageId = sheet?.dataset.page
     if (shift || !sheet || pageId === undefined || !store.doc.page[pageId]) return
     if (tool === 'type') {
+      // A finger's drag scrolls, so only a mouse draws a box; the caret then comes once the button is let go.
+      if (event.pointerType === 'mouse' && sheet.classList.contains('nw-page')) {
+        event.preventDefault()
+        const start = { x: event.clientX, y: event.clientY }
+        drawBox(store, sheet, pageId, start, setMarquee, () => caretNear(store.doc, pageId, sheet, start.x, start.y))
+        return
+      }
       // Kept from the browser, which would take the focus back off the text.
       if (caretNear(store.doc, pageId, sheet, event.clientX, event.clientY)) event.preventDefault()
       return
