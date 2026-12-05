@@ -10,8 +10,8 @@ import { asJson, cloneDoc, expectError, step } from './helpers.js'
 const node = (id: string, more: Record<string, unknown> = {}): Block => ({ id, r: 0, type: 'node', page: 'p1', x: 0, y: 0, w: 4000, h: 1600, shape: 'box', md: id, ...more }) as Block
 
 describe('file format version 6', () => {
-  it('is followed by version 7, which only adds (a board’s areas), and is the version a note with no area is written as', () => {
-    expect(SCHEMA_VERSION).toBe(7)
+  it('is followed by versions 7 and 8, which only add (a board’s areas; the long page), and is the version a note with neither is written as', () => {
+    expect(SCHEMA_VERSION).toBe(8)
     expect(writtenVersion(PHYSICS)).toBe(6)
     expect(writtenVersion(BOARD)).toBe(6)
   })

@@ -3,7 +3,7 @@
 // edit checkable and undoable with no extra code.
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
-import { BLOCK_SHAPES, DocFields, isEndless, MAX_BLOCKS, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock } from './schema/doc.js'
+import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
 import { has, isWellFormed, splitsCharacter } from './util.js'
 import { CONTENT_FIELDS, checkContent, type ContentField, type ContentValidators } from './validate/content.js'
@@ -213,10 +213,13 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
   node: ['shape', 'md', 'color', 'to'],
   area: ['name'],
+  break: ['paper', 'bg'],
 }
 const PAGE_FIELDS = ['w', 'h', 'bg']
 /** A board's endless page has no size to set. */
 const ENDLESS_FIELDS = ['bg']
+/** A note's long page: its paper's size and style, and whether it is endless across too. */
+const LONG_FIELDS = ['w', 'h', 'bg', 'wide']
 const DOC_FIELDS = ['title', 'kind', 'view', 'cover', 'rules', 'pen', 'media', 'clips', 'programs']
 
 const MOVED = 'Use move to change where a block is.'
@@ -225,6 +228,7 @@ const BLOCK_ELSEWHERE: Record<string, string> = {
   parent: MOVED,
   x: MOVED,
   y: MOVED,
+  above: 'Room above a block is kept only for a block in a frame: a block on a page is placed by x and y.',
   kids: "Use add, remove and move to change a frame's children.",
   strokes: 'Use stroke to add or remove strokes.',
   id: 'Ids never change.',
@@ -234,6 +238,8 @@ const BLOCK_ELSEWHERE: Record<string, string> = {
 const PAGE_ELSEWHERE: Record<string, string> = {
   id: 'Ids never change.',
   endless: "A board's page is endless and every other page has a size: neither becomes the other.",
+  long: "A note's pages become one long page only when they are joined into one, and a long page stays long.",
+  wide: "Only a note's long page is endless across.",
   w: "A board's page is endless: it has no width.",
   h: "A board's page is endless: it has no height.",
   free: 'Use add, remove and move to change what is on a page.',
@@ -285,7 +291,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
 
   const page = draft.page(op.id)
   if (page) {
-    checkFields(op.set, isEndless(page) ? ENDLESS_FIELDS : PAGE_FIELDS, PAGE_ELSEWHERE, `Page ${page.id}`)
+    checkFields(op.set, isEndless(page) ? ENDLESS_FIELDS : isLong(page) ? LONG_FIELDS : PAGE_FIELDS, PAGE_ELSEWHERE, `Page ${page.id}`)
     const { next, undo } = patch(page, op.set)
     draft.putPage(checkPage(next))
     return [{ op: 'update', id: page.id, set: undo }]
@@ -293,7 +299,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
 
   const block = needBlock(draft, op.id)
   draft.checkFresh(block.id)
-  const allowed = [...BLOCK_FIELDS[block.type], ...('page' in block ? ['w', 'h'] : [])]
+  const allowed = [...BLOCK_FIELDS[block.type], ...('page' in block ? ['w', 'h'] : ['above'])]
   checkFields(op.set, allowed, BLOCK_ELSEWHERE, `Block ${block.id} (${block.type})`)
   const set = { ...op.set }
   // `value` caches the result of `tex`, so a new tex clears it unless a value comes with it.
@@ -380,7 +386,9 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('bad_shape', `Block ${block.id} comes out of a frame, so give its size too: { page, x, y, w, h }.`)
     }
     if (!draft.page(to.page)) missing('page', to.page)
-    const moved = checkedPlace(placed(block, { page: to.page, x: to.x, y: to.y, w, h }))
+    // Room above a block is kept in a frame only: a block put on a page leaves it there, and its undo gives it back.
+    const { above, ...rest } = block as Block & { above?: number }
+    const moved = checkedPlace(placed(rest as Block, { page: to.page, x: to.x, y: to.y, w, h }))
     detach(draft, block, index)
     const page = draft.page(to.page)!
     const samePage = 'page' in block && block.page === to.page
@@ -389,6 +397,7 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     checkIndex(at, page.free.length, `Page ${page.id}`)
     draft.insert(page.id, at, block.id)
     draft.putBlock(moved)
+    if (above !== undefined) return [{ op: 'move', id: block.id, to: before }, { op: 'update', id: block.id, set: { above } }]
   }
   return [{ op: 'move', id: block.id, to: before }]
 }
@@ -524,6 +533,8 @@ function page(draft: Draft, op: OpOf<'page'>): Op[] {
     if (added.free.length > 0) fail('not_empty', `Page ${added.id}: add a page with an empty free list, then add its blocks.`)
     if (draft.doc.kind === 'board') fail('bad_doc', 'A board is one endless page: it takes no second page. There is room on it in every direction.')
     if (isEndless(added)) fail('bad_doc', 'Only a board has an endless page, and a board is made with it: add a page with a width and a height.')
+    if (longPageOf(draft.doc)) fail('bad_doc', 'This note is one long page: it takes no second page. A page break (a block of type break, on the long page) starts a new page where it lies.')
+    if (isLong(added)) fail('bad_doc', "A long page is a note's only page: a note's pages become one when they are joined, never by adding a page.")
     const at = op.at ?? pages.length
     checkIndex(at, pages.length, 'The page list')
     draft.putPage(added)
@@ -584,9 +595,10 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
 // ----- shared checks --------------------------------------------------------
 
 /**
- * A board's rules, on what a transaction changed, as it finally stands: a node and an area sit on an endless page; a
- * link names a node of the same page; ink written on a node names one of its page. (A node pointing to itself or to
- * another twice is refused by its shape.)
+ * The rules of a board and of a long page, on what a transaction changed, as it finally stands: a node and an area sit
+ * on an endless page; a link names a node of the same page; ink written on a node names one of its page; a page break
+ * sits on a long page, and room above a block is kept in a frame on one. (A node pointing to itself or to another twice
+ * is refused by its shape.)
  */
 function checkBoard(draft: Draft): void {
   for (const id of draft.changed) {
@@ -600,6 +612,11 @@ function checkBoard(draft: Draft): void {
       for (const link of block.to ?? []) needNodeOn(draft, link.node, block.page, `Node ${id} points to ${link.node}`, 'A link joins two nodes of the board: use a node id.')
     } else if (block?.type === 'ink' && block.on !== undefined) {
       needNodeOn(draft, block.on, block.page, `Ink ${id} is on ${block.on}`, 'Ink belongs to a node of its own page, or to none: set on to a node id, or to null.')
+    } else if (block?.type === 'break') {
+      if (!isLong(draft.page(block.page))) fail('wrong_type', `Break ${id}: a page break sits on a note's long page, where it starts a new page; page ${block.page} is a page already. Add a page instead.`)
+    } else if (block && 'parent' in block && block.above !== undefined) {
+      const frame = draft.block(block.parent)
+      if (frame?.type !== 'frame' || !isLong(draft.page(frame.page))) fail('wrong_type', `Block ${id}: room above a block (above) is kept in a frame on a note's long page, where its pages are worked out. Take it off, or leave a blank line.`)
     }
   }
 }
@@ -628,8 +645,12 @@ function checkMedia(draft: Draft, media: readonly { id: Id; kind: string; asset?
   }
 }
 
-/** A frame may continue in another frame (`next`): never itself, never two into one, never in a loop. */
+/**
+ * A frame may continue in another frame (`next`): never itself, never two into one, never in a loop; and never on a
+ * long page, which has no page's foot for a text to run over: a text there grows as it fills.
+ */
 function checkContinuation(draft: Draft, frameId: Id, nextId: Id): void {
+  if (longPageOf(draft.doc)) fail('bad_field', `Frame ${frameId}: this note is one long page, where a text grows down as it fills; it never continues in another frame (next).`)
   if (nextId === frameId) fail('bad_ref', `Frame ${frameId} cannot continue in itself.`)
   needFrame(draft, nextId)
   const other = draft.continuing(nextId).find((id) => id !== frameId)

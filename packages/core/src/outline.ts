@@ -49,6 +49,9 @@ function describe(block: Block, words: number): string {
     // What prints as one page, and how big it is: 120 × 80 mm.
     case 'area':
       return `area "${preview(block.name, words)}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm`
+    // A new page starts here: on other paper, its size and style.
+    case 'break':
+      return `page break${block.paper ? ` ${Math.round(block.paper.w / 100)} × ${Math.round(block.paper.h / 100)} mm` : ''}${block.bg ? ` ${block.bg}` : ''}`
     case 'frame': {
       const parts = ['frame']
       if (block.kids.length === 0) parts.push('(empty)')

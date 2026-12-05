@@ -20,7 +20,7 @@ import { idTaken } from '../ids.js'
 import { boxOfFlat, overlaps, type Box } from '../ink/geometry.js'
 import { editInk, JOIN_GAP, shifted } from '../ink/group.js'
 import { strokeBox } from '../ink/hit.js'
-import { isEndless, sized, type Block, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
+import { isEndless, isLong, sized, type Block, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { sameBlock } from '../sync/diff.js'
 import { idFrom } from '../sync/merge.js'
@@ -346,8 +346,9 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
   for (const id of touched) if (isPlacedBlock(doc.block.get(id))) watch.add(id)
   const out: Op[] = []
   if (watch.size === 0) return out
-  // A board's page is endless: it has no line to the next page, so nothing on it ever lies across one.
-  if (doc.pages.some((id) => doc.page[id] !== undefined && isEndless(doc.page[id]))) return out
+  // A board's page is endless, and a note's long page has its pages worked out from it: neither has a line to the next
+  // page, so nothing on it ever lies across one.
+  if (doc.pages.some((id) => doc.page[id] !== undefined && (isEndless(doc.page[id]) || isLong(doc.page[id])))) return out
   let work = doc
   const fresh = (seed: string): Id => {
     for (let n = 0; ; n++) {

@@ -38,6 +38,8 @@ export function kindOf(block: Block): string {
       return 'text frame'
     case 'area':
       return 'area'
+    case 'break':
+      return 'page break'
   }
 }
 

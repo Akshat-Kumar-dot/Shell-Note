@@ -14,8 +14,8 @@ function withPicture(): Doc {
 }
 
 describe('file format version 5', () => {
-  it('is followed by versions 6 and 7, which only add (the board; its areas)', () => {
-    expect(SCHEMA_VERSION).toBe(7)
+  it('is followed by versions 6, 7 and 8, which only add (the board; its areas; the long page)', () => {
+    expect(SCHEMA_VERSION).toBe(8)
   })
 
   it('opens a version 4 note unchanged but for its version', () => {

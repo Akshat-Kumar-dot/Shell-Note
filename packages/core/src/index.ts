@@ -104,6 +104,7 @@ export { inkBlocks, inkBox, segmentsDistance, strokeBox, strokesAlong, strokesAt
 export { editInk, JOIN_GAP, JOIN_TIME, joinedBlock, placeStroke, shifted, type InkEdit, type LastStroke } from './ink/group.js'
 export { bodyOf, isPlacedBlock, liesInOneBand, MAKE_ROOM_GAP, marginOf, settle, settleMerged, splitStrokeAt, writingArea, type PlacedBlock } from './pages/settle.js'
 export { foldsOf, type Fold } from './pages/folds.js'
+export { joinPages } from './pages/join.js'
 export { resizeOps, sheetOf, SHEETS, sheetSize, type Sheet, type Turn } from './pages/resize.js'
 export { startAs } from './pages/start.js'
 export { cutOps, cutStroke, eraseOps, hull, isScratch, scratchTargets } from './ink/erase.js'

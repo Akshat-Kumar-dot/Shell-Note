@@ -3,7 +3,7 @@
 // one operation at a time; this checks a document read from outside (a file,
 // another program) and backs the property tests.
 import { Blocks } from '../blocks.js'
-import { isEndless, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
+import { isEndless, isLong, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
 import { has } from '../util.js'
 
 const MAX_PROBLEMS = 50
@@ -99,6 +99,20 @@ export function structureProblems(note: Doc | PlainDoc): string[] {
       for (const link of block.to ?? []) if (!nodeOn(link.node, block.page)) problem(`node ${block.id} points to ${link.node}, which is not a node of its page`)
     } else if (block.type === 'ink' && block.on !== undefined && !nodeOn(block.on, block.page)) {
       problem(`ink ${block.id} is on ${block.on}, which is not a node of its page`)
+    }
+  }
+
+  // A note's long page (version 8) is its only page (a board's is endless, so never long). A text on it grows rather
+  // than continuing in another frame; a page break sits on it; room above a block is kept in a frame on it.
+  const long = doc.pages.find((id) => has(doc.page, id) && isLong(doc.page[id]))
+  if (long !== undefined && doc.pages.length !== 1) problem(`page ${long} is a long page, and the note has other pages`)
+  const onLong = (page: string): boolean => has(doc.page, page) && isLong(doc.page[page])
+  for (const block of doc.block.list()) {
+    if (block.type === 'break' && !onLong(block.page)) problem(`break ${block.id} is on page ${block.page}, which is not a long page`)
+    else if (block.type === 'frame' && block.next !== undefined && long !== undefined) problem(`frame ${block.id} continues in ${block.next}, and the note is one long page`)
+    else if ('parent' in block && block.above !== undefined) {
+      const frame = doc.block.get(block.parent)
+      if (frame?.type === 'frame' && !onLong(frame.page)) problem(`block ${block.id} keeps room above it, and its frame is not on a long page`)
     }
   }
 

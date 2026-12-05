@@ -67,6 +67,8 @@ function whatOf(block: Block): string {
       return `table, ${block.rows.length} ${block.rows.length === 1 ? 'row' : 'rows'}${block.rows[0] ? ` · ${short(block.rows[0].join(' | '))}` : ''}`
     case 'area':
       return `area that prints as a page · "${short(block.name)}"`
+    case 'break':
+      return `page break, a new page from here${block.paper ? ` on ${mm(block.paper.w)} × ${mm(block.paper.h)} mm paper` : ''}${block.bg ? ` · ${block.bg} paper` : ''}`
   }
 }
 
@@ -134,6 +136,7 @@ export function wordsOf(block: Block): string | undefined {
     case 'table':
       return block.rows[0]?.join(' | ')
     case 'frame':
+    case 'break':
       return undefined
     // An area is named by its name: "the area Week 1".
     case 'area':

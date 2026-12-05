@@ -242,6 +242,8 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
       else delete out.value
     }
     if (out.type === 'table' && Array.isArray(out.cols) && out.cols.length !== (out.rows as string[][])[0]?.length) delete out.cols
+    // Room above a block is kept in a frame only: one side put the block on the page, and it leaves the room there.
+    if ('page' in out) delete out.above
 
     if (twice && l.type !== 'frame' && l.type !== 'ink') {
       const id = idFrom(stable({ ...l, r: 0 }))
@@ -249,7 +251,10 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
         const copy: Fields = { ...l, id }
         for (const key of [...PLACE, ...SIZE]) delete copy[key]
         if ('parent' in out) copy.parent = out.parent
-        else Object.assign(copy, { page: out.page, x: (out.x as number) + COPY_STEP, y: (out.y as number) + COPY_STEP, w: fl.w ?? out.w, h: fl.h ?? out.h })
+        else {
+          delete copy.above
+          Object.assign(copy, { page: out.page, x: (out.x as number) + COPY_STEP, y: (out.y as number) + COPY_STEP, w: fl.w ?? out.w, h: fl.h ?? out.h })
+        }
         copies.push({ after: w.id, copy: copy as Block })
       }
     }
@@ -312,7 +317,11 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
       if (isEndless(w) || isEndless(l)) page[id] = { ...w, bg, free: [] }
       else {
         const was = b && !isEndless(b) ? b : undefined
-        page[id] = { id, w: three(w.w, l.w, was?.w, was !== undefined).value, h: three(w.h, l.h, was?.h, was !== undefined).value, bg, free: [] }
+        const known = was !== undefined
+        // A note's long page stays long, and is endless across as the two versions make it.
+        const long = three(w.long, l.long, was?.long, known).value === true
+        const wide = long && three(w.wide, l.wide, was?.wide, known).value === true
+        page[id] = { id, w: three(w.w, l.w, was?.w, known).value, h: three(w.h, l.h, was?.h, known).value, bg, free: [], ...(long ? { long: true as const } : {}), ...(wide ? { wide: true as const } : {}) }
       }
     } else if (keepPage(id, w ? W : L)) page[id] = { ...(w ?? l)!, free: [] }
   }

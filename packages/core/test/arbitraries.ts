@@ -3,7 +3,7 @@
 // the document as it is at that moment. Ids are counted, not random, so a
 // failing case replays and shrinks the same way every time.
 import fc from 'fast-check'
-import { apply, idTaken, isEndless, type Block, type Doc, type Op } from '../src/index.js'
+import { apply, idTaken, isEndless, isLong, type Block, type Doc, type Op } from '../src/index.js'
 import { has, splitsCharacter } from '../src/util.js'
 
 export interface Seed {
@@ -93,6 +93,8 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
 
   // A board's own: its endless page, and the nodes on it.
   const board = pages.find(isEndless)
+  // A note of one long page (version 8): it takes page breaks and room above a block, and no second page or `next`.
+  const long = pages.find(isLong)
   const nodes = blocks.filter((b) => b.type === 'node')
   /** Links from a seed to up to three other nodes, each once; a label, a path and a line on some. */
   const linksFrom = (self: string | undefined): Record<string, unknown>[] => {
@@ -145,20 +147,20 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
     case 5: {
       const block = pick(blocks, s.a)
       if (!block) return undefined
-      const set = pick(fieldsFor(block, s, assets), s.b)
+      const set = pick(fieldsFor(block, s, assets, long !== undefined), s.b)
       return set && { op: 'update', id: block.id, set }
     }
     case 6: {
       const page = pick(pages, s.a)!
-      // An endless page has no size to set.
-      const set = isEndless(page) ? { bg: pick(BGS, s.c)! } : pick([{ bg: pick(BGS, s.c)! }, { w: 1 + len(s.c) }, { h: 1 + len(s.d) }], s.b)!
+      // An endless page has no size to set; a long page may be endless across.
+      const set = isEndless(page) ? { bg: pick(BGS, s.c)! } : pick([{ bg: pick(BGS, s.c)! }, { w: 1 + len(s.c) }, { h: 1 + len(s.d) }, ...(isLong(page) ? [{ wide: s.flag ? null : true }] : [])], s.b)!
       return { op: 'update', id: page.id, set }
     }
     case 7:
       return { op: 'update', id: doc.id, set: s.flag ? { title: s.text } : { rules: s.text ? [s.text] : [] } }
     case 8: {
       const block = pick(
-        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node' && b.type !== 'area'),
+        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node' && b.type !== 'area' && b.type !== 'break'),
         s.a,
       )
       const frame = pick(frames, s.b)
@@ -174,10 +176,12 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       const page = pick(pages, s.b)!
       if (!block) return undefined
       const room = page.free.length - ('page' in block && block.page === page.id ? 1 : 0)
+      const at = s.d % 3 === 0 ? {} : { at: s.d % (room + 1) }
+      // A page break lies across the page at a height: x 0, no height.
+      if (block.type === 'break') return { op: 'move', id: block.id, to: { page: page.id, x: 0, y: pos(s.d), ...(s.flag ? { w: len(s.c), h: 0 } : {}), ...at } }
       // An area always has a size: it prints what lies inside it.
       const least = block.type === 'area' ? 1 : 0
       const size = 'parent' in block || s.flag ? { w: Math.max(least, len(s.c)), h: Math.max(least, len(s.d)) } : {}
-      const at = s.d % 3 === 0 ? {} : { at: s.d % (room + 1) }
       return { op: 'move', id: block.id, to: { page: page.id, x: pos(s.c), y: pos(s.d), ...size, ...at } }
     }
     case 10: {
@@ -212,8 +216,8 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       const page = pick(pages, s.a)!
       switch (s.b % 3) {
         case 0: {
-          // A board is one page.
-          if (board) return undefined
+          // A board is one page, and so is a note of one long page.
+          if (board || long) return undefined
           const added = { id: namer.id(doc), w: 21000, h: 29700, bg: pick(BGS, s.c)!, free: [] }
           return { op: 'page', add: added, at: s.d % (pages.length + 1) }
         }
@@ -260,6 +264,12 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'area', page: board.id, x: pos(s.b), y: pos(s.c), w: 1 + len(s.d), h: 1 + len(s.a), name: s.flag ? '' : `Area ${s.d}` } as Block, at: 0 }
     }
     default: {
+      if (long) {
+        // A text on a long page (version 8) grows as it fills, and never continues in another frame: a page break
+        // there instead, sometimes onto other paper.
+        const paper = s.c % 3 === 0 ? { paper: { w: 1 + len(s.c), h: 1 + len(s.d) } } : {}
+        return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'break', page: long.id, x: 0, y: pos(s.b), w: long.w, h: 0, ...paper, ...(s.flag ? { bg: pick(BGS, s.d)! } : {}) } as Block }
+      }
       const frame = pick(frames, s.a)
       if (!frame || frame.type !== 'frame') return undefined
       if (frame.next !== undefined && s.flag) return { op: 'update', id: frame.id, set: { next: null } }
@@ -282,14 +292,16 @@ function canContinue(doc: Doc, from: string, to: string): boolean {
   return true
 }
 
-function fieldsFor(block: Block, s: Seed, assets: string[]): Record<string, unknown>[] {
-  const size = 'page' in block ? [{ w: len(s.c) }, { h: len(s.d) }] : []
+function fieldsFor(block: Block, s: Seed, assets: string[], long: boolean): Record<string, unknown>[] {
+  // Placed on a page, its size; in a frame on a long page, the room above it (version 8).
+  const size = 'page' in block ? [{ w: len(s.c) }, { h: len(s.d) }] : long ? [{ above: s.flag ? null : len(s.c) }] : []
   const optional = (value: string) => (s.flag ? null : value)
   switch (block.type) {
     case 'frame':
       return size
     case 'text':
       return [
+        ...size,
         { role: pick(ROLES, s.c) },
         { indent: s.c % 9 },
         { md: s.text },
@@ -306,12 +318,15 @@ function fieldsFor(block: Block, s: Seed, assets: string[]): Record<string, unkn
     case 'ink':
       return [...size, { text: optional(s.text) }]
     case 'table':
-      return [{ rows: cellsFrom(s) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
+      return [...size, { rows: cellsFrom(s) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
     case 'node':
       return [...size, { shape: pick(SHAPES, s.c) }, { md: s.text }, { color: s.flag ? null : pick(COLORS, s.d) }]
     // An area is never sized to nothing.
     case 'area':
       return [{ w: 1 + len(s.c) }, { h: 1 + len(s.d) }, { name: `Area ${s.c}` }]
+    // A page break has no height; the paper from it on, its size and style.
+    case 'break':
+      return [{ w: len(s.c) }, { bg: s.flag ? null : pick(BGS, s.c) }, { paper: s.flag ? null : { w: 1 + len(s.c), h: 1 + len(s.d) } }]
   }
 }
 

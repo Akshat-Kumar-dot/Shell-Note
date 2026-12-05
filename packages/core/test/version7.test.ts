@@ -21,9 +21,9 @@ const added = (ops: readonly Op[]): Extract<Block, { type: 'area' }> => {
 }
 
 describe('file format version 7', () => {
-  it('is the version, and opens a version 6 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(7)
-    expect(parseDoc({ ...asJson(BOARD), v: 6 })).toEqual({ ...BOARD, v: 7 })
+  it('is followed by version 8, which only adds (the long page), and opens a version 6 note unchanged but for its version', () => {
+    expect(SCHEMA_VERSION).toBe(8)
+    expect(parseDoc({ ...asJson(BOARD), v: 6 })).toEqual({ ...BOARD, v: SCHEMA_VERSION })
   })
 
   it('is written only for a board with an area: every other note is written as version 6, as before', () => {

@@ -4,7 +4,7 @@
 // on each device by its own apply(), so two notes are the same when everything
 // else in them is.
 import { apply, type Applied } from '../apply.js'
-import { isEndless, type Block, type Doc, type Id } from '../schema/doc.js'
+import { isEndless, isLong, type Block, type Doc, type Id } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { has } from '../util.js'
 import { ValidationError } from '../validate/errors.js'
@@ -66,6 +66,7 @@ const FIELDS: Record<Block['type'], readonly string[]> = {
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
   node: ['shape', 'md', 'color', 'to'],
   area: ['name'],
+  break: ['paper', 'bg'],
 }
 
 /** `set` for an `update`: each field that differs, null for one that is gone. */
@@ -257,7 +258,8 @@ export function difference(from: Doc, to: Doc): Op[] {
   for (const after of to.block.list()) {
     const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
-    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after && !sized.has(after.id) ? ['w', 'h'] : [])])
+    // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8).
+    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after ? (sized.has(after.id) ? [] : ['w', 'h']) : ['above'])])
     // apply() clears a math block's cached value when its tex changes, unless the value comes too.
     if (after.type === 'math' && has(set, 'tex') && after.value !== undefined) set.value = after.value
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id: after.id, set })
@@ -284,8 +286,8 @@ export function difference(from: Doc, to: Doc): Op[] {
   for (const id of to.pages) {
     const before = from.page[id]
     if (!before) continue
-    // A board's endless page has no size.
-    const set = fieldsToSet(before, to.page[id]!, isEndless(before) ? ['bg'] : ['w', 'h', 'bg'])
+    // A board's endless page has no size; a note's long page may be endless across too.
+    const set = fieldsToSet(before, to.page[id]!, isEndless(before) ? ['bg'] : isLong(before) ? ['w', 'h', 'bg', 'wide'] : ['w', 'h', 'bg'])
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id, set })
   }
   const set = fieldsToSet(from, to, DOC_FIELDS)

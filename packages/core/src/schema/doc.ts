@@ -15,8 +15,10 @@ import { isWellFormed } from '../util.js'
  * Version 5, 15 November 2026: a note's kind, how its pages are shown, and its
  * cover picture. Version 6, 16 November 2026: the board, a note of one endless page; its nodes, each with the nodes
  * it points to; ink that belongs to a node. Version 7, 28 November 2026: a board's areas, each printing as one page.
+ * Version 8, 6 December 2026: a note's one long page, its pages worked out from it; page breaks; space above a block
+ * in a frame.
  */
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -152,8 +154,12 @@ function isPointList(pts: unknown): boolean {
 const base = { id: Id, r: z.int().nonnegative() }
 // A free block is placed on a page with a position and size.
 const free = { page: Id, x: Pos, y: Pos, w: Len, h: Len }
-// A child block sits in a frame. Its position is its index in the frame's `kids`.
-const child = { parent: Id }
+// A child block sits in a frame. Its position is its index in the frame's `kids`. `above` (version 8): room left
+// above it in its frame, as where a page's foot was kept when a note's pages were joined into one long page.
+const child = { parent: Id, above: Len.optional() }
+
+/** The paper a page is drawn on. */
+const Paper = z.enum(['blank', 'ruled', 'grid', 'dots'])
 
 const mathContent = { tex: Str, value: Str.optional() }
 /** alt: a plain description for screen readers and the AI. caption: shown under the picture, as inline Markdown. */
@@ -259,6 +265,21 @@ const area = z
   })
   .refine((block) => block.w > 0 && block.h > 0, { error: 'An area has a width and a height: it prints what lies inside it.' })
 
+/**
+ * A page break on a note's long page (version 8): a new page starts at its height, on paper of this size and style
+ * where it gives them (else on the paper before it). It shows nothing on the long page, and lies across it (x 0, the
+ * paper's width, no height) so that it moves down with what lies below a text that grows.
+ */
+const pageBreak = z
+  .strictObject({
+    ...base,
+    type: z.literal('break'),
+    ...free,
+    paper: z.strictObject({ w: z.int().positive(), h: z.int().positive() }).optional(),
+    bg: Paper.optional(),
+  })
+  .refine((block) => block.x === 0 && block.h === 0, { error: 'A page break lies across the page at a height: x is 0, and h is 0.' })
+
 /** One cell of a table: inline Markdown, like a text block's md, on one line. */
 const Cell = Str.refine((cell) => !/[\r\n]/u.test(cell), { error: 'A table cell is one line: it holds no line breaks.' })
 /** A table's cells, row by row. Every row has the same number of cells. */
@@ -313,6 +334,7 @@ export const Block = z.union([
   table,
   node,
   area,
+  pageBreak,
 ])
 export type Block = z.infer<typeof Block>
 export type BlockType = Block['type']
@@ -324,6 +346,7 @@ export type TableBlock = z.infer<typeof table>
 export type InkBlock = z.infer<typeof ink>
 export type NodeBlock = z.infer<typeof node>
 export type AreaBlock = z.infer<typeof area>
+export type BreakBlock = z.infer<typeof pageBreak>
 
 /** The schema for each block type, by placement. A missing entry means "not allowed". */
 export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodType }> = {
@@ -336,19 +359,27 @@ export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodTy
   table: { child: table },
   node: { free: node },
   area: { free: area },
+  break: { free: pageBreak },
 }
 
-const Paper = z.enum(['blank', 'ruled', 'grid', 'dots'])
-
 /** A page with a size: every page but a board's. */
-export const SizedPage = z.strictObject({
-  id: Id,
-  w: z.int().positive(),
-  h: z.int().positive(),
-  bg: Paper,
-  /** Free blocks on this page, back to front. */
-  free: z.array(Id),
-})
+export const SizedPage = z
+  .strictObject({
+    id: Id,
+    w: z.int().positive(),
+    h: z.int().positive(),
+    bg: Paper,
+    /** Free blocks on this page, back to front. */
+    free: z.array(Id),
+    /**
+     * A note's one long page (version 8): endless downward, as long as what lies on it. `w` and `h` are the paper it
+     * prints on; its pages are worked out from it whenever they are wanted, never stored.
+     */
+    long: z.literal(true).optional(),
+    /** A long page that is endless across too: as wide as what lies on it, never narrower than its paper. */
+    wide: z.literal(true).optional(),
+  })
+  .refine((page) => page.wide === undefined || page.long === true, { error: 'Only a long page (long: true) can be wide.' })
 export type SizedPage = z.infer<typeof SizedPage>
 
 /**
@@ -370,6 +401,20 @@ export type Page = z.infer<typeof Page>
 /** Whether a page is a board's: endless, with no size. */
 export function isEndless(page: Page): page is EndlessPage {
   return 'endless' in page
+}
+
+/** A note's one long page (version 8). */
+export type LongPage = SizedPage & { long: true }
+
+/** Whether a page is a note's long page (version 8). */
+export function isLong(page: Page | undefined): page is LongPage {
+  return page !== undefined && !isEndless(page) && page.long === true
+}
+
+/** A note's long page, when it is made of one (version 8). */
+export function longPageOf(doc: Pick<PlainDoc, 'pages' | 'page'>): LongPage | undefined {
+  const page = doc.pages.length === 1 ? doc.page[doc.pages[0]!] : undefined
+  return isLong(page) ? page : undefined
 }
 
 /** A page with a size, or none: for a page that may not be there, or is a board's. */
@@ -510,6 +555,7 @@ export type NoteKind = z.infer<typeof NoteKind>
 /**
  * How a note's pages are shown (version 5): one below another with a gap (pages), or as one sheet with no breaks
  * (seamless), the margins between two pages folded away. The pages are the same either way: a view, never a change.
+ * A note of one long page (version 8) shows it as it is (seamless: Endless), or the pages worked out from it (pages).
  */
 export const NoteView = z.enum(['pages', 'seamless'])
 export type NoteView = z.infer<typeof NoteView>
@@ -564,13 +610,16 @@ export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: 
 
 /**
  * The version a note is written as when it leaves the app (its file, the library's copies): the lowest that holds
- * everything in it. Version 7 adds only a board's areas, so a note with none is written as version 6, and an app of
- * version 6 on another device still opens it. Read again, it is brought up to the current version as any older note is.
+ * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
+ * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
+ * still opens it. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
+  if (doc.pages.some((id) => isLong(doc.page[id]))) return SCHEMA_VERSION
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
-  return blocks.some((block) => block.type === 'area') ? SCHEMA_VERSION : 6
+  if (blocks.some((block) => block.type === 'break' || ('above' in block && block.above !== undefined))) return SCHEMA_VERSION
+  return blocks.some((block) => block.type === 'area') ? 7 : 6
 }
 
 /** A note as it is written, as data: `writtenVersion` its version, its blocks one plain object, the rest as it is. */

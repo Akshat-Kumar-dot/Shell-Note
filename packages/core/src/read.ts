@@ -27,9 +27,10 @@ export function blockContent(block: Block): string {
       return block.text ?? ''
     case 'node':
       return block.md
-    // A frame and an area hold no words of their own: an area's name is said on its line.
+    // A frame, an area and a page break hold no words of their own: an area's name is said on its line.
     case 'frame':
     case 'area':
+    case 'break':
       return ''
   }
 }
@@ -61,6 +62,8 @@ function about(block: Block): string {
       return `frame${block.kids.length === 0 ? ' (empty)' : ` holding ${block.kids.join(', ')}`}${block.next === undefined ? '' : `, continues in ${block.next}`}`
     case 'area':
       return `area "${block.name}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm, printing as one page`
+    case 'break':
+      return `page break, a new page from here${block.paper ? ` on ${Math.round(block.paper.w / 100)} × ${Math.round(block.paper.h / 100)} mm paper` : ''}${block.bg ? `, ${block.bg}` : ''}`
   }
 }
 

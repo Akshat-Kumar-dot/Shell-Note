@@ -234,6 +234,8 @@ export function blockLine(block: Block, max: number): string {
       return 'frame'
     case 'area':
       return `area "${cut(block.name)}"`
+    case 'break':
+      return 'page break'
   }
 }
 
