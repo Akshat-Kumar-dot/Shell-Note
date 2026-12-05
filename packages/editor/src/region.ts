@@ -88,8 +88,10 @@ export function regionChoice(doc: Doc, pageId: Id, sheet: Element, box: ScreenRe
     const block = doc.block.get(id)
     if (!block) continue
     if (block.type !== 'frame') {
+      // Measured by its own box on the page: handwriting draws its strokes on a sheet as big as the page, inside it.
       const element = drawn(id)
-      if (element && holds(box, element.getBoundingClientRect())) blocks.push(id)
+      const shown = element?.closest('.nw-free') ?? element
+      if (shown && holds(box, shown.getBoundingClientRect())) blocks.push(id)
       continue
     }
     const editor = frameEditors.get(id)
