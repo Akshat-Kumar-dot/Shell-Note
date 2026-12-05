@@ -10,7 +10,7 @@
 // + that puts a new page there, and the page's delete; under the last page, a round + adds one at the end. In the
 // seamless view (seamless.ts) the same pages are one sheet: no gaps and no page buttons, the margins between two pages
 // folded away, a faint tick at the side where a page ends, and room under the last page to write on.
-import { idTaken, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, sizedPage } from '@shellnote/core'
+import { foldsOf, idTaken, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, sizedPage } from '@shellnote/core'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +31,7 @@ import { clampZoom, frameSpotAt, mm, PAGE_GAP, pageAt, pagesInView, px } from '.
 import { useOverflow } from './overflow.js'
 import { addPictures, pictureSpot } from './pictures.js'
 import { regionChoice } from './region.js'
-import { foldsOf, sheetOfSpare } from './seamless.js'
+import { sheetOfSpare } from './seamless.js'
 import { TitleHead } from './TitleHead.js'
 import { removeChosen, type ScreenRect } from './selection.js'
 import type { EditorStore } from './store.js'
