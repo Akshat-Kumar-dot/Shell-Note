@@ -134,6 +134,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { on: true },
   },
   {
+    name: 'note.across',
+    does: "Let the open note's sheet grow to the right as things are put near its edge (on), or keep it as wide as its paper (off). Only for a note that is one endless sheet",
+    says: ['make the sheet endless across', 'let the sheet grow sideways', 'keep the sheet as wide as the paper', 'endless sideways'],
+    input: inputs(['on']),
+    example: { on: true },
+  },
+  {
     name: 'page.size',
     does: 'Change the size of every page of the open note (A4, A5, A6 or Letter), or which way up they are (upright or across); what each page holds is fitted to it',
     says: ['change the page size to {sheet}', 'page size {sheet}', 'turn the pages {turn}', 'landscape pages', 'portrait pages'],

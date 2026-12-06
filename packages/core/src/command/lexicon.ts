@@ -247,6 +247,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'settings.points': ['points', 'connection points', 'link points', 'join points', 'connector points', 'anchor points', 'ports', 'show the points', 'hide the points', 'points where links join'],
   'note.kind': ['kind', 'kind of note', 'note kind', 'turn into', 'make it a', 'sketch note', 'text note', 'mixed note'],
   'note.seamless': ['seamless', 'page breaks', 'one sheet', 'one long sheet', 'continuous', 'show the pages'],
+  'note.across': ['endless across', 'sideways', 'grow sideways', 'grows sideways', 'grow to the right', 'wide sheet', 'as wide as the paper', 'paper width', 'sheet width'],
   'page.size': ['size', 'page size', 'paper size', 'landscape', 'portrait', 'upright', 'across', 'turn the pages'],
   'note.cover': ['cover', 'cover picture', 'cover image', 'thumbnail'],
   'note.print': ['print', 'printer', 'pdf', 'export', 'print out', 'printout'],
