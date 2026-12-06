@@ -1,5 +1,7 @@
 // Public API of @shellnote/editor. Styles: import '@shellnote/editor/theme.css'.
 export { PageView, type PageViewProps } from './PageView.js'
+export { deskOf } from './desks.js'
+export { keysTo } from './frame/active.js'
 export { EditorStore, type Change, type FocusRequest, type SelectionKind, type StoreApplyOptions, type Tool } from './store.js'
 export { AssetStore, MAX_PICTURE_BYTES, MAX_VIDEO_BYTES, PICTURE_TYPES, pictureFiles, VIDEO_TYPES, type NewPicture } from './assets.js'
 export { VideoButton } from './video/VideoButton.js'

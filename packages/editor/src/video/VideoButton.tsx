@@ -6,6 +6,7 @@ import { Circle, Clapperboard, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { VIDEO_TYPES } from '../assets.js'
 import { commands, NOT_YOUTUBE } from '../commands/index.js'
+import { deskOf } from '../desks.js'
 import { useDismiss } from '../dismiss.js'
 import { placeMenu } from '../popover.js'
 import type { EditorStore } from '../store.js'
@@ -86,7 +87,7 @@ export function VideoButton({ store }: { store: EditorStore }) {
   useEffect(() => () => recording.value?.stop(), [])
   const support = recordingSupport()
   const record = async (): Promise<void> => {
-    const desk = document.querySelector<HTMLElement>('.nw-desk')
+    const desk = deskOf(store)
     if (!desk) return
     setOpen(false)
     try {

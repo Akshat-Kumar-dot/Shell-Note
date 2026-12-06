@@ -37,6 +37,7 @@ import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, l
 import { TextSelection } from '@tiptap/pm/state'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
+import { keepDesk } from '../desks.js'
 import { CORNERS, type Corner } from '../drag.js'
 import { focusAt, frameEditors } from '../frame/active.js'
 import { DraftFrame, type DraftSpot } from '../frame/DraftFrame.js'
@@ -62,6 +63,8 @@ export interface BoardViewProps {
   onZoom?: ((zoom: number) => void) | undefined
   assets?: AssetUrls | undefined
   store?: EditorStore | undefined
+  /** The board has the keys: with two notes side by side, the one last pressed on (PageView's `active`). */
+  active?: boolean | undefined
 }
 
 const NO_ASSETS: AssetUrls = {}
@@ -238,7 +241,7 @@ type Live =
   | { kind: 'line'; from: Point; to: Point; target?: Id | undefined; port?: Point | undefined; moving?: string | undefined }
   | undefined
 
-export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store }: BoardViewProps) {
+export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, active = true }: BoardViewProps) {
   const doc = useSyncExternalStore(store?.subscribe ?? NO_STORE, () => (store ? store.doc : given))
   const pictures = useSyncExternalStore(store?.assets.subscribe ?? NO_STORE, () => store?.assets.snapshot() ?? assets)
   const selection = useSyncExternalStore(store?.subscribeSelection ?? NO_STORE, () => store?.selection ?? NONE)
@@ -250,6 +253,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
   const page = doc.page[pageId]
   const free = page?.free ?? []
   const desk = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => (store && desk.current ? keepDesk(store, desk.current) : undefined), [store])
   const arrow = `nw-arrow-${useId().replace(/:/gu, '')}`
 
   // ----- the camera -----------------------------------------------------------------
@@ -953,7 +957,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
 
   // ----- keys ----------------------------------------------------------------------------
   useEffect(() => {
-    if (!store) return
+    if (!store || !active) return
     const typed = (event: KeyboardEvent): boolean => {
       const target = event.target instanceof Element ? event.target : null
       return target?.closest('input, textarea, select, [contenteditable="true"], .ProseMirror') != null
@@ -1060,7 +1064,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store 
       window.removeEventListener('keyup', onKeyUp)
     }
     // `run`, `letGo` and `typeIn` read only the store and the desk.
-  }, [store])
+  }, [store, active])
 
   // ----- drawing --------------------------------------------------------------------------
   if (!page || !isEndless(page)) return <p className="nw-board" role="note">This board has no page to show.</p>

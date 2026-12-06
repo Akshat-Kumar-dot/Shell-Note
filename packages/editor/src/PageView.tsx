@@ -25,6 +25,7 @@ import { MADE_TYPE, putMade, roomAt } from './layout/side/made.js'
 import { ProgramMarks } from './program/ProgramMarks.js'
 import { VideoMarks } from './video/VideoMarks.js'
 import { caretAt, caretNear, typeAt } from './caret.js'
+import { keepDesk } from './desks.js'
 import { activeEditor } from './frame/active.js'
 import { DraftFrame, type DraftSpot } from './frame/DraftFrame.js'
 import { FrameEditor } from './frame/FrameEditor.js'
@@ -62,6 +63,11 @@ export interface PageViewProps {
    */
   fit?: boolean
   onFit?: (zoom: number) => void
+  /**
+   * The note has the keys: with two notes side by side, the one last pressed on. Only it takes keys typed with no
+   * caret, Delete on what is chosen, and pictures pasted outside the text; a press on the other still writes there.
+   */
+  active?: boolean
 }
 
 const NO_ASSETS: AssetUrls = {}
@@ -169,11 +175,11 @@ export function PageView(props: PageViewProps) {
   const { store, doc: given } = props
   const doc = useSyncExternalStore(store?.subscribe ?? NO_STORE, () => (store ? store.doc : given))
   // A board is one endless page under a camera, which the view of pages cannot draw (board/BoardView.tsx).
-  if (doc.kind === 'board') return <BoardView doc={props.doc} zoom={props.zoom} onZoom={props.onZoom} assets={props.assets} store={store} />
+  if (doc.kind === 'board') return <BoardView doc={props.doc} zoom={props.zoom} onZoom={props.onZoom} assets={props.assets} store={store} active={props.active} />
   return <Pages {...props} />
 }
 
-function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace = 0, heading, fit = false, onFit }: PageViewProps) {
+function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace = 0, heading, fit = false, onFit, active = true }: PageViewProps) {
   const doc = useSyncExternalStore(store?.subscribe ?? NO_STORE, () => (store ? store.doc : given))
   const pictures = useSyncExternalStore(store?.assets.subscribe ?? NO_STORE, () => store?.assets.snapshot() ?? assets)
   const render = useCallback<FreeRenderer>(
@@ -185,6 +191,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     [store, doc, pictures],
   )
   const desk = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => (store ? keepDesk(store, desk.current!) : undefined), [store])
   // Text that runs past a page's bottom margin continues on the next page; on a long page, it grows.
   useOverflow(store)
   // A note of one long page is one endless sheet, drawn at the size of what lies on it.
@@ -366,7 +373,8 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     el.addEventListener('drop', onDrop)
     window.addEventListener('dragover', guard)
     window.addEventListener('drop', guard)
-    window.addEventListener('paste', onPaste)
+    // A paste outside the text goes to the note that has the keys.
+    if (active) window.addEventListener('paste', onPaste)
     return () => {
       el.removeEventListener('dragover', onDragOver)
       el.removeEventListener('drop', onDrop)
@@ -374,14 +382,14 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       window.removeEventListener('drop', guard)
       window.removeEventListener('paste', onPaste)
     }
-  }, [store])
+  }, [store, active])
 
   // Delete removes the blocks chosen as objects, and Escape lets them go. The
   // word marks' keys act on the text of chosen blocks and the pieces a Select
   // box holds, as they do in text.
   // Keys typed in text or a field are theirs.
   useEffect(() => {
-    if (!store) return
+    if (!store || !active) return
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || store.selectionKind !== 'objects') return
       const target = event.target instanceof Element ? event.target : null
@@ -406,7 +414,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [store])
+  }, [store, active])
 
   const tool = useSyncExternalStore(store?.subscribeTool ?? NO_STORE, () => store?.tool ?? 'type')
   const selection = useSyncExternalStore(store?.subscribeSelection ?? NO_STORE, () => store?.selection ?? NOTHING)
@@ -499,7 +507,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   // the insertion point: a letter is never lost, and with another tool in hand Type comes back. Only after a press on
   // the note, its tool bar or a menu from it, so that keys typed after a press on another panel stay out of the note.
   useEffect(() => {
-    if (!store) return
+    if (!store || !active) return
     let ours = true
     const onPress = (event: PointerEvent): void => {
       ours = event.target instanceof Element && event.target.closest(NOTE_PLACES) !== null
@@ -524,7 +532,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       window.removeEventListener('pointerdown', onPress, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [store])
+  }, [store, active])
 
   // The Hand: a drag moves the sheet, as a finger does, and writes or chooses nothing.
   useEffect(() => {

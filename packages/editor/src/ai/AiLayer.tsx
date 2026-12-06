@@ -14,6 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { createPortal } from 'react-dom'
 import { pictureFiles, PICTURE_TYPES } from '../assets.js'
 import { commands } from '../commands/index.js'
+import { deskOf } from '../desks.js'
 import { checkDiagram, prepareDiagrams } from '../diagram.js'
 import { shownSize } from '../geometry.js'
 import { inWindowsApp } from '../host.js'
@@ -255,7 +256,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
 
   // Where the button and the box go, measured again as the note scrolls, zooms or changes.
   const measure = useCallback((): void => {
-    const desk = document.querySelector('.nw-desk')
+    const desk = deskOf(store)
     const chosen = desk ? chosenRect(store, desk) : undefined
     if (!desk || !chosen) {
       // Words typed over lose the browser's selection to the box's own field: the box stays where it opened.
@@ -291,7 +292,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
     window.addEventListener('scroll', later, { capture: true, passive: true })
     window.addEventListener('resize', later)
     document.addEventListener('selectionchange', later)
-    const pages = document.querySelector('.nw-pages')
+    const pages = deskOf(store)?.querySelector('.nw-pages')
     const resize = new ResizeObserver(later)
     if (pages) resize.observe(pages)
     return () => {
@@ -553,7 +554,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
   // The box: below what is chosen; else above it; else, for a choice taller than the view, at the
   // foot of the view. Always on the desk, below the format bar, never over the app's bar.
   const place = (height: number, width: number): CSSProperties => {
-    const desk = document.querySelector('.nw-desk')
+    const desk = deskOf(store)
     if (!spot) {
       const view = desk ? deskView(desk) : { ceiling: 120 }
       return { left: '50%', top: view.ceiling, transform: 'translateX(-50%)' }

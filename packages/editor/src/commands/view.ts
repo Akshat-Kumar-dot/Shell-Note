@@ -3,6 +3,7 @@
 import { blockDetail, blockOf, blocksList, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
+import { deskOf } from '../desks.js'
 import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
@@ -35,7 +36,7 @@ export function defineView(commands: Commands): void {
     if (id === undefined) throw new Error(`The note has ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}.`)
     // Only pages near the screen are drawn, but every page has its slot: scrolled to it, the page is drawn there. (The
     // page itself was looked for, so a page far from the screen was never reached, and still said so.)
-    const slot = document.querySelector(`.nw-page-slot[data-index="${(page as number) - 1}"]`)
+    const slot = deskOf(note.store)?.querySelector(`.nw-page-slot[data-index="${(page as number) - 1}"]`)
     if (!slot) throw new Error('The pages are not on the screen now: open the note first (note.open).')
     slot.scrollIntoView({ block: 'start' })
     return `page ${String(page)} of ${pages.length}`

@@ -7,6 +7,8 @@ import { Selection } from '@tiptap/pm/state'
 
 /** Whose editor it is: a frame's id, `caption:` and a picture's id, or `step:` and a board's step's id. */
 let active: { owner: string; editor: Editor } | undefined
+/** The editor last typed in on each side of two notes side by side, kept while the other side has the keys. */
+const kept = new WeakMap<Element, { owner: string; editor: Editor }>()
 let version = 0
 const listeners = new Set<() => void>()
 
@@ -33,6 +35,19 @@ export const activeEditor = {
     active = undefined
     changed()
   },
+  /**
+   * Two notes side by side: the keys go from the side drawn in `from` to the side drawn in `to`. The editor last typed
+   * in on the side left is kept for it, and the one last typed in on the side taken comes back, so that keys typed with
+   * no caret go where its grey caret is; with none there, none.
+   */
+  moveTo: (to: Element, from?: Element): void => {
+    const now = active !== undefined && !active.editor.isDestroyed ? active : undefined
+    if (now && from?.contains(now.editor.view.dom)) kept.set(from, now)
+    if (now && to.contains(now.editor.view.dom)) return
+    const back = kept.get(to)
+    active = back && !back.editor.isDestroyed && to.contains(back.editor.view.dom) ? back : undefined
+    changed()
+  },
   /** Listen for the focus moving between editors, for React's useSyncExternalStore. */
   subscribe: (listener: () => void): (() => void) => {
     listeners.add(listener)
@@ -40,6 +55,9 @@ export const activeEditor = {
   },
   snapshot: (): number => version,
 }
+
+/** Two notes side by side: the keys go to the side drawn in `to`, from the side drawn in `from` (activeEditor.moveTo). */
+export const keysTo = (to: Element, from?: Element): void => activeEditor.moveTo(to, from)
 
 /** Words typed outside a text block: a picture's caption, in a frame or under a picture on the page, and a table's cells and caption. */
 const WORD_HOLDERS = new Set(['imageBlock', 'caption', 'tableCell', 'tableHeader', 'tableCaption'])
