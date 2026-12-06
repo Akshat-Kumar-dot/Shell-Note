@@ -55,6 +55,13 @@ describe('the verb, inside one area', () => {
   it('says what is still needed rather than running without it', async () => {
     expect(await route('note', 'rename')).toMatchObject({ kind: 'found', command: 'note.rename', missing: ['name'] })
   })
+
+  it('opens a note beside the one shown only when the words say two side by side', async () => {
+    expect(await route('note', 'open beside this one', { note: 'Summary' })).toMatchObject({ kind: 'found', command: 'note.beside', input: { note: 'Summary' } })
+    expect(await found('note', 'show side by side', { note: 'Summary' })).toBe('note.beside')
+    expect(await found('note', 'split the screen with', { note: 'Summary' })).toBe('note.beside')
+    expect(await found('note', 'open', { note: 'Summary' })).toBe('note.open')
+  })
 })
 
 describe('never a guess', () => {
@@ -95,8 +102,9 @@ describe('never a guess', () => {
     expect(await route('view', 'full', { on: 'on' })).toEqual({ kind: 'no-area', given: 'view' })
     expect(await found('bin', 'deleteForever', { item: 'Waves' })).toBe('bin.deleteForever')
     expect(await route('bin', 'delete all', { item: 'all' })).toMatchObject({ kind: 'unclear', options: ['bin.empty'] })
-    // Never a new note for a close: "note" begins note.new's "note down" but is no verb, and an id is never split.
-    expect(await route('note', 'close note w9Q52aDQ', { name: 'w9Q52aDQ' })).toMatchObject({ kind: 'unclear', options: ['note.close'] })
+    // Never a new note for a close: "note" begins note.new's "note down" but is no verb, and an id is never split. Since a
+    // close can name the note (one of two side by side), name= is that note.
+    expect(await route('note', 'close note w9Q52aDQ', { name: 'w9Q52aDQ' })).toMatchObject({ kind: 'found', command: 'note.close', input: { note: 'w9Q52aDQ' } })
     expect(await found('video', 'playFrom', { seconds: '30' })).toBe('video.playFrom')
     // A phrase begun counts only when the words it lacks are small linking words: "open" begins note.new's "open a new
     // note", which lacks "new", the word that makes it note.new (the baseline, 20 October 2026, made a note of it).

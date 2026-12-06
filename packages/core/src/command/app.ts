@@ -106,6 +106,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { note: 'Chapter 3: Waves' },
   },
   {
+    name: 'note.beside',
+    does: 'Open a note beside the one shown, two side by side: each with its own scroll and zoom, the tool bar and the keys working on the side last clicked. With two shown, it takes the place of the one not in use',
+    says: ['open the note beside this one', 'show the note side by side', 'put the note next to this one', 'split the screen with the note', 'open it side by side'],
+    input: inputs(['note']),
+    example: { note: 'Summary' },
+  },
+  {
     name: 'note.editHere',
     does: 'Edit the open note in this window when another window edits it: that one keeps its work and becomes read-only',
     says: ['edit here instead', 'take over editing this note', 'edit the note in this window', 'make this note editable here'],
@@ -114,9 +121,9 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'note.close',
-    does: 'Close the open note and go back to the library; the note is kept',
+    does: 'Close the open note and go back to the library; the note is kept. With two notes side by side, one side closes (the note named, else the one in use) and the other shows alone',
     says: ['close the note', 'close this note', 'close the tab', 'leave the note', 'back to notes', 'exit the note'],
-    input: inputs([]),
+    input: inputs([], ['note']),
     example: {},
   },
   {

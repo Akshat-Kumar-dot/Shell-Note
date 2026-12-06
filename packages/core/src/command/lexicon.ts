@@ -214,6 +214,8 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
 
   'note.new': [...MAKE, 'write a new', 'draft', 'compose', 'jot down', 'start writing', 'take a note', 'take notes', 'note down'],
   'note.open': [...SHOW, 'go to', 'load', 'read', 'access', 'switch to', 'jump to', 'enter', 'launch', 'resume', 'continue', 'edit', 'work on', 'get', 'fetch', 'bring back up', 'reopen', 'pick up'],
+  // "open beside" whole, so that it is longer than note.open's "open".
+  'note.beside': ['beside', 'open beside', 'show beside', 'put beside', 'side by side', 'next to', 'open next to', 'alongside', 'open alongside', 'split', 'split screen', 'split view', 'two notes', 'both notes', 'compare', 'in parallel', 'two at once', 'at the same time', 'dual'],
   'note.editHere': ['edit here', 'take over', 'edit in this window', 'use here', 'take control', 'claim', 'unlock', 'make editable', 'edit it here'],
   'note.close': [...HIDE.filter((word) => word !== 'hide'), 'exit', 'leave', 'done with', 'finish', 'finished with', 'go back', 'back', 'return', 'stop editing', 'get out of', 'close out', 'end', 'put down', 'step out'],
   'note.rename': RENAME,
