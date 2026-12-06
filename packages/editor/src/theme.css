@@ -488,6 +488,13 @@ p.nw-board {
 .nw-pages[data-view='seamless'] .nw-page-slot {
   overflow: hidden;
 }
+/* One sheet has no edge, as a document has none: round it is the paper's own colour, the paper's lines on the sheet only.
+   Room for the scroll bar is kept whether it shows or not, so that a sheet fitted to the desk's width keeps its zoom as
+   the bar comes and goes. */
+.nw-desk:has(> .nw-pages[data-view='seamless']) {
+  scrollbar-gutter: stable;
+  background: var(--nw-paper);
+}
 /* One strip of paper behind the whole sheet, so where two pages meet between screen pixels the desk never shows. */
 .nw-pages[data-view='seamless']:not([data-paperless]) {
   background: linear-gradient(var(--nw-paper), var(--nw-paper)) center top / var(--nw-sheet-w, 0px) 100% no-repeat content-box;
