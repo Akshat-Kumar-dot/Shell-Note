@@ -2,9 +2,10 @@
 // it becomes Endless). It is written anywhere, its margins too, and nothing jumps: a line drawn across where page 1
 // would end stays where it is drawn. The sheet grows down as text is typed at its foot, and to the right as well when it
 // is endless across. A text that ran over the two pages is one text, in one editor, so ↓, Backspace and a selection
-// run on where the pages met.
+// run on where the pages met. While the sheet is built, ?endless turns its switch on in the browser: new text notes are
+// one endless sheet, and new sketches endless across too, until ?endless=off.
 import { expect, test, type Page } from './fixtures.js'
-import { chooseTool } from './shell.js'
+import { chooseTool, toLibrary } from './shell.js'
 
 test.use({ viewport: { width: 1280, height: 1000 } })
 
@@ -179,4 +180,38 @@ test('a text that ran over two pages is one text: ↓, Backspace and a selection
   const chosen = await page.evaluate(() => window.getSelection()!.toString())
   expect(chosen.startsWith(lastWords)).toBe(true)
   expect(chosen).toContain(movedWords.slice(0, 30))
+})
+
+/** A new note of a kind from the library's New menu, open: its first page as the note has it, then back to the library. */
+async function made(page: Page, kind: 'Text note' | 'Sketch' | 'Mixed'): Promise<{ long: boolean; wide: boolean; bg: string; shown: boolean }> {
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: new RegExp(`^${kind}`, 'u') }).click()
+  // The note the address opens, once it is the one on screen.
+  await expect.poll(() => page.evaluate(() => window.__shellnote?.doc.id === location.hash.split('/')[2])).toBe(true)
+  await expect(page.locator('.nw-page').first()).toBeVisible()
+  const sheet = await page.evaluate(() => {
+    const doc = window.__shellnote!.doc
+    const first = doc.page[doc.pages[0]!]! as { long?: true; wide?: true; bg: string }
+    return { long: first.long === true, wide: first.wide === true, bg: first.bg }
+  })
+  const shown = await page.locator('.nw-pages[data-long]').isVisible()
+  await toLibrary(page)
+  return { ...sheet, shown }
+}
+
+test('the switch: ?endless makes new text notes one endless sheet and new sketches endless across, in this browser, until ?endless=off', async ({ page }) => {
+  await page.goto('/?endless')
+  // Read once as the app starts, then taken out of the address, where it would make every move load the app again.
+  await expect.poll(() => new URL(page.url()).search).toBe('')
+  expect(await made(page, 'Text note')).toMatchObject({ long: true, wide: false, shown: true })
+  // Kept in the browser, the address no longer asking.
+  await page.goto('/#/')
+  expect(await made(page, 'Sketch')).toEqual({ long: true, wide: true, bg: 'dots', shown: true })
+  // A mixed note still starts as pages.
+  expect(await made(page, 'Mixed')).toMatchObject({ long: false, shown: false })
+
+  await page.goto('/?endless=off')
+  await expect.poll(() => new URL(page.url()).search).toBe('')
+  expect(await made(page, 'Text note')).toMatchObject({ long: false, shown: false })
+  expect(await made(page, 'Sketch')).toMatchObject({ long: false, wide: false, bg: 'dots', shown: false })
 })
