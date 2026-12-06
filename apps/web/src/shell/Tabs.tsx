@@ -2,14 +2,16 @@
 // place, and Settings while it is open; a plus for a new note; and at its end whatever the note on screen puts there
 // (its own menu). Only the note
 // on screen is live: a press on another tab keeps this one and opens that one, as opening a note always did. With two
-// notes side by side, the other one's tab shows it is on screen too, and a press on it gives it the keys. The
+// notes side by side, the other one's tab shows it is on screen too, and a press on it gives it the keys. A right click
+// on a tab, or a tab dragged onto the right half of the notes, opens its note beside the one shown. The
 // tabs are each person's own, kept in their browser.
 import type { NoteKind } from '@shellnote/core'
 import { commands } from '@shellnote/editor'
-import { House, PanelLeft, PanelRight, Plus, Settings, X } from 'lucide-react'
-import { useEffect, useSyncExternalStore } from 'react'
+import { Columns2, House, PanelLeft, PanelRight, Plus, Settings, SquarePen, X } from 'lucide-react'
+import { useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { Menu } from '../library/Dialog.js'
 import { KIND_ICON } from '../library/kinds.js'
-import { closeTab, keepSettingsTab, lastElsewhere, noteScreen, openNotes, openTab, pairScreen, settingsTab, tabsEnd, treeAt, treeShown } from './state.js'
+import { closeTab, keepSettingsTab, lastElsewhere, NOTE_DRAG, noteScreen, openNotes, openTab, pairScreen, settingsTab, tabsEnd, treeAt, treeShown } from './state.js'
 
 const ICON = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -33,6 +35,7 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
   const pair = useSyncExternalStore(pairScreen.subscribe, pairScreen.snapshot)
   // The other note of two side by side: its tab shows it is on screen too.
   const beside = pair?.ids.find((id) => id !== now?.id)
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; title: string }>()
 
   // The note on screen has its tab, under the title and with the kind it has now.
   useEffect(() => {
@@ -103,7 +106,16 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
               </button>
             </div>
           ) : (
-            <div key={one.id} className="sh-tab" data-tab={one.id} data-beside={one.id === beside ? '' : undefined}>
+            <div
+              key={one.id}
+              className="sh-tab"
+              data-tab={one.id}
+              data-beside={one.id === beside ? '' : undefined}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                setMenu({ x: event.clientX, y: event.clientY, id: one.id, title: one.title || 'Untitled' })
+              }}
+            >
               <button
                 type="button"
                 role="tab"
@@ -111,6 +123,11 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
                 aria-selected={false}
                 title={one.id === beside ? `${one.title || 'Untitled'}, side by side: a click works on it` : one.title || 'Untitled'}
                 data-command="note.open"
+                draggable={now?.id !== undefined && one.id !== beside}
+                onDragStart={(event: DragEvent) => {
+                  event.dataTransfer.setData(NOTE_DRAG, one.id)
+                  event.dataTransfer.effectAllowed = 'link'
+                }}
                 onClick={() => commands.press('note.open', { note: one.id })}
               >
                 <KindIcon kind={one.kind} />
@@ -147,6 +164,20 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
       </button>
       <span className="sh-grow" data-tauri-drag-region />
       <div className="sh-tabs-end" ref={endPlace} />
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label={`Actions for ${menu.title}`}
+          onClose={() => setMenu(undefined)}
+          items={[
+            { label: 'Open', icon: <SquarePen size={16} aria-hidden />, command: 'note.open', onSelect: () => commands.press('note.open', { note: menu.id }) },
+            // Beside a note of the library on screen, never in place of one shown already.
+            { label: 'Open beside', icon: <Columns2 size={16} aria-hidden />, command: 'note.beside', disabled: now?.id === undefined || menu.id === beside, onSelect: () => commands.press('note.beside', { note: menu.id }) },
+            { label: 'Close the tab', icon: <X size={16} aria-hidden />, onSelect: () => close(menu.id) },
+          ]}
+        />
+      ) : null}
     </header>
   )
 }

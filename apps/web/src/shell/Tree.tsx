@@ -1,16 +1,18 @@
 // The tree: the library's column beside every screen. The folders, what each holds and the notes, to open one with a
 // click; "Open or run…", the command box, which finds a note or a folder by its name; a new note or folder; Recently
-// deleted at its foot. Its menu sorts it, moves it to
+// deleted at its foot. A right click on a note, or a note dragged onto the right half of the notes, opens it beside the
+// note shown. Its menu sorts it, moves it to
 // the window's other side and hides it. Which folders are open, the order, its side and whether it shows are kept in
 // this browser; the open note's folders open on their own.
 import { BarMenu, commands, MenuItem } from '@shellnote/editor'
 import type { FolderEntry, Library, LibraryStore, NoteEntry } from '@shellnote/library'
 import { contents, deletedItems, folderPath, hidden } from '@shellnote/library/tree'
-import { ArrowUpDown, ChevronDown, ChevronRight, FilePlus, Folder, FolderOpen, FolderPlus, PanelLeft, PanelLeftClose, PanelRight, Plus, Search, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Columns2, FilePlus, Folder, FolderOpen, FolderPlus, PanelLeft, PanelLeftClose, PanelRight, Plus, Search, SquarePen, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Menu } from '../library/Dialog.js'
 import type { Tabs } from '../library/tabs.js'
 import { KIND_ICON, kindOf } from '../library/kinds.js'
-import { commandBox, noteScreen, pairScreen, tabsFollow, treeAt, treeShown } from './state.js'
+import { commandBox, NOTE_DRAG, noteScreen, pairScreen, tabsFollow, treeAt, treeShown } from './state.js'
 
 const OPENED = 'shellnote:library-side-open'
 const SORT = 'shellnote:tree-sort'
@@ -55,6 +57,9 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
   const at = useSyncExternalStore(treeAt.subscribe, treeAt.snapshot)
   const now = useSyncExternalStore(noteScreen.subscribe, noteScreen.snapshot)
   const note = now?.id
+  const pair = useSyncExternalStore(pairScreen.subscribe, pairScreen.snapshot)
+  // A note's own menu, from a right click on its line.
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; title: string }>()
   const folder = now?.folder ?? null
   const [library, setRead] = useState(lastRead)
   const setLibrary = useCallback((read: Library) => {
@@ -176,6 +181,15 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
           title={where === undefined ? titleOf(entry) : `${titleOf(entry)}, in ${where}`}
           data-command="note.open"
           onClick={() => openNote(entry.id)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            setMenu({ x: event.clientX, y: event.clientY, id: entry.id, title: titleOf(entry) })
+          }}
+          draggable={note !== undefined && entry.id !== note && !pair?.ids.includes(entry.id)}
+          onDragStart={(event) => {
+            event.dataTransfer.setData(NOTE_DRAG, entry.id)
+            event.dataTransfer.effectAllowed = 'link'
+          }}
         >
           <span className="tree-indent" aria-hidden />
           <Kind {...ICON} />
@@ -333,6 +347,19 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
           {binCount > 0 ? <span className="tree-count">{binCount}</span> : null}
         </a>
       </div>
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label={`Actions for ${menu.title}`}
+          onClose={() => setMenu(undefined)}
+          items={[
+            { label: 'Open', icon: <SquarePen size={16} aria-hidden />, command: 'note.open', onSelect: () => commands.press('note.open', { note: menu.id }) },
+            // Beside a note of the library on screen, never beside itself.
+            { label: 'Open beside', icon: <Columns2 size={16} aria-hidden />, command: 'note.beside', disabled: note === undefined || menu.id === note || pair?.ids.includes(menu.id) === true, onSelect: () => commands.press('note.beside', { note: menu.id }) },
+          ]}
+        />
+      ) : null}
     </nav>
   )
 }
