@@ -49,6 +49,14 @@ describe('a text’s lines, estimated', () => {
     expect(words!.top).toBe(Math.round(0.2 * em + em * 1.2 + 0.45 * em + 1000))
   })
 
+  it('adds the room kept above a block to the room below the block before and above its own, never taking the larger', () => {
+    // As the editor draws it: the kept room is a gap of its own between the two blocks, so their rooms do not overlap.
+    const { doc, box } = textOf([paragraph('a', 'Words.'), paragraph('h', 'Waves', { role: 'h1', above: 1000 })])
+    const [words, heading] = estimatedLines(doc)(box)
+    expect(heading!.top).toBe(Math.round(BODY * 1.45 + 0.35 * BODY + 1000 + 0.2 * 20 * PT))
+    expect(words!.bottom).toBe(Math.round(BODY * 1.45))
+  })
+
   it('narrows a list item, and sets a block at its own size', () => {
     // 87 letters fill a line of body text: in a list item, 6 mm narrower, they take two; at 9 pt, one.
     const md = 'a'.repeat(87)

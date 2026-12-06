@@ -145,7 +145,8 @@ function rowHeights(table: TableBlock, width: number): number[] {
 
 /**
  * A text box's lines, estimated: each block's from the top of the box, the room between two blocks the larger of the
- * room below the one and above the other, as a browser gives it, and below that the room a block keeps above it.
+ * room below the one and above the other, as a browser gives it. Room a block keeps above it is drawn as a gap of its
+ * own between the two, so there the three are added: the room below the one, the gap, the room above the other.
  */
 function estimate(doc: Doc, frame: Frame): TextLine[] {
   const out: TextLine[] = []
@@ -156,7 +157,7 @@ function estimate(doc: Doc, frame: Frame): TextLine[] {
   let y = 0
   let below = 0
   const place = (block: ChildBlock, above: number, after: number, pieces: readonly Piece[]): void => {
-    let at = y + Math.max(below, above) + (block.above ?? 0)
+    let at = y + (block.above ? below + block.above + above : Math.max(below, above))
     for (const piece of pieces) {
       at += piece.gap
       out.push({ block: block.id, top: Math.round(at), bottom: Math.round(at + piece.height) })
