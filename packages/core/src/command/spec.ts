@@ -104,7 +104,7 @@ export const FIELDS = {
   erase: z.enum(['whole', 'part']).describe('The eraser takes whole strokes, or only the part of a stroke it passes over'),
   size: z.enum(['small', 'medium', 'large']).describe('How big'),
   percent: z.int().min(10).max(400).describe('A zoom, in percent: 100 is actual size; pages from 25, a board from 10'),
-  step: z.enum(['in', 'out', 'actual', 'fit']).describe('Zoom one step in, one step out, back to actual size, or (on a board) to show the whole board'),
+  step: z.enum(['in', 'out', 'actual', 'fit']).describe('Zoom one step in, one step out, back to actual size, or to fit: one sheet as wide as the window (Fit width), or on a board the whole board in view'),
   page: z.int().min(1).describe('A page number, from 1'),
   on: z.boolean().describe('On (true) or off (false)'),
   panel: z.enum(['side', 'description', 'transcript', 'web', 'timer', 'output', 'ai']).describe('The side panel, or one of its tabs'),

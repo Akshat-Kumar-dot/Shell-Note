@@ -3,7 +3,7 @@
 import { blockDetail, blockOf, blocksList, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
-import { clampZoom, shownSize, stepZoom } from '../geometry.js'
+import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
 import { BOARD_LOOK, PEN_LOOK, TYPING_LOOK } from '../typingButtons.js'
@@ -13,13 +13,15 @@ import type { Commands } from './run.js'
 const pct = (zoom: number): string => `${Math.round(zoom * 100)} %`
 
 export function defineView(commands: Commands): void {
-  commands.define('screen.zoom', ['workspace'], ({ percent, step }, { workspace }) => {
+  commands.define('screen.zoom', ['workspace'], ({ percent, step }, { workspace, note }) => {
     const now = workspace.zoom()
-    // A board zooms further out than a page, and to the whole board.
+    // A board zooms further out than a page, and to the whole board; one sheet, to the window's width.
     const board = boardScreen()
     if (step === 'fit') {
-      if (!board) throw new Error('The whole board is for a board: this note has pages (zoom step=in, out or actual).')
-      return `zoom ${pct(board.fit())}, the whole board in view`
+      if (board) return `zoom ${pct(board.fit())}, the whole board in view`
+      if (!note || !oneSheet(note.store.doc)) throw new Error('Fit width is for one sheet (the endless view, or no page breaks), and the whole board for a board: this note shows its pages (zoom step=in, out or actual).')
+      workspace.fit()
+      return `zoom ${pct(workspace.zoom())}, fit width: the sheet as wide as the window, as the window changes`
     }
     const [clamp, steps] = board ? [clampBoardZoom, stepBoardZoom] : [clampZoom, stepZoom]
     const next = typeof percent === 'number' ? clamp(percent / 100) : step === 'in' ? steps(now, 1) : step === 'out' ? steps(now, -1) : step === 'actual' ? 1 : undefined
@@ -188,9 +190,9 @@ export function drawnBoxes(doc: Doc): Map<string, Box & { page: string }> {
 }
 
 /** The view's line of the app-state map. */
-export function viewLine(zoom: number | undefined): string | undefined {
+export function viewLine(zoom: number | undefined, fitting = false): string | undefined {
   if (zoom === undefined) return undefined
   const saved = layout.value
   const bars = Object.entries(saved.bars).map(([bar, place]) => `${bar} ${place.at}`).join(', ')
-  return `zoom ${pct(zoom)} · side panel ${saved.side ? `open on ${sideTab.value === 'program' ? 'a program' : sideTab.value}` : 'closed'} · video ${saved.beside.video ? 'inside the Beside panel' : 'in its own panel'} · bars ${bars} · full view ${saved.layout.full ?? 'off'} · full screen ${typeof document !== 'undefined' && document.fullscreenElement ? 'on' : 'off'}`
+  return `zoom ${pct(zoom)}${fitting ? ', fit width' : ''} · side panel ${saved.side ? `open on ${sideTab.value === 'program' ? 'a program' : sideTab.value}` : 'closed'} · video ${saved.beside.video ? 'inside the Beside panel' : 'in its own panel'} · bars ${bars} · full view ${saved.layout.full ?? 'off'} · full screen ${typeof document !== 'undefined' && document.fullscreenElement ? 'on' : 'off'}`
 }

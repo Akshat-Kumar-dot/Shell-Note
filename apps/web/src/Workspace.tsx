@@ -6,11 +6,11 @@
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
 import { boardSheets, docOf, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type NoteKind } from '@shellnote/core'
-import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
+import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { assistantLog, withAssistants } from './ai/assistants.js'
 import { loadLog, saveLog } from './ai/log.js'
 import { loadSettings, missing, modelFrom, savedKey } from './ai/settings.js'
@@ -128,7 +128,14 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   const [session, setSession] = useState(first)
   const { store, note, folder } = session
   const doc = useSyncExternalStore(store.subscribe, store.snapshot)
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setShownZoom] = useState(1)
+  // Fit width: a note opens with its sheet as wide as the window (the endless and the seamless view; whole pages at their
+  // actual size), and keeps it so as the window changes (PageView). A zoom chosen by hand stays, until Fit width again.
+  const [fit, setFit] = useState(true)
+  const setZoom = useCallback((next: number): void => {
+    setFit(false)
+    setShownZoom(next)
+  }, [])
   const [file, setFile] = useState(session.file)
   const fileRef = useRef(file)
   fileRef.current = file
@@ -557,6 +564,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   // This screen at the commands' disposal while it is open (app control): its buttons and the agent reach it alike.
   const zoomNow = useRef(zoom)
   zoomNow.current = zoom
+  const fitNow = useRef(false)
+  fitNow.current = fit && oneSheet(doc)
   const editingNow = useRef(editing)
   editingNow.current = editing
   /** The AI's last change still in its log, undone (ai.undo), as the log's Undo does. */
@@ -586,6 +595,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
       commands.provide('workspace', {
         zoom: () => zoomNow.current,
         setZoom,
+        // Drawn at once, so that the zoom it works out is there to be said.
+        fit: () => flushSync(() => setFit(true)),
+        fitting: () => fitNow.current,
         close: () => own.current.leave(),
         save: (as) => own.current.save(as),
         openFile: (by) => own.current.openFile(by),
@@ -673,7 +685,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
         <div className="sh-notes-row">
           {at === 'left' ? <BarStrip side="left">{[toolsBar]}</BarStrip> : null}
           <div className="pages-area">
-            <PageView key={session.key} doc={store.doc} zoom={zoom} onZoom={setZoom} store={store} heading={heading} />
+            <PageView key={session.key} doc={store.doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} store={store} heading={heading} />
             {growing ? (
               <span className="sh-grows" role="note">
                 The sheet grows as you write near its edge
@@ -687,7 +699,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
         <div className="sh-status-place" ref={setStatusPlace} />
       </>
     ),
-    [at, toolsBar, session.key, store, zoom, growing, heading],
+    [at, toolsBar, session.key, store, zoom, setZoom, fit, growing, heading],
   )
 
   const rename = (title: string): void => {
@@ -763,13 +775,14 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
               ['in', 'Zoom in', 'Zoom in'],
               ['out', 'Zoom out', 'Zoom out'],
               ['actual', 'Actual size', 'Actual size, 100%'],
-              // A board: all of it in view.
-              ...(doc.kind === 'board' ? ([['fit', 'The whole board', 'The whole board']] as const) : []),
+              // A board: all of it in view. One sheet: as wide as the window, marked while it is so.
+              ...(doc.kind === 'board' ? ([['fit', 'The whole board', 'The whole board']] as const) : oneSheet(doc) ? ([['fit', 'Fit width', 'Fit width']] as const) : []),
             ] as const
           ).map(([step, label, words]) => (
             <MenuItem
               key={step}
               label={label}
+              {...(label === 'Fit width' ? { checked: fit, title: 'The sheet as wide as the window, as the window changes' } : {})}
               command="screen.zoom"
               onChoose={() => {
                 close()
@@ -799,9 +812,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
             {noticeBar}
             <div className="pages-area">
               {mode === 'view' || mode === 'checking' ? (
-                <PageView doc={doc} zoom={zoom} onZoom={setZoom} assets={store.assets.snapshot()} heading={heading} />
+                <PageView doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} assets={store.assets.snapshot()} heading={heading} />
               ) : (
-                <PageView key={session.key} doc={doc} zoom={zoom} onZoom={setZoom} store={store} heading={heading} />
+                <PageView key={session.key} doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} store={store} heading={heading} />
               )}
             </div>
             {statusLine}

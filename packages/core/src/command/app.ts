@@ -366,8 +366,8 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   // ----- the screen (the area was view until pick fv) -----
   {
     name: 'screen.zoom',
-    does: 'Zoom the note: to a percent, one step in or out, actual size, or on a board the whole board in view (step=fit)',
-    says: ['zoom {step}', 'zoom to {percent}', 'zoom to {percent} percent', 'actual size', 'make the page bigger on screen', 'make the page smaller on screen', 'show the whole board'],
+    does: 'Zoom the note: to a percent, one step in or out, actual size, or to fit (step=fit): one sheet as wide as the window, or on a board the whole board in view',
+    says: ['zoom {step}', 'zoom to {percent}', 'zoom to {percent} percent', 'actual size', 'make the page bigger on screen', 'make the page smaller on screen', 'show the whole board', 'fit width', 'fit the sheet to the window'],
     input: inputs([], ['percent', 'step']),
     example: { percent: 150 },
   },

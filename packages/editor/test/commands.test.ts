@@ -82,12 +82,35 @@ describe('the tools as commands', () => {
 })
 
 describe('the view and choosing blocks as commands', () => {
-  /** The open note's screen, as the workspace gives it: only its zoom here. */
+  /** The open note's screen, as the workspace gives it: only its zoom here, and Fit width, which fits to 143 %. */
   const screen = (start: number): { zoom: () => number; set: number[]; place: WorkspacePlace } => {
     const set: number[] = []
     let zoom = start
+    let fitting = false
     const fail = async (): Promise<never> => Promise.reject(new Error('not in this test'))
-    const place: WorkspacePlace = { zoom: () => zoom, setZoom: (next) => void set.push((zoom = next)), close: fail, save: fail, openFile: fail, newNote: fail, rename: () => undefined, editing: () => true, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' }
+    const place: WorkspacePlace = {
+      zoom: () => zoom,
+      setZoom: (next) => {
+        fitting = false
+        set.push((zoom = next))
+      },
+      fit: () => {
+        fitting = true
+        zoom = 1.43
+      },
+      fitting: () => fitting,
+      close: fail,
+      save: fail,
+      openFile: fail,
+      newNote: fail,
+      rename: () => undefined,
+      editing: () => true,
+      entry: () => undefined,
+      ready: () => true,
+      undoAi: () => '',
+      editHere: () => '',
+      print: () => '',
+    }
     return { zoom: () => zoom, set, place }
   }
 
@@ -106,12 +129,33 @@ describe('the view and choosing blocks as commands', () => {
     }
   })
 
+  it('fit one sheet to the window, the endless view or no page breaks, until a zoom is chosen by hand; whole pages do not fit', () => {
+    const { zoom, place } = screen(1)
+    const stop = commands.provide('workspace', place)
+    const store = new EditorStore(PHYSICS)
+    const open = commands.provide('note', { store })
+    try {
+      // Whole pages show at their actual size.
+      expect(() => commands.do('screen.zoom', { step: 'fit' })).toThrow(/Fit width is for one sheet/u)
+      expect(zoom()).toBe(1)
+      store.apply([{ op: 'update', id: store.doc.id, set: { view: 'seamless' } }])
+      expect(commands.do('screen.zoom', { step: 'fit' })).toBe('zoom 143 %, fit width: the sheet as wide as the window, as the window changes')
+      expect(commands.state()).toContain('zoom 143 %, fit width')
+      // A zoom by hand stays.
+      expect(commands.do('screen.zoom', { step: 'actual' })).toBe('zoom 100 %')
+      expect(commands.state()).toContain('zoom 100 % ·')
+    } finally {
+      open()
+      stop()
+    }
+  })
+
   it('show the whole board, and zoom a board further out than a page; a note of pages has no whole board', () => {
     const { set, place } = screen(1)
     const stop = commands.provide('workspace', place)
     let fitted = 0
     try {
-      expect(() => commands.do('screen.zoom', { step: 'fit' })).toThrow(/The whole board is for a board/u)
+      expect(() => commands.do('screen.zoom', { step: 'fit' })).toThrow(/Fit width is for one sheet .*, and the whole board for a board/u)
       expect(commands.do('screen.zoom', { percent: 10 })).toBe('zoom 25 %')
       onScreen({ fit: () => ((fitted += 1), 0.35), middle: () => ({ x: 0, y: 0 }), view: () => undefined, show: () => undefined })
       expect(commands.do('screen.zoom', { step: 'fit' })).toBe('zoom 35 %, the whole board in view')
@@ -195,7 +239,7 @@ describe('the timer and the video as commands', () => {
   it("show one of the note's videos by id or name, refusing a name it does not have, and list them in the state", async () => {
     const store = new EditorStore(PHYSICS)
     store.apply([{ op: 'update', id: store.doc.id, set: { media: [{ id: 'vid00001', kind: 'youtube', video: 'aircAruvnKk', title: 'Neural networks' }] } }])
-    const { place } = { place: { zoom: () => 1, setZoom: () => undefined, close: async () => undefined, save: async () => '', openFile: async () => '', newNote: async () => ({ id: '', title: '' }), rename: () => undefined, editing: () => true, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' } satisfies WorkspacePlace }
+    const { place } = { place: { zoom: () => 1, setZoom: () => undefined, fit: () => undefined, fitting: () => false, close: async () => undefined, save: async () => '', openFile: async () => '', newNote: async () => ({ id: '', title: '' }), rename: () => undefined, editing: () => true, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' } satisfies WorkspacePlace }
     const stops = [commands.provide('note', { store }), commands.provide('workspace', place)]
     try {
       expect(commands.do('video.show', { video: 'neural networks' })).toBe('video "Neural networks" (vid00001) shown')
@@ -298,7 +342,7 @@ describe("the agent's call", () => {
     const store = new EditorStore(PHYSICS)
     store.apply([{ op: 'update', id: store.doc.id, set: { title: 'Changed' } }])
     const changed = store.doc
-    const readOnly: WorkspacePlace = { zoom: () => 1, setZoom: () => undefined, close: async () => undefined, save: async () => '', openFile: async () => '', newNote: async () => ({ id: '', title: '' }), rename: () => undefined, editing: () => false, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' }
+    const readOnly: WorkspacePlace = { zoom: () => 1, setZoom: () => undefined, fit: () => undefined, fitting: () => false, close: async () => undefined, save: async () => '', openFile: async () => '', newNote: async () => ({ id: '', title: '' }), rename: () => undefined, editing: () => false, entry: () => undefined, ready: () => true, undoAi: () => '', editHere: () => '', print: () => '' }
     const stops = [commands.provide('note', { store }), commands.provide('workspace', readOnly)]
     try {
       for (const name of ['edit.undo', 'edit.redo', 'video.mark']) {

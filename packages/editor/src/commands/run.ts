@@ -10,7 +10,12 @@ import type { EditorStore } from '../store.js'
 /** The open note's screen, as the workspace gives it: what its own buttons do. */
 export interface WorkspacePlace {
   zoom(): number
+  /** A zoom chosen by hand: it stays as the window changes. */
   setZoom(zoom: number): void
+  /** Fit width: the zoom follows the window, one sheet as wide as the notes' area (the endless and the seamless view). */
+  fit(): void
+  /** Whether the note shows as one sheet fitted to the window's width. */
+  fitting(): boolean
   /** Keep the note, then go back to the library (its Back button). */
   close(): Promise<void>
  /** Save to the note's file, or with `as` to a new one the person picks; says where, or that it was not saved. */
