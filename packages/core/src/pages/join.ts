@@ -11,14 +11,16 @@
 // text growing above it would leave it behind.
 //
 // A page that did not begin with text running on from the page before starts with a page break, as if the person had
-// asked for one there; so does a page of other paper, the break carrying it. A break takes its old page's id, and the
-// long page the first page's.
+// asked for one there; so does a page of other paper, the break carrying it. The break lies where the writing area of
+// the page above ended, so what lay in the margins between the two pages begins the new page when the pages are worked
+// out again (cut.ts). A break takes its old page's id, and the long page the first page's.
 //
 // A function of the note alone: the same note always gives the same long page, ids and all, so two devices that join
 // it agree, and their later changes merge.
 import { Blocks } from '../blocks.js'
 import { isEndless, longPageOf, MAX_BLOCKS, sized, type Block, type BreakBlock, type Doc, type Frame, type Id, type SizedPage } from '../schema/doc.js'
 import { foldsOf } from './folds.js'
+import { marginOf } from './settle.js'
 
 /** Where a note's pages lie on the long page they make, one below another, the folds between them taken out. */
 export interface Placing {
@@ -26,18 +28,23 @@ export interface Placing {
   offsets: number[]
   /** For each page, in page order: how much of its top is folded away. */
   tops: number[]
+  /** For each page, in page order: the height on the long page where its writing area ends, above its bottom margin. */
+  ends: number[]
 }
 
 /** Where each of a note's pages lies on the long page they make. */
 export function placing(doc: Doc): Placing {
   const folds = foldsOf(doc)
   const offsets: number[] = []
+  const ends: number[] = []
   let below = 0
   doc.pages.forEach((id, i) => {
+    const page = sized(doc.page[id]!)
     offsets.push(below)
-    below += sized(doc.page[id]!).h - folds[i]!.top - folds[i]!.bottom
+    ends.push(below + page.h - marginOf(page) - folds[i]!.top)
+    below += page.h - folds[i]!.top - folds[i]!.bottom
   })
-  return { offsets, tops: folds.map((fold) => fold.top) }
+  return { offsets, tops: folds.map((fold) => fold.top), ends }
 }
 
 /**
@@ -47,7 +54,7 @@ export function placing(doc: Doc): Placing {
 export function joinPages(doc: Doc): Doc {
   if (doc.kind === 'board' || longPageOf(doc) || doc.pages.some((id) => isEndless(doc.page[id]!))) return doc
   const pages = doc.pages.map((id) => sized(doc.page[id]!))
-  const { offsets, tops } = placing(doc)
+  const { offsets, tops, ends } = placing(doc)
   const index = new Map(doc.pages.map((id, i) => [id, i] as const))
   const sheetY = (page: Id, y: number): number => {
     const i = index.get(page)!
@@ -109,14 +116,15 @@ export function joinPages(doc: Doc): Doc {
     }
   }
 
-  // A page break where a page began fresh, or on paper other than the page before's (where no text runs on).
+  // A page break where a page began fresh, or on paper other than the page before's (where no text runs on), at the
+  // foot of the page before's writing area.
   const breakAt = new Map<number, BreakBlock>()
   pages.forEach((page, i) => {
     const last = pages[i - 1]
     if (!last || runOn.has(i)) return
     const resized = page.w !== last.w || page.h !== last.h
     const restyled = page.bg !== last.bg
-    breakAt.set(i, { id: page.id, r: 0, type: 'break', page: long.id, x: 0, y: offsets[i]!, w: page.w, h: 0, ...(resized ? { paper: { w: page.w, h: page.h } } : {}), ...(restyled ? { bg: page.bg } : {}) })
+    breakAt.set(i, { id: page.id, r: 0, type: 'break', page: long.id, x: 0, y: ends[i - 1]!, w: page.w, h: 0, ...(resized ? { paper: { w: page.w, h: page.h } } : {}), ...(restyled ? { bg: page.bg } : {}) })
   })
   // The long page's things, back to front: each page's after those of the pages above it, its break first.
   pages.forEach((page, i) => {

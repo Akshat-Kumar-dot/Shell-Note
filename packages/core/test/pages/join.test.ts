@@ -2,7 +2,7 @@
 // 40 mm of empty margin folds away, and page 2's things come 257 mm below where they lay on page 2.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, become, foldsOf, fromFiles, isLong, joinPages, merge, SCHEMA_VERSION, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type ChildBlock, type Clip, type Doc, type Frame, type FreeBlock, type Op, type SizedPage } from '../../src/index.js'
+import { apply, become, foldsOf, fromFiles, isLong, joinPages, marginOf, merge, SCHEMA_VERSION, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type ChildBlock, type Clip, type Doc, type Frame, type FreeBlock, type Op, type SizedPage } from '../../src/index.js'
 import { placing } from '../../src/pages/join.js'
 import { Namer, planTransaction, transactions, type Seed } from '../arbitraries.js'
 import { BOARD, EMPTY, MIXED, PHYSICS } from '../fixtures/index.js'
@@ -79,6 +79,16 @@ describe('a note’s pages joined into one long page', () => {
     expect(at(joined, 'p3')).toMatchObject({ type: 'break', y: 27700 + 29700 - 4000 })
     expect(at(joined, 'g')).toMatchObject({ y: 27700 })
     expect(at(joined, 'h')).toMatchObject({ y: 27700 + 29700 - 4000 + 10000 - 2000 })
+  })
+
+  it('starts a page where the writing area of the page above ended, so what lay in its foot begins the new page', () => {
+    const doc = note([page('p1'), page('p2')], [frame('f1', 'p1', 2000, 3000, ['a1']), text('a1', 'f1'), ink('foot', 'p1', 5000, 28500, 2000, 500), frame('g', 'p2', 2000, 3000, ['g1']), text('g1', 'g')])
+    const joined = joinPages(doc)
+    // Page 1 keeps 7 mm of its bottom margin, which holds the handwriting, and page 2's text comes below it...
+    expect(at(joined, 'foot')).toMatchObject({ y: 28500 })
+    expect(at(joined, 'g')).toMatchObject({ y: 29000 })
+    // ...and the break lies where page 1's writing area ended, above the handwriting.
+    expect(at(joined, 'p2')).toMatchObject({ type: 'break', y: 27700 })
   })
 
   it('starts other paper with a break that carries it, a text running on to it kept as two texts either side', () => {
@@ -210,7 +220,7 @@ describe('the join, on random notes', () => {
     fc.assert(
       fc.property(notes, (doc) => {
         const joined = joinPages(doc)
-        const { offsets, tops } = placing(doc)
+        const { offsets, tops, ends } = placing(doc)
         expect(foldsOf(doc).map((fold) => fold.top)).toEqual(tops)
         const sheetY = (pageId: string, y: number): number => offsets[doc.pages.indexOf(pageId)]! + y - tops[doc.pages.indexOf(pageId)]!
         for (const block of doc.block.list()) {
@@ -221,7 +231,8 @@ describe('the join, on random notes', () => {
         }
         for (const [i, clip] of (doc.clips ?? []).entries()) expect(joined.clips![i]).toEqual({ ...clip, page: joined.pages[0], y: sheetY(clip.page, clip.y) })
         const breaks = joined.block.list().filter((block) => block.type === 'break')
-        for (const block of breaks) expect(block.y).toBe(offsets[doc.pages.indexOf(block.id)])
+        // A break lies at the foot of the writing area of the page above the one it starts.
+        for (const block of breaks) expect(block.y).toBe(ends[doc.pages.indexOf(block.id) - 1])
         for (const block of joined.block.list()) {
           if (block.type !== 'frame') continue
           // The parts taken into this text, each first paragraph as far below where the text had reached as it began.
@@ -237,8 +248,8 @@ describe('the join, on random notes', () => {
             end = sheetY(part.page, part.y + part.h)
           }
           expect(block.h).toBe(end - sheetY(head.page, head.y))
-          // A break never lies inside a text box whose parts each lay inside their page.
-          const inside = parts.every((part) => part.y >= 0 && part.y + part.h <= (doc.page[part.page] as SizedPage).h)
+          // A break never lies inside a text box whose parts each lay inside their page, above its bottom margin.
+          const inside = parts.every((part) => part.y >= 0 && part.y + part.h <= (doc.page[part.page] as SizedPage).h - marginOf(doc.page[part.page] as SizedPage))
           if (inside) for (const each of breaks) expect(each.y <= block.y || each.y >= block.y + block.h).toBe(true)
         }
       }),
