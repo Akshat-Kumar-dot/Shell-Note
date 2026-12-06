@@ -5,7 +5,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { boardSheets, docOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type NoteKind } from '@shellnote/core'
+import { boardSheets, docOf, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
@@ -710,6 +710,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   const settled = useDeferredValue(doc)
   const { words, steps } = countsOf(settled)
   const pages = doc.pages.length
+  // A note of one long page: one endless sheet.
+  const long = longPageOf(doc)
   const end = useSyncExternalStore(tabsEnd.subscribe, tabsEnd.snapshot)
   const full = useSyncExternalStore(workspace.subscribe, workspace.snapshot).layout.full === 'notes'
   // Why the note is read-only here, or a problem keeping it: under the tabs and the tool bar.
@@ -738,14 +740,15 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
       <span className="sh-grow" />
       <span className="sh-kind" title="What this note is, and how its pages show (the note's menu, Kind and Page)">
         {KIND_WORDS[doc.kind ?? 'mixed']}
-        {doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
+        {long ? (long.wide ? ' · endless across' : ' · endless') : doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
       </span>
       {doc.kind === 'sketch' ? <span title="The paper (the note's menu, Paper)">{PAPER_WORDS[doc.page[doc.pages[0]!]?.bg ?? 'blank']}</span> : null}
       {doc.kind === 'board' ? (
         <span>
           {steps} {steps === 1 ? 'step' : 'steps'}
         </span>
-      ) : (
+      ) : long ? null : (
+        // An endless sheet has no pages to count until it is printed.
         <span>
           {pages} {pages === 1 ? 'page' : 'pages'}
         </span>

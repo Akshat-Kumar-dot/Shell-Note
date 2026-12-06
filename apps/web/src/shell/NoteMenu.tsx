@@ -3,7 +3,7 @@
 // Kind, Page and Paper open their choices in the menu itself, with a way back. Each choice is a command, one undo step.
 import type { EditorStore } from '@shellnote/editor'
 import { commands, MenuItem, pagesOf, paperOps, PAPERS, type Paper } from '@shellnote/editor'
-import type { NoteKind } from '@shellnote/core'
+import { longPageOf, type NoteKind } from '@shellnote/core'
 import { ChevronLeft, FileText, ImageMinus, ImagePlus, Layers, LayoutGrid, PenLine, Printer, Ruler } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 
@@ -37,11 +37,13 @@ export function NoteMenu({ store, close, editing, children, after }: NoteMenuPro
   const [level, setLevel] = useState<Level>('main')
   const kind = doc.kind ?? 'mixed'
   const seamless = doc.view === 'seamless'
+  // A note of one long page: one endless sheet, as wide as its paper or endless across too.
+  const long = longPageOf(doc)
   const { sheet, turn } = pagesOf(doc)
   const papers = new Set(doc.pages.map((id) => doc.page[id]!.bg))
   const paperNow = papers.size === 1 ? [...papers][0]! : undefined
   const sheetWord = SIZES.find(([, name]) => name === sheet)?.[1] ?? 'Own size'
-  const shownWord = seamless ? (kind === 'sketch' ? 'growing sheet' : 'no page breaks') : 'pages'
+  const shownWord = long ? (long.wide ? 'endless across' : 'endless') : seamless ? (kind === 'sketch' ? 'growing sheet' : 'no page breaks') : 'pages'
   const back = (
     <MenuItem label="Back to This note" onChoose={() => setLevel('main')}>
       <ChevronLeft size={18} aria-hidden />
@@ -119,33 +121,74 @@ export function NoteMenu({ store, close, editing, children, after }: NoteMenuPro
             <em>{what}</em>
           </MenuItem>
         ))}
-        <div className="sh-menu-head">Shown as</div>
-        <MenuItem
-          label="Pages, one below another"
-          title="Pages one below another, with the buttons that add or delete a page"
-          checked={!seamless}
-          command="note.seamless"
-          onChoose={() => {
-            close()
-            commands.tap('note.seamless', { on: false })
-          }}
-        >
-          Pages
-          <em>one below another</em>
-        </MenuItem>
-        <MenuItem
-          label={kind === 'sketch' ? 'One growing sheet' : 'No page breaks'}
-          title="One sheet with no page breaks, the same pages inside: it grows as you write, and prints as its pages"
-          checked={seamless}
-          command="note.seamless"
-          onChoose={() => {
-            close()
-            commands.tap('note.seamless', { on: true })
-          }}
-        >
-          {kind === 'sketch' ? 'One growing sheet' : 'No page breaks'}
-          <em>the same pages inside</em>
-        </MenuItem>
+        {long ? (
+          <>
+            <div className="sh-menu-head">Shown as</div>
+            <MenuItem label="Endless" title="One sheet with no page breaks: write anywhere, the margins too. It grows as you write, and prints as pages" checked onChoose={close}>
+              Endless
+              <em>one sheet, written anywhere</em>
+            </MenuItem>
+            <div className="sh-menu-head">Width</div>
+            <MenuItem
+              label="As wide as the paper"
+              title="As wide as the paper: typed text keeps to its column, and the sheet grows down"
+              checked={!long.wide}
+              command="note.across"
+              disabled={!editing}
+              onChoose={() => {
+                close()
+                commands.tap('note.across', { on: false })
+              }}
+            >
+              The paper's
+              <em>{sheetWord === 'Own size' ? 'its own width' : sheetWord}</em>
+            </MenuItem>
+            <MenuItem
+              label="Endless across"
+              title="The sheet grows to the right as well as down, as you put things near its edge"
+              checked={long.wide === true}
+              command="note.across"
+              disabled={!editing}
+              onChoose={() => {
+                close()
+                commands.tap('note.across', { on: true })
+              }}
+            >
+              Endless across
+              <em>grows to the right too</em>
+            </MenuItem>
+          </>
+        ) : (
+          <>
+            <div className="sh-menu-head">Shown as</div>
+            <MenuItem
+              label="Pages, one below another"
+              title="Pages one below another, with the buttons that add or delete a page"
+              checked={!seamless}
+              command="note.seamless"
+              onChoose={() => {
+                close()
+                commands.tap('note.seamless', { on: false })
+              }}
+            >
+              Pages
+              <em>one below another</em>
+            </MenuItem>
+            <MenuItem
+              label={kind === 'sketch' ? 'One growing sheet' : 'No page breaks'}
+              title="One sheet with no page breaks, the same pages inside: it grows as you write, and prints as its pages"
+              checked={seamless}
+              command="note.seamless"
+              onChoose={() => {
+                close()
+                commands.tap('note.seamless', { on: true })
+              }}
+            >
+              {kind === 'sketch' ? 'One growing sheet' : 'No page breaks'}
+              <em>the same pages inside</em>
+            </MenuItem>
+          </>
+        )}
       </>
     )
 
