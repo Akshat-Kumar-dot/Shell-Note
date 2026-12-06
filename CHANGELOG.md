@@ -58,6 +58,14 @@ All notable changes to ShellNote are listed here. The format follows
   window or the panels beside it change; a zoom chosen by hand stays until Fit width, in the zoom's menu. It is never
   shown past 150 %: in a wider window it sits in the middle. Round it is the paper's own colour, with no edge, as in a
   document. Pages one below another still open at their actual size, on the desk.
+- Two notes side by side: right-click a note's tab, or its line in the library, and choose Open beside, or drag the
+  tab onto the right half of the note. Each note keeps its own scroll, zoom and saving. The tool bar, the status line,
+  the note's menu and the AI panel work on the side you last clicked or typed in, which has a coloured line on its
+  head; a click on the other note's tab gives it the keys. Drag the bar between the two to give one more room, and
+  double-click it to put it back in the middle. The × on a side's head closes that side, and the note keeps its tab.
+  The address holds both notes, so a reload, Back and a link open the pair again. In a narrow window one note shows at
+  a time, with a switch to the other on its head. Another browser tab shows both notes read-only while this one edits
+  them.
 
 ### Changed
 
