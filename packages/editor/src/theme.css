@@ -4344,6 +4344,44 @@ button.nw-ai-instant:hover {
 .nw-print {
   display: none;
 }
+/* A long note's texts drawn as they will print, to be measured before its pages are worked out: laid out, never shown. */
+.nw-print-measure {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* A long note's page: its part of the long page, below its top margin, cut off where the next page begins. */
+.nw-print-part {
+  position: absolute;
+  left: 0;
+  overflow: hidden;
+}
+.nw-print-long {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+/* A block of a text where it lay in the text, the room above it counted in where it lay. */
+.nw-print-kid {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+.nw-print-kid > * {
+  margin-top: 0 !important;
+}
+/* Ruled lines, squares and dots on a long note's page as they lay on the long page, under what was written on them. */
+.nw-page[data-shift] {
+  background-position: 0 var(--nw-shift, 0);
+}
+.nw-page[data-shift][data-bg='ruled'] {
+  background-size: 100% 8mm;
+}
 @media print {
   body > :not(.nw-print) {
     display: none !important;

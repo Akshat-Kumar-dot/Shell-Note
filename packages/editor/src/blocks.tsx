@@ -4,7 +4,7 @@
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
 import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
-import { Fragment, memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
 import { inFrameSize, mm, shownSize } from './geometry.js'
@@ -156,10 +156,18 @@ export function MathView({ block }: { block: Extract<Block, { type: 'math' }> })
   )
 }
 
+/**
+ * Diagrams drawn before they are shown, by their source (null for one that could not be drawn): given while a note
+ * prints, so that each is drawn at once at its own size, before the pages are measured and printed.
+ */
+export const DrawnDiagrams = createContext<ReadonlyMap<string, string | null> | undefined>(undefined)
+
 /** A Mermaid diagram, drawn once Mermaid has loaded; its source until then, or when it cannot be drawn. */
 export function DiagramView({ block }: { block: Extract<Block, { type: 'diagram' }> }) {
+  const ready = useContext(DrawnDiagrams)?.get(block.src)
   const [svg, setSvg] = useState<{ src: string; svg: string }>()
   useEffect(() => {
+    if (ready !== undefined) return
     let live = true
     drawDiagram(block.src).then(
       (drawing) => live && setSvg({ src: block.src, svg: drawing }),
@@ -168,8 +176,8 @@ export function DiagramView({ block }: { block: Extract<Block, { type: 'diagram'
     return () => {
       live = false
     }
-  }, [block.src])
-  const shown = svg?.src === block.src ? svg.svg : undefined
+  }, [block.src, ready])
+  const shown = ready !== undefined ? (ready ?? undefined) : svg?.src === block.src ? svg.svg : undefined
   return (
     <figure className="nw-diagram" data-id={block.id} data-drawn={shown === undefined ? undefined : ''}>
       {/* Mermaid's strict mode cleans what it draws: no HTML, scripts or links from the source. */}
@@ -287,7 +295,8 @@ export const InkView = memo(function InkView({ block, page }: { block: InkBlock;
   )
 })
 
-function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc: Doc; assets: AssetUrls; mark: ListMark }) {
+/** One block of a column of text, numbered within its list by `mark`. */
+export function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc: Doc; assets: AssetUrls; mark: ListMark }) {
   switch (block.type) {
     case 'text':
       return <TextView block={block} mark={mark} />
