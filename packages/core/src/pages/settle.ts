@@ -20,7 +20,7 @@ import { idTaken } from '../ids.js'
 import { boxOfFlat, overlaps, type Box } from '../ink/geometry.js'
 import { editInk, JOIN_GAP, shifted } from '../ink/group.js'
 import { strokeBox } from '../ink/hit.js'
-import { isEndless, isLong, sized, type Block, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
+import { isEndless, longPageOf, sized, type Block, type BreakBlock, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { sameBlock } from '../sync/diff.js'
 import { idFrom } from '../sync/merge.js'
@@ -366,16 +366,17 @@ function cutInk(doc: Doc, block: InkBlock, at: number, onto: Id, top: number, fr
 /**
  * The operations that settle a note after a change: each of the `touched` blocks that lies across a page's line,
  * and whatever moving it moves, goes where this rule puts it. None when nothing lies across a line. The note given is
- * not changed.
+ * not changed. A note's long page has no page lines, only its page breaks: there a break moves instead (breaksClear).
  */
 export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
   const watch = new Set<Id>()
   for (const id of touched) if (isPlacedBlock(doc.block.get(id))) watch.add(id)
   const out: Op[] = []
   if (watch.size === 0) return out
-  // A board's page is endless, and a note's long page has its pages worked out from it: neither has a line to the next
-  // page, so nothing on it ever lies across one.
-  if (doc.pages.some((id) => doc.page[id] !== undefined && (isEndless(doc.page[id]) || isLong(doc.page[id])))) return out
+  const long = longPageOf(doc)
+  if (long) return breaksClear(doc, long, watch)
+  // A board's page is endless: it has no line to the next page, so nothing on it ever lies across one.
+  if (doc.pages.some((id) => doc.page[id] !== undefined && isEndless(doc.page[id]))) return out
   let work = doc
   const fresh = (seed: string): Id => {
     for (let n = 0; ; n++) {
@@ -408,6 +409,44 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
     }
   }
   return out
+}
+
+/**
+ * On a note's long page, a page break never lies across a thing placed there (handwriting, a picture, a formula, a
+ * diagram): a break that would moves down to just below it, and below whatever it then lies across, so the thing
+ * prints whole, on the page above the break. Only the breaks `touched`, and those a thing touched lies across, are
+ * looked at, so a change costs what it touches.
+ */
+function breaksClear(doc: Doc, page: SizedPage, touched: ReadonlySet<Id>): Op[] {
+  const breaks: BreakBlock[] = []
+  const things: Box[] = []
+  for (const id of page.free) {
+    const block = doc.block.get(id)
+    if (block?.type === 'break') breaks.push(block)
+    else if (isPlacedBlock(block)) things.push(bodyOf(block))
+  }
+  if (breaks.length === 0) return []
+  const across = (y: number, body: Box): boolean => body.y < y && y < body.y + body.h
+  const moved: Box[] = []
+  for (const id of touched) {
+    const block = doc.block.get(id)
+    if (isPlacedBlock(block) && block.type !== 'break') moved.push(bodyOf(block))
+  }
+  const ops: Op[] = []
+  for (const mark of breaks) {
+    if (!touched.has(mark.id) && !moved.some((body) => across(mark.y, body))) continue
+    let y = mark.y
+    for (let again = true; again; ) {
+      again = false
+      for (const body of things) {
+        if (!across(y, body)) continue
+        y = body.y + body.h
+        again = true
+      }
+    }
+    if (y !== mark.y) ops.push({ op: 'move', id: mark.id, to: { page: page.id, x: 0, y } })
+  }
+  return ops
 }
 
 /**
