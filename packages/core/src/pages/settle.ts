@@ -160,32 +160,59 @@ function land(doc: Doc, unit: readonly PlacedBlock[], pageId: Id, top: number): 
 /**
  * Room on a page for things just put there: when what is there is in their way, everything on the page reaching
  * lower than `top` moves down together, as little as makes room, keeping its own gaps and what sits side by side.
+ * What goes with a thing that moves goes with it, though it lies wholly above `top` (a note in the top margin touching
+ * a heading that reaches into the writing area), and so does what a thing moving down would come down onto: nothing
+ * is parted from what it touched, or put over what it was not over.
  */
 function makeRoom(doc: Doc, pageId: Id, landed: readonly PlacedBlock[], top: number): Op[] {
   const page = doc.page[pageId]
   if (!page) return []
   const mine = new Set(landed.map((block) => block.id))
   const lower: FreeBlock[] = []
+  const higher: FreeBlock[] = []
   for (const id of page.free) {
     const block = doc.block.get(id)
-    if (block && 'page' in block && !mine.has(id) && block.y + block.h > top) lower.push(block)
+    if (!block || !('page' in block) || mine.has(id)) continue
+    if (block.y + block.h > top) lower.push(block)
+    else higher.push(block)
   }
   let by = 0
   for (;;) {
-    let more = by
-    for (const thing of landed) {
-      const a = boxOf(thing)
-      for (const other of lower) {
-        if (!sideBySide(a, other)) continue
-        const y = other.y + by
-        if (y < a.y + a.h + MAKE_ROOM_GAP && y + other.h > a.y) more = Math.max(more, a.y + a.h + MAKE_ROOM_GAP - other.y)
+    for (;;) {
+      let more = by
+      for (const thing of landed) {
+        const a = boxOf(thing)
+        for (const other of lower) {
+          if (!sideBySide(a, other)) continue
+          const y = other.y + by
+          if (y < a.y + a.h + MAKE_ROOM_GAP && y + other.h > a.y) more = Math.max(more, a.y + a.h + MAKE_ROOM_GAP - other.y)
+        }
       }
+      if (more === by) break
+      by = more
     }
-    if (more === by) break
-    by = more
+    if (by === 0) return []
+    const taken = higher.filter((other) => lower.some((block) => goesWith(block, other) || comesOnto({ ...boxOf(block), y: block.y + by }, boxOf(other))))
+    if (taken.length === 0) break
+    for (const block of taken) higher.splice(higher.indexOf(block), 1)
+    lower.push(...taken)
   }
-  return by > 0 ? lower.map((block) => ({ op: 'move', id: block.id, to: { page: pageId, x: block.x, y: block.y + by } })) : []
+  const moving = new Set(lower.map((block) => block.id))
+  const ops: Op[] = []
+  for (const id of page.free) {
+    const block = doc.block.get(id)
+    if (block && 'page' in block && moving.has(id)) ops.push({ op: 'move', id, to: { page: pageId, x: block.x, y: block.y + by } })
+  }
+  return ops
 }
+
+/** What moves with a thing: a placed thing by its own rule (together); a frame of typed text, what touches its box. */
+function goesWith(a: FreeBlock, b: FreeBlock): boolean {
+  return isPlacedBlock(a) && isPlacedBlock(b) ? together(a, b) : overlaps(boxOf(a), boxOf(b))
+}
+
+/** One box over another, more than touching it. */
+const comesOnto = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 /** Things reaching up over the top line of their page, put down onto its writing area. */
 function downOnItsPage(doc: Doc, page: SizedPage, up: readonly PlacedBlock[]): Op[] {

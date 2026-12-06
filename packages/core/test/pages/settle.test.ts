@@ -119,6 +119,22 @@ describe('a thing lying across a page line', () => {
     expect(at(after, 'b')).toMatchObject({ page: 'p2', y: TOP + 27300 - 24000 })
   })
 
+  it('making room, takes down with what moves what touches it, and what it would come onto, though they lie in the top margin', () => {
+    // A heading from the top margin into the writing area; a note in the margin touching it; another note under that
+    // one, touching only it. The line moved over lands beside the heading, so the heading moves down, and both notes
+    // with it: the first touches it, and the first, coming down, would come onto the second.
+    const doc = note(
+      [page('p1'), page('p2')],
+      [ink('w', 'p1', 3000, 27300, 3000, 600), ink('h', 'p2', 3000, 1500, 4000, 1100), ink('m', 'p2', 6500, 300, 2500, 1300), ink('u', 'p2', 8000, 1700, 1500, 250)],
+    )
+    const { after } = settled(doc, ['w'])
+    const by = TOP + 600 + MAKE_ROOM_GAP - 1500
+    expect(at(after, 'w')).toMatchObject({ page: 'p2', y: TOP })
+    expect(at(after, 'h').y).toBe(1500 + by)
+    expect(at(after, 'm').y).toBe(300 + by)
+    expect(at(after, 'u').y).toBe(1700 + by)
+  })
+
   it('reaching over the top of its page, comes down onto that page’s writing area', () => {
     const doc = note([page('p1')], [ink('u', 'p1', 3000, -500, 4000, 1500), ink('k', 'p1', 3000, 2500, 4000, 1000)])
     const { after } = settled(doc, ['u'])
