@@ -1,5 +1,7 @@
+import { joinPages } from '@shellnote/core'
 import { describe, expect, it } from 'vitest'
-import { mm, PAGE_GAP, pagesInView, px, stepZoom } from '../src/index.js'
+import { BOARD, PHYSICS } from '../../core/test/fixtures/index.js'
+import { FIT_MAX_ZOOM, fitZoom, MIN_ZOOM, mm, oneSheet, PAGE_GAP, pageAt, pagesInView, px, stepZoom } from '../src/index.js'
 import { listMarker } from '../src/markers.js'
 
 describe('units on screen', () => {
@@ -29,6 +31,14 @@ describe('which pages to draw', () => {
     const end = 30 * (1000 + PAGE_GAP) + 500
     expect(pagesInView(pages(30), end, 800)).toEqual({ first: 28, last: 29 })
   })
+
+  it('finds one sheet from the desk’s top, its pages with no gap between them', () => {
+    // 2010 to 2020 is on the third page (2000 to 3000); with a gap above the first, still on the second (1032 to 2032).
+    expect(pagesInView(pages(30), 2010, 10, 0, 0, 0)).toEqual({ first: 2, last: 2 })
+    expect(pagesInView(pages(30), 2010, 10, 0, 0)).toEqual({ first: 1, last: 1 })
+    expect(pageAt(pages(3), 1999, 0, 0)).toBe(1)
+    expect(pageAt(pages(3), 2000, 0, 0)).toBe(2)
+  })
 })
 
 describe('zoom steps', () => {
@@ -38,6 +48,28 @@ describe('zoom steps', () => {
     expect(stepZoom(0.95, 1)).toBe(1)
     expect(stepZoom(4, 1)).toBe(4)
     expect(stepZoom(0.25, -1)).toBe(0.25)
+  })
+})
+
+describe('Fit width', () => {
+  it('makes a sheet as wide as the room, a hair under, never past twice its size nor under the smallest zoom', () => {
+    // An A4 sheet, 210 mm (793.7 CSS pixels), in a desk 1136 pixels across: some 143 %.
+    const zoom = fitZoom(1136, 21000)
+    expect(zoom).toBeCloseTo(1.43, 2)
+    expect(px(21000, zoom)).toBeLessThan(1136)
+    expect(px(21000, zoom)).toBeGreaterThan(1135)
+    expect(fitZoom(4000, 21000)).toBe(FIT_MAX_ZOOM)
+    expect(fitZoom(100, 21000)).toBe(MIN_ZOOM)
+    // A desk not drawn yet, or a sheet of no width: the actual size.
+    expect(fitZoom(0, 21000)).toBe(1)
+    expect(fitZoom(1136, 0)).toBe(1)
+  })
+
+  it('is for one sheet: a long page, or pages with no breaks; not pages, nor a board', () => {
+    expect(oneSheet(PHYSICS)).toBe(false)
+    expect(oneSheet({ ...PHYSICS, view: 'seamless' })).toBe(true)
+    expect(oneSheet(joinPages(PHYSICS))).toBe(true)
+    expect(oneSheet(BOARD)).toBe(false)
   })
 })
 

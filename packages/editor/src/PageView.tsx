@@ -12,7 +12,8 @@
 // folded away, a faint tick at the side where a page ends, and room under the last page to write on. A note made of
 // one long page is that sheet itself, endless: drawn at the size of what lies on it with room to go on (shownSize
 // in geometry.ts), with nothing to show where its pages will be cut, and only its handwriting, pictures and formulas near
-// the screen drawn.
+// the screen drawn. A sheet fills the desk from side to side and starts at its top; with Fit width, the zoom follows the
+// desk's width, so that the sheet stays as wide as the desk, while whole pages show at their actual size.
 import { foldsOf, idTaken, longPageOf, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, type SizedPage, sizedPage } from '@shellnote/core'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
@@ -30,7 +31,7 @@ import { FrameEditor } from './frame/FrameEditor.js'
 import { isInkTool, PenLayer } from './ink/PenLayer.js'
 import { chosenPieces, marksOver, wordOps, type WordMarks } from './format.js'
 import { FreeBox } from './FreeBox.js'
-import { clampZoom, frameSpotAt, keepTextFoot, mm, PAGE_GAP, pageAt, pagesInView, px, shownSize, strips } from './geometry.js'
+import { clampZoom, fitZoom, frameSpotAt, keepTextFoot, mm, PAGE_GAP, pageAt, pagesInView, px, shownSize, strips } from './geometry.js'
 import { useOverflow } from './overflow.js'
 import { addPictures, pictureSpot } from './pictures.js'
 import { regionChoice } from './region.js'
@@ -54,6 +55,13 @@ export interface PageViewProps {
   topSpace?: number
   /** For a text note: the line under its title at the top of its first page (its folder, when it was edited). */
   heading?: string | undefined
+  /**
+   * Fit width: the zoom follows the desk's width, worked out as the view opens and again as the desk changes size, and
+   * told to `onFit`. One sheet (the endless or the seamless view) is as wide as the desk, though never shown past
+   * FIT_MAX_ZOOM; whole pages show at their actual size.
+   */
+  fit?: boolean
+  onFit?: (zoom: number) => void
 }
 
 const NO_ASSETS: AssetUrls = {}
@@ -165,7 +173,7 @@ export function PageView(props: PageViewProps) {
   return <Pages {...props} />
 }
 
-function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace = 0, heading }: PageViewProps) {
+function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace = 0, heading, fit = false, onFit }: PageViewProps) {
   const doc = useSyncExternalStore(store?.subscribe ?? NO_STORE, () => (store ? store.doc : given))
   const pictures = useSyncExternalStore(store?.assets.subscribe ?? NO_STORE, () => store?.assets.snapshot() ?? assets)
   const render = useCallback<FreeRenderer>(
@@ -186,13 +194,18 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   // In the seamless view, what of each page is folded away; each slot is as tall as what shows.
   const folds = useMemo(() => (seamless && !long ? foldsOf(doc) : undefined), [seamless, long, doc])
   const gap = seamless ? 0 : PAGE_GAP
+  // Room above the first page's own bar: a bar floating over the desk, over two rows, reaches about a gap below
+  // `topSpace`, and would cover it. A page scrolled to stops as far down.
+  const lead = store && topSpace > 0 ? topSpace + PAGE_GAP : topSpace
+  // Where the first page starts on the desk: one sheet at its top, below that room; pages a gap lower, for their bars.
+  const above = (seamless ? 0 : PAGE_GAP) + lead
   // A long page is measured in strips as tall as its paper, to tell which of its things are near the screen.
   const heights = long && size ? strips(size.h, long.h).map((h) => px(h, zoom)) : doc.pages.map((id, i) => px(sized(doc.page[id]!).h - (folds ? folds[i]!.top + folds[i]!.bottom : 0), zoom))
   const key = heights.join(',')
   // Which pages to draw, worked out as the view is drawn from where it was last scrolled to, so
   // a page just added near the screen is drawn at once: text pushed onto it can take the caret there.
   const scrolled = useRef({ top: 0, height: 1000 })
-  const band = pagesInView(heights, scrolled.current.top, scrolled.current.height, 1, gap)
+  const band = pagesInView(heights, scrolled.current.top, scrolled.current.height, 1, gap, above)
   const drawn = useRef(band)
   drawn.current = band
   const [, redraw] = useReducer((n: number) => n + 1, 0)
@@ -204,12 +217,12 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     if (!el) return
     const sizes = key.split(',').map(Number)
     scrolled.current = { top: el.scrollTop, height: el.clientHeight }
-    const next = pagesInView(sizes, el.scrollTop, el.clientHeight, 1, gap)
+    const next = pagesInView(sizes, el.scrollTop, el.clientHeight, 1, gap, above)
     if (next.first !== drawn.current.first || next.last !== drawn.current.last) redraw()
     // A note of one page, a long one too, is always in view.
     const ids = pageIds.current
-    if (store) store.pageInView = ids.length === 1 ? ids[0] : ids[pageAt(sizes, el.scrollTop + el.clientHeight / 2, gap)]
-  }, [key, gap, store])
+    if (store) store.pageInView = ids.length === 1 ? ids[0] : ids[pageAt(sizes, el.scrollTop + el.clientHeight / 2, gap, above)]
+  }, [key, gap, above, store])
 
   useEffect(() => {
     const el = desk.current!
@@ -278,6 +291,26 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     el.scrollTop = (el.scrollTop + y) * ratio - y
     measure()
   }, [zoom, measure])
+
+  // Fit width: one sheet as wide as the desk; a long page by its paper's width (a sheet endless across grows past it as
+  // it is written on, and scrolls), the seamless view by its widest page. Whole pages show at their actual size.
+  const fitTo = !seamless ? undefined : long ? long.w : Math.max(...doc.pages.map((id) => sized(doc.page[id]!).w))
+  // Worked out before the view is first drawn, and again as the desk changes size, with the window or a panel opened
+  // beside the notes. What shows at the top of the desk stays there.
+  useLayoutEffect(() => {
+    if (!fit || !onFit) return
+    const el = desk.current!
+    const fitted = (): void => {
+      const next = fitTo === undefined ? 1 : fitZoom(el.clientWidth, fitTo)
+      if (Math.abs(next - shownZoom.current) < 0.001) return
+      anchor.current = { x: 0, y: 0 }
+      onFit(next)
+    }
+    fitted()
+    const resize = new ResizeObserver(fitted)
+    resize.observe(el)
+    return () => resize.disconnect()
+  }, [fit, onFit, fitTo])
 
   // Pictures pasted outside the text, or dropped on the paper.
   useEffect(() => {
@@ -560,9 +593,6 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
 
   // The box of a Select, kept on the page until something else is selected.
   const region = store && store.selectionKind === 'objects' && selection.here && 'page' in selection.here ? selection.here : undefined
-  // Room above the first page's own bar: a bar floating over the desk, over two rows, reaches about a gap below
-  // `topSpace`, and would cover it. A page scrolled to stops as far down.
-  const lead = store && topSpace > 0 ? topSpace + PAGE_GAP : topSpace
   // The slots: each page, or a long page's one sheet at its drawn size, its things drawn only near the screen.
   const slots: Slot[] =
     long && size
@@ -578,8 +608,11 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
         data-paperless={seamless && doc.kind === 'text' ? '' : undefined}
         style={
           {
-            padding: PAGE_GAP,
-            paddingTop: PAGE_GAP + lead,
+            // One sheet reaches the desk's sides and starts at its top; pages have a gap round them, for their bars.
+            paddingTop: above,
+            paddingBottom: PAGE_GAP,
+            paddingLeft: seamless ? 0 : PAGE_GAP,
+            paddingRight: seamless ? 0 : PAGE_GAP,
             gap,
             '--nw-page-gap': `${PAGE_GAP}px`,
             '--nw-top-space': `${lead}px`,

@@ -1,7 +1,7 @@
 // From document units to the screen. A page is drawn at its real size in CSS
 // millimetres and scaled as a whole for zoom, so positions inside a page need
 // no arithmetic: x = 2000 is simply left: 20mm.
-import { drawnSize, isLong, MARGIN, ROOM_SHARE, type Asset, type Doc, type DrawnSize, type Id, type SizedPage } from '@shellnote/core'
+import { drawnSize, isLong, longPageOf, MARGIN, ROOM_SHARE, type Asset, type Doc, type DrawnSize, type Id, type SizedPage } from '@shellnote/core'
 
 /** Document units (0.01 mm) as a CSS length. */
 export const mm = (units: number): string => `${units / 100}mm`
@@ -57,6 +57,24 @@ export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 
 
 export const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 
+/** A sheet fitted to its window is never shown bigger than this: past it, the sheet keeps this size, in the middle. */
+export const FIT_MAX_ZOOM = 2
+
+/**
+ * The zoom at which a sheet `width` units wide fills `room` screen pixels across (Fit width): a hair under, so that
+ * rounding never asks for a scroll bar across; never past FIT_MAX_ZOOM, never under MIN_ZOOM.
+ */
+export function fitZoom(room: number, width: number): number {
+  if (!(room > 0) || !(width > 0)) return 1
+  return Math.min(FIT_MAX_ZOOM, Math.max(MIN_ZOOM, (room - 0.5) / px(width)))
+}
+
+/**
+ * Whether a note shows as one sheet: one long page (the endless view), or its pages with no breaks between them (the
+ * seamless view). Fit width is for such a sheet; a board has its whole board instead.
+ */
+export const oneSheet = (doc: Doc): boolean => doc.kind !== 'board' && (longPageOf(doc) !== undefined || doc.view === 'seamless')
+
 /** The next zoom step in or out from the current zoom. */
 export function stepZoom(zoom: number, direction: 1 | -1): number {
   const next = direction > 0 ? ZOOM_STEPS.find((step) => step > zoom + 1e-9) : [...ZOOM_STEPS].reverse().find((step) => step < zoom - 1e-9)
@@ -66,14 +84,15 @@ export function stepZoom(zoom: number, direction: 1 | -1): number {
 /**
  * Which pages to draw: the ones that overlap the visible band of the scroll
  * area, plus `overscan` pages either side so that scrolling never shows a
- * blank page. Heights are on-screen pixels; pages are stacked with PAGE_GAP
- * above the first, and `gap` between two (none in the seamless view).
+ * blank page. Heights are on-screen pixels; pages are stacked `above` the
+ * first (PAGE_GAP, or none for one sheet), and `gap` between two (none in the
+ * seamless view).
  */
-export function pagesInView(heights: readonly number[], scrollTop: number, viewport: number, overscan = 1, gap = PAGE_GAP): { first: number; last: number } {
+export function pagesInView(heights: readonly number[], scrollTop: number, viewport: number, overscan = 1, gap = PAGE_GAP, above = PAGE_GAP): { first: number; last: number } {
   if (heights.length === 0) return { first: 0, last: -1 }
   const top = scrollTop
   const bottom = scrollTop + viewport
-  let y = PAGE_GAP
+  let y = above
   let first = -1
   let last = -1
   heights.forEach((h, i) => {
@@ -84,7 +103,7 @@ export function pagesInView(heights: readonly number[], scrollTop: number, viewp
     y += h + gap
   })
   // Scrolled into a gap below every page: show the last one.
-  if (first === -1) first = last = top <= PAGE_GAP ? 0 : heights.length - 1
+  if (first === -1) first = last = top <= above ? 0 : heights.length - 1
   return { first: Math.max(0, first - overscan), last: Math.min(heights.length - 1, last + overscan) }
 }
 
@@ -95,8 +114,8 @@ export function strips(height: number, step: number): number[] {
 }
 
 /** The page at a height in the scroll area (on-screen pixels): the one there, or the nearer one when y is in a gap. */
-export function pageAt(heights: readonly number[], y: number, gap = PAGE_GAP): number {
-  let top = PAGE_GAP
+export function pageAt(heights: readonly number[], y: number, gap = PAGE_GAP, above = PAGE_GAP): number {
+  let top = above
   for (let i = 0; i < heights.length; i++) {
     const bottom = top + heights[i]!
     if (y < bottom + gap / 2) return i

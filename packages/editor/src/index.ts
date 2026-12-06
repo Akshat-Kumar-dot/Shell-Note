@@ -45,7 +45,7 @@ export { DiagramView, FrameView, FreeView, ImageView, InkView, InlineView, MathV
 export { addTable, enterTable, newTable, PICK_COLUMNS, PICK_ROWS, TABLE_ACTIONS, tableAction, tableAt, tableOp, toggleHeaderRow, type TableAction } from './tables.js'
 export { TablePicker } from './TablePicker.js'
 export { TableTools } from './TableTools.js'
-export { clampZoom, inFrameSize, MAX_ZOOM, MIN_ZOOM, mm, PAGE_GAP, pageAt, pagesInView, px, PX_PER_MM, stepZoom, ZOOM_STEPS } from './geometry.js'
+export { clampZoom, FIT_MAX_ZOOM, fitZoom, inFrameSize, MAX_ZOOM, MIN_ZOOM, mm, oneSheet, PAGE_GAP, pageAt, pagesInView, px, PX_PER_MM, stepZoom, ZOOM_STEPS } from './geometry.js'
 export { aiAsk, aiEdit, CHANGED_SINCE, fileData, forPerson, insertAnswer, isLatest, STALE, undoEdit, type AiEdit, type EditOptions, type Undo } from './ai/run.js'
 export { AiLayer, modelName, usedLine, workingText, type AiHost, type AskAnswer } from './ai/AiLayer.js'
 export { AskPanel, LogPanel, type LogItem } from './ai/panels.js'
