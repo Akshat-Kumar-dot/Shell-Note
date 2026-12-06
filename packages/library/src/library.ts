@@ -871,7 +871,7 @@ export class FolderLibrary implements LibraryStore {
     })
   }
 
-  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind): Promise<NoteEntry> {
+  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, long?: boolean): Promise<NoteEntry> {
     return this.#act(async () => {
       const library = this.#library()
       const home = folder !== null && library.folders.some((f) => f.id === folder && !inBin(this.#folderPath(folder))) ? this.#folderPath(folder) : ''
@@ -883,7 +883,7 @@ export class FolderLibrary implements LibraryStore {
         for (const [hash, bytes] of from.assets) await this.#keepAssets([[hash, new Uint8Array(await bytes.arrayBuffer())]])
       } else {
         doc = createDoc({ title: uniqueName('Untitled', contents(library, folderId(home)).notes.map((n) => n.title)) })
-        if (kind) doc = startAs(doc, kind)
+        if (kind) doc = startAs(doc, kind, long)
       }
       const state = await this.#newState(doc, home)
       await this.#keep(state, doc)

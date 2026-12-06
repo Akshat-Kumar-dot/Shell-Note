@@ -123,9 +123,10 @@ export interface LibraryStore {
   save(note: SavingNote): Promise<NoteEntry>
   /**
    * A new note in a folder: an empty one called "Untitled", "Untitled 2" and so on, started as a note of `kind` when
-   * given (core's startAs), or a document given, such as an opened file.
+   * given (core's startAs; `long`, as one endless sheet where the kind starts endless), or a document given, such as
+   * an opened file.
    */
-  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind): Promise<NoteEntry>
+  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, long?: boolean): Promise<NoteEntry>
   /** A new folder called "Untitled folder", "Untitled folder 2" and so on. */
   newFolder(parent: string | null): Promise<FolderEntry>
   /** A note's title (an edit through core's apply) or a folder's name. */

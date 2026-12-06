@@ -35,6 +35,23 @@ describe('new notes and folders', () => {
     expect(file.lineage?.seen).toEqual({ [file.lineage!.by]: 0 })
   })
 
+  it('starts a text note or a sketch as one endless sheet when asked (the endless sheet’s switch), so in its file too', async () => {
+    const { on } = await started()
+    const text = await on.library.newNote(null, undefined, 'text', true)
+    const sketch = await on.library.newNote(null, undefined, 'sketch', true)
+    const mixed = await on.library.newNote(null, undefined, 'mixed', true)
+    const sheet = async (id: string) => {
+      const { doc } = await on.library.open(id)
+      return doc.page[doc.pages[0]!]!
+    }
+    expect(await sheet(text.id)).toMatchObject({ long: true })
+    expect(await sheet(text.id)).not.toHaveProperty('wide')
+    expect(await sheet(sketch.id)).toMatchObject({ long: true, wide: true, bg: 'dots' })
+    expect(await sheet(mixed.id)).not.toHaveProperty('long')
+    const file = unpack(on.folder.peek(`${text.title}.shellnote`)!)
+    expect(file.doc.page[file.doc.pages[0]!]).toMatchObject({ long: true })
+  })
+
   it('makes folders as real folders, one inside another', async () => {
     const { on } = await started()
     const outer = await on.library.newFolder(null)
