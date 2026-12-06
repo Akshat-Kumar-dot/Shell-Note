@@ -84,7 +84,7 @@ import {
   sizedPage,
 } from '@shellnote/core'
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
-import { clampZoom, px } from '../geometry.js'
+import { clampZoom, px, shownSize } from '../geometry.js'
 import { caretAt, onWords } from '../caret.js'
 import { sheetOfSpare } from '../seamless.js'
 import { inDesktopApp } from '../host.js'
@@ -183,7 +183,7 @@ function sheetAt(doc: Doc, target: EventTarget | null): Sheet | undefined {
   const page = id === undefined ? undefined : sizedPage(doc.page[id])
   if (!el || !page) return undefined
   const rect = el.getBoundingClientRect()
-  return { id: page.id, scale: page.w / rect.width, left: rect.left, top: rect.top }
+  return { id: page.id, scale: shownSize(doc, page).w / rect.width, left: rect.left, top: rect.top }
 }
 
 const toPage = (sheet: Sheet, clientX: number, clientY: number): { x: number; y: number } => ({ x: (clientX - sheet.left) * sheet.scale, y: (clientY - sheet.top) * sheet.scale })

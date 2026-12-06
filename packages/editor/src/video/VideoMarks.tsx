@@ -5,7 +5,7 @@
 // plays that part and pauses at its end; dragged, it moves; × or Delete takes it out; one undo step each.
 import { editInk, pointsOf, rowsOf, type Clip, type Doc, type Id, type InkBlock, type Stroke, sizedPage, type SizedPage } from '@shellnote/core'
 import { useRef, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { mm } from '../geometry.js'
+import { mm, shownSize, unitsPerPx } from '../geometry.js'
 import type { EditorStore } from '../store.js'
 import { seekVideo, timesShown } from './state.js'
 
@@ -216,7 +216,7 @@ function pageInView(doc: Doc): { page: Id; y: number } | undefined {
     const box = sheet.getBoundingClientRect()
     const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, window.innerHeight)]
     if (!page || bottom <= top || box.height <= 0) continue
-    if (!best || bottom - top > best.seen) best = { page: page.id, y: (((top + bottom) / 2 - box.top) / box.height) * page.h, seen: bottom - top }
+    if (!best || bottom - top > best.seen) best = { page: page.id, y: (((top + bottom) / 2 - box.top) / box.height) * shownSize(doc, page).h, seen: bottom - top }
   }
   return best && { page: best.page, y: best.y }
 }
@@ -242,11 +242,13 @@ export function clipPlace(doc: Doc, media: Id, to: number): { page: Id; x: numbe
     const { block, index } = found
     const page = sizedPage(doc.page[block.page])
     const row = rowsIn(block).find((r) => r.indices.includes(index))
-    if (page && row) return { page: page.id, x: clamp(block.x + row.right + CLIP_GAP, 0, page.w - CLIP_ROOM.right), y: clamp(block.y + (row.top + row.bottom) / 2, CLIP_ROOM.edge, page.h - CLIP_ROOM.edge) }
+    // Kept on the page as drawn: a long page reaches as far as what lies on it.
+    const size = page && shownSize(doc, page)
+    if (page && size && row) return { page: page.id, x: clamp(block.x + row.right + CLIP_GAP, 0, size.w - CLIP_ROOM.right), y: clamp(block.y + (row.top + row.bottom) / 2, CLIP_ROOM.edge, size.h - CLIP_ROOM.edge) }
   }
   const shown = pageInView(doc) ?? (doc.pages[0] === undefined ? undefined : { page: doc.pages[0], y: 3000 })
   const page = shown && sizedPage(doc.page[shown.page])
-  return page && shown && { page: page.id, x: page.w - CLIP_ROOM.right - 600, y: clamp(shown.y, CLIP_ROOM.edge, page.h - CLIP_ROOM.edge) }
+  return page && shown && { page: page.id, x: page.w - CLIP_ROOM.right - 600, y: clamp(shown.y, CLIP_ROOM.edge, shownSize(doc, page).h - CLIP_ROOM.edge) }
 }
 
 /** A ▶ mark: a tap plays its part; dragged, it moves; × or Delete takes it out. */
@@ -264,7 +266,8 @@ function ClipMark({ store, clip }: { store: EditorStore; clip: Clip }) {
     const sheet = event.currentTarget.closest<HTMLElement>('.nw-page')
     const page = sizedPage(store.doc.page[clip.page])
     if (!mark || !sheet || !page) return
-    const per = page.w / sheet.getBoundingClientRect().width
+    const per = unitsPerPx(store.doc, page, sheet)
+    const size = shownSize(store.doc, page)
     const start = { x: event.clientX, y: event.clientY }
     let moved = false
     const offset = (e: PointerEvent): { dx: number; dy: number } => ({ dx: (e.clientX - start.x) * per, dy: (e.clientY - start.y) * per })
@@ -282,8 +285,8 @@ function ClipMark({ store, clip }: { store: EditorStore; clip: Clip }) {
       if (!moved || e.type === 'pointercancel') return
       dragged.current = true
       const { dx, dy } = offset(e)
-      const x = Math.round(Math.max(0, Math.min(page.w - CLIP_ROOM.right, clip.x + dx)))
-      const y = Math.round(Math.max(CLIP_ROOM.edge, Math.min(page.h - CLIP_ROOM.edge, clip.y + dy)))
+      const x = Math.round(Math.max(0, Math.min(size.w - CLIP_ROOM.right, clip.x + dx)))
+      const y = Math.round(Math.max(CLIP_ROOM.edge, Math.min(size.h - CLIP_ROOM.edge, clip.y + dy)))
       change((store.doc.clips ?? []).map((c) => (c.id === clip.id ? { ...c, x, y } : c)))
     }
     window.addEventListener('pointermove', move)

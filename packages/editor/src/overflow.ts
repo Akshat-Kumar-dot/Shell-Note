@@ -5,11 +5,14 @@
 // its column, down out of its way. Version 1 only pushes forward: it does not
 // pull text or blocks back when room frees up. These changes follow from the
 // person's own, so they join the same undo step: one undo takes back the
-// typing and the push together, and the page does not push again.
-import { idTaken, MARGIN, newId, type Doc, type Frame, type Id, type Op, sized } from '@shellnote/core'
+// typing and the push together, and the page does not push again. A note's
+// long page has no bottom margin to reach: a frame there only grows, and what
+// lies below it in its column, a page break too, moves down as far as it must.
+import { idTaken, isLong, MARGIN, newId, type Doc, type Frame, type Id, type Op, sized } from '@shellnote/core'
 import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { focusAt, frameEditors } from './frame/active.js'
+import { shownSize } from './geometry.js'
 import type { EditorStore } from './store.js'
 
 /** How far a frame's drawn height may be from its h, in document units, before h is written again: 1 mm. */
@@ -27,6 +30,7 @@ export function overflowOps(doc: Doc, frameId: Id, bottoms: ReadonlyMap<Id, numb
   const frame = doc.block.get(frameId)
   if (frame?.type !== 'frame') return []
   const page = sized(doc.page[frame.page]!)
+  if (isLong(page)) return []
   const limit = page.h - MARGIN
   const from = frame.kids.findIndex((id, i) => i > 0 && (bottoms.get(id) ?? 0) > limit)
   if (from === -1) return []
@@ -71,7 +75,8 @@ const KEEP_GAP = 500
  * in turn. Blocks beside the frame stay; nothing moves up. A frame pushed
  * stops at the foot of its page, where its own lines then flow on; anything
  * else pushed across the page's line goes on to the next page by the page rule
- * (core's settle), as the store applies these moves.
+ * (core's settle), as the store applies these moves. A long page has no foot:
+ * what is pushed there goes as far down as it must.
  */
 export function roomOps(doc: Doc, frameId: Id, h: number): Op[] {
   const frame = doc.block.get(frameId)
@@ -92,21 +97,26 @@ export function roomOps(doc: Doc, frameId: Id, h: number): Op[] {
     for (const above of pushers) {
       if (sideBySide(above, block) && block.y >= above.was) y = Math.max(y, above.now + Math.min(KEEP_GAP, block.y - above.was))
     }
-    if (block.type === 'frame') y = Math.min(y, page.h - block.h)
+    if (block.type === 'frame' && !isLong(page)) y = Math.min(y, page.h - block.h)
     if (y > block.y) ops.push({ op: 'move', id: block.id, to: { page: page.id, x: block.x, y: Math.round(y) } })
     pushers.push({ x: block.x, w: block.w, was: block.y + block.h, now: Math.max(block.y, y) + block.h })
   }
   return ops
 }
 
-/** A frame as drawn: its height, and its blocks' bottom edges, in document units from the top of the page. */
+/**
+ * A frame as drawn: its height, and its blocks' bottom edges, in document units from the top of the page. A long page
+ * has no foot for its blocks to pass, so there only the height is measured: a long text's thousands of paragraphs are
+ * not looked up one by one after each key.
+ */
 function measure(doc: Doc, frame: Frame): { height: number; bottoms: Map<Id, number> } | undefined {
   const element = document.querySelector<HTMLElement>(`.nw-frame[data-id="${CSS.escape(frame.id)}"]`)
   const sheet = element?.closest('.nw-page')?.getBoundingClientRect()
   if (!element || !sheet || sheet.width === 0) return undefined
-  const scale = sized(doc.page[frame.page]!).w / sheet.width
+  const page = sized(doc.page[frame.page]!)
+  const scale = shownSize(doc, page).w / sheet.width
   const bottoms = new Map<Id, number>()
-  for (const kid of frame.kids) {
+  for (const kid of isLong(page) ? [] : frame.kids) {
     const drawn = element.querySelector(`[data-id="${CSS.escape(kid)}"]`)
     if (drawn) bottoms.set(kid, (drawn.getBoundingClientRect().bottom - sheet.top) * scale)
   }

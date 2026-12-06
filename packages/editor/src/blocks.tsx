@@ -3,11 +3,11 @@
 // so the editable frames produce the same attributes and look the same.
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
-import { listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
+import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
 import { Fragment, memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
-import { inFrameSize, mm } from './geometry.js'
+import { inFrameSize, mm, shownSize } from './geometry.js'
 import { lookOf, strokeRuns, strokeSignature } from './ink/render.js'
 import { safeHref } from './links.js'
 import { listMarker } from './markers.js'
@@ -290,7 +290,7 @@ function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc: Doc; 
   }
 }
 
-/** A column of text: its blocks in order, with lists numbered as the exports number them. */
+/** A column of text: its blocks in order, with lists numbered as the exports number them, and the room kept above any. */
 export function FrameView({ frame, doc, assets }: { frame: Frame; doc: Doc; assets: AssetUrls }) {
   const numbering = listNumbering()
   return (
@@ -298,7 +298,13 @@ export function FrameView({ frame, doc, assets }: { frame: Frame; doc: Doc; asse
       {frame.kids.map((id) => {
         const kid = doc.block.get(id) as ChildBlock | undefined
         if (!kid) return null
-        return <ChildView key={id} block={kid} doc={doc} assets={assets} mark={numbering.next(kid)} />
+        // Room kept above a block, as the editor draws it (frame/schema.ts, aboveRoom).
+        return (
+          <Fragment key={id}>
+            {kid.above ? <div className="nw-above" style={{ height: mm(kid.above) }} aria-hidden /> : null}
+            <ChildView block={kid} doc={doc} assets={assets} mark={numbering.next(kid)} />
+          </Fragment>
+        )
       })}
     </div>
   )
@@ -321,6 +327,26 @@ export function FreeView({ block, doc, assets }: { block: FreeBlock; doc: Doc; a
 /** A page's size when a block's page cannot be found: A4. */
 const A4 = { w: 21000, h: 29700 }
 
+/** The areas handwriting is drawn in on long pages, one for each size, so a drawing is given the same area again. */
+const inkAreas = new Map<string, { w: number; h: number }>()
+
+/**
+ * The area handwriting is drawn in: its page; on a note's long page, the page as it is drawn, in whole sheets of its
+ * paper, so that the area changes only when the page grows past a whole sheet, and the handwriting is not drawn again
+ * each time the page grows a little.
+ */
+function inkArea(doc: Doc, page: SizedPage | undefined): { w: number; h: number } {
+  if (!page) return A4
+  if (!isLong(page)) return page
+  const size = shownSize(doc, page)
+  const w = Math.ceil(size.w / page.w) * page.w
+  const h = Math.ceil(size.h / page.h) * page.h
+  const key = `${w}x${h}`
+  let area = inkAreas.get(key)
+  if (!area) inkAreas.set(key, (area = { w, h }))
+  return area
+}
+
 /** What a block placed on the page shows inside its box. */
 export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, { type: 'frame' }>; doc: Doc; assets: AssetUrls }) {
   switch (block.type) {
@@ -331,7 +357,7 @@ export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, {
     case 'image':
       return <ImageView block={block} doc={doc} assets={assets} />
     case 'ink':
-      return <InkView block={block} page={sizedPage(doc.page[block.page]) ?? A4} />
+      return <InkView block={block} page={inkArea(doc, sizedPage(doc.page[block.page]))} />
     case 'node':
       // A node belongs to a board, which a page view never draws.
       return null
@@ -341,13 +367,14 @@ export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, {
 /**
  * One page at its real size, with its free blocks drawn back to front, by
  * `render` when it is given; then `children`, such as a Select box, on top.
+ * With `near`, only the blocks it takes are drawn: a long page's near the screen.
  */
-export function PageBox({ page, doc, assets, render, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; children?: ReactNode }) {
+export function PageBox({ page, doc, assets, render, near, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; children?: ReactNode }) {
   return (
     <div className="nw-page" data-page={page.id} data-bg={page.bg} style={{ width: mm(page.w), height: mm(page.h) }}>
       {page.free.map((id) => {
         const block = doc.block.get(id) as FreeBlock | undefined
-        if (!block) return null
+        if (!block || (near && !near(block))) return null
         return render ? <Fragment key={id}>{render(block)}</Fragment> : <FreeView key={id} block={block} doc={doc} assets={assets} />
       })}
       {children}

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, 
 import { ImageView, PlacedView, type AssetUrls } from './blocks.js'
 import { CORNERS, moveBox, resizeBox, type Box, type Corner } from './drag.js'
 import { CaptionEditor } from './frame/CaptionEditor.js'
-import { mm } from './geometry.js'
+import { mm, shownSize } from './geometry.js'
 import { removeChosen, toggleChosen } from './selection.js'
 import type { EditorStore } from './store.js'
 
@@ -43,7 +43,8 @@ export function FreeBox({ block, doc, store, urls }: { block: Placed; doc: Doc; 
   const [live, setLive] = useState<Box | null>(null)
   const drag = useRef<Drag | null>(null)
   const box = useRef<HTMLDivElement>(null)
-  const page = sized(doc.page[block.page]!)
+  // The page as drawn: a long page's things move anywhere on it, its room below (and right, endless across) too.
+  const page = shownSize(doc, sized(doc.page[block.page]!))
   const shown = live ?? block
   const picture = block.type === 'image' ? block : undefined
   // Chosen on its own, a picture or a diagram shows its corners to resize, and a picture its caption line.

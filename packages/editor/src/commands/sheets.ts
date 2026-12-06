@@ -1,6 +1,6 @@
 // A note's kind, how its pages are shown and their size, as commands: each does what its line in the note's menu
 // does, and the menu calls them. Each is one change of the note, which Undo takes back.
-import { resizeOps, sheetOf, sheetSize, type Doc, type Sheet, type Turn, sized, sizedPage } from '@shellnote/core'
+import { longPageOf, resizeOps, sheetOf, sheetSize, type Doc, type Sheet, type Turn, sized, sizedPage } from '@shellnote/core'
 import type { EditorStore } from '../store.js'
 import type { Commands } from './run.js'
 import { chooseTool } from './tools.js'
@@ -19,6 +19,8 @@ export function pagesLine(store: EditorStore | undefined): string | undefined {
   if (!store) return undefined
   const doc = store.doc
   const { sheet, turn } = pagesOf(doc)
+  const long = longPageOf(doc)
+  if (long) return `a ${doc.kind ?? 'mixed'} note, one endless sheet of ${sheet ?? 'paper of its own size'} ${turn}, ${long.wide ? 'endless across' : 'as wide as its paper'}`
   return `a ${doc.kind ?? 'mixed'} note, ${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'} ${sheet ?? 'of their own size'} ${turn}, ${doc.view === 'seamless' ? 'seamless' : 'shown as pages'}`
 }
 
@@ -40,6 +42,13 @@ export function defineSheets(commands: Commands): void {
     // Pages is what a note without a view is shown as, so it is written as none.
     if ((doc.view === 'seamless') !== seamless) note.store.apply([{ op: 'update', id: doc.id, set: { view: seamless ? 'seamless' : null } }], { origin: 'toolbar' })
     return seamless ? 'seamless: one sheet, no page breaks' : 'pages, one below another'
+  })
+  commands.define('note.across', ['note'], ({ on }, { note }) => {
+    const page = longPageOf(note.store.doc)
+    if (!page) throw new Error('Only a note that is one endless sheet grows to the right: this note is pages of its paper.')
+    const across = on !== false
+    if ((page.wide === true) !== across) note.store.apply([{ op: 'update', id: page.id, set: { wide: across ? true : null } }], { origin: 'toolbar' })
+    return across ? 'endless across: the sheet grows to the right as things are put near its edge' : 'as wide as its paper'
   })
   commands.define('page.size', ['note'], ({ sheet, turn }, { note }) => {
     if (sheet === undefined && turn === undefined) throw new Error('Give a size (a4, a5, a6 or letter), or a way up (upright or across).')

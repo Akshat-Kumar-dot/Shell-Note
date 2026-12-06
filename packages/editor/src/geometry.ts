@@ -1,10 +1,45 @@
 // From document units to the screen. A page is drawn at its real size in CSS
 // millimetres and scaled as a whole for zoom, so positions inside a page need
 // no arithmetic: x = 2000 is simply left: 20mm.
-import { MARGIN, type Asset, type SizedPage } from '@shellnote/core'
+import { drawnSize, isLong, MARGIN, ROOM_SHARE, type Asset, type Doc, type DrawnSize, type Id, type SizedPage } from '@shellnote/core'
 
 /** Document units (0.01 mm) as a CSS length. */
 export const mm = (units: number): string => `${units / 100}mm`
+
+/**
+ * How far down each long page's texts reach as they are drawn, in document units, measured by the page view: a text's
+ * own height (h) is a cache that can be behind what is drawn, as for a note an assistant wrote, or one last typed in
+ * on another computer, and it is written only when the text is next changed.
+ */
+const textFeet = new Map<Id, number>()
+
+/** Keep how far down a long page's texts reach as drawn. True when it changed by more than 1 mm. */
+export function keepTextFoot(page: Id, foot: number): boolean {
+  if (Math.abs((textFeet.get(page) ?? 0) - foot) <= 100) return false
+  textFeet.set(page, foot)
+  return true
+}
+
+/**
+ * The size a page is drawn at: core's drawnSize, and a long page tall enough besides for its texts as they are drawn,
+ * with its room to go on below them.
+ */
+export function shownSize(doc: Doc, page: SizedPage): DrawnSize {
+  const size = drawnSize(doc, page)
+  const foot = isLong(page) ? textFeet.get(page.id) : undefined
+  if (foot === undefined) return size
+  const h = Math.max(size.h, foot + Math.round(page.h / ROOM_SHARE))
+  return h === size.h ? size : { w: size.w, h }
+}
+
+/**
+ * How many document units one screen pixel spans on a page drawn in `sheet`: the page's drawn width over its width on
+ * the screen. A note's long page is drawn at the size of what lies on it (shownSize), wider than its paper when it is
+ * endless across.
+ */
+export function unitsPerPx(doc: Doc, page: SizedPage, sheet: Element): number {
+  return shownSize(doc, page).w / sheet.getBoundingClientRect().width
+}
 
 /** CSS fixes 96 pixels to the inch, so a millimetre is 96 / 25.4 pixels. */
 export const PX_PER_MM = 96 / 25.4
@@ -53,6 +88,12 @@ export function pagesInView(heights: readonly number[], scrollTop: number, viewp
   return { first: Math.max(0, first - overscan), last: Math.min(heights.length - 1, last + overscan) }
 }
 
+/** A height cut into strips of `step`, one below another, the last one what is left: a long page, measured. */
+export function strips(height: number, step: number): number[] {
+  const count = Math.max(1, Math.ceil(height / step))
+  return Array.from({ length: count }, (_, i) => Math.min(step, height - i * step))
+}
+
 /** The page at a height in the scroll area (on-screen pixels): the one there, or the nearer one when y is in a gap. */
 export function pageAt(heights: readonly number[], y: number, gap = PAGE_GAP): number {
   let top = PAGE_GAP
@@ -80,10 +121,12 @@ const HALF_LINE = 300
 
 /**
  * Where a frame made at a point of bare paper goes, in document units: its
- * first line on the point, reaching to the right margin, at least 50 mm wide
- * and on the page.
+ * first line on the point, reaching to the paper's right margin, at least 50 mm
+ * wide and on the page as it is drawn (`width`: a long page endless across is
+ * drawn wider than its paper, and a frame made past the paper's edge stays
+ * where it was made).
  */
-export function frameSpotAt(page: SizedPage, x: number, y: number): { x: number; y: number; w: number } {
+export function frameSpotAt(page: SizedPage, x: number, y: number, width = page.w): { x: number; y: number; w: number } {
   const w = Math.max(MIN_FRAME_WIDTH, page.w - MARGIN - x)
-  return { x: Math.max(0, Math.min(x, page.w - w)), y: Math.max(0, y - HALF_LINE), w }
+  return { x: Math.max(0, Math.min(x, width - w)), y: Math.max(0, y - HALF_LINE), w }
 }

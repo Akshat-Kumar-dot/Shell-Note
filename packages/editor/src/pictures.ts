@@ -7,6 +7,7 @@ import { apply, currentPage, freeSpace, idTaken, MARGIN, newId, type Block, type
 import { NodeSelection, type EditorState } from '@tiptap/pm/state'
 import type { NewPicture } from './assets.js'
 import { activeEditor } from './frame/active.js'
+import { shownSize, unitsPerPx } from './geometry.js'
 import type { EditorStore } from './store.js'
 
 /**
@@ -57,10 +58,12 @@ export function pictureOps(doc: Doc, pictures: readonly NewPicture[], spot: Pict
       const shrink = spot.fit ? Math.min(1, spot.fit.w / own.w, spot.fit.h / own.h) : 1
       const w = Math.max(1, Math.round(own.w * shrink))
       const h = Math.max(1, Math.round(own.h * shrink))
+      // Kept on the page as it is drawn: a long page as far as it reaches, with its room to go on.
+      const drawn = shownSize(doc, page)
       const at =
         spot.x !== undefined && spot.y !== undefined
-          ? centredOn(page, spot.x + i * FAN, spot.y + i * FAN, w, h)
-          : (freeSpace(layout, page.id, MARGIN, MARGIN, w, h) ?? centredOn(page, page.w / 2, page.h / 2, w, h))
+          ? centredOn(drawn, spot.x + i * FAN, spot.y + i * FAN, w, h)
+          : (freeSpace(layout, page.id, MARGIN, MARGIN, w, h) ?? centredOn(drawn, page.w / 2, page.h / 2, w, h))
       step.push({ op: 'add', block: { id, r: 0, type: 'image', page: page.id, x: at.x, y: at.y, w, h, asset: picture.hash } as Block })
     }
     layout = apply(layout, step).doc
@@ -69,8 +72,8 @@ export function pictureOps(doc: Doc, pictures: readonly NewPicture[], spot: Pict
   return ops
 }
 
-/** Where a box of w × h centred on (x, y) goes: there, moved onto the page where it would stick out. */
-function centredOn(page: SizedPage, x: number, y: number, w: number, h: number): { x: number; y: number } {
+/** Where a box of w × h centred on (x, y) goes: there, moved onto the page, `page` big, where it would stick out. */
+function centredOn(page: { w: number; h: number }, x: number, y: number, w: number, h: number): { x: number; y: number } {
   return {
     x: Math.round(Math.max(0, Math.min(x - w / 2, page.w - w))),
     y: Math.round(Math.max(0, Math.min(y - h / 2, page.h - h))),
@@ -94,12 +97,12 @@ export function drawnHeights(doc: Doc, pageId: Id): Record<Id, number> {
   const page = sizedPage(doc.page[pageId])
   const sheet = document.querySelector<HTMLElement>(`.nw-page[data-page="${CSS.escape(pageId)}"]`)
   if (!page || !sheet) return {}
-  const unitsPerPx = page.w / sheet.getBoundingClientRect().width
+  const per = unitsPerPx(doc, page, sheet)
   const out: Record<Id, number> = {}
   for (const id of page.free) {
     if (doc.block.get(id)?.type !== 'frame') continue
     const frame = sheet.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(id)}"]`)
-    if (frame) out[id] = frame.getBoundingClientRect().height * unitsPerPx
+    if (frame) out[id] = frame.getBoundingClientRect().height * per
   }
   return out
 }

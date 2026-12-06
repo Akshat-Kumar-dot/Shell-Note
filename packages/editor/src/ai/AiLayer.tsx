@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { pictureFiles, PICTURE_TYPES } from '../assets.js'
 import { commands } from '../commands/index.js'
 import { checkDiagram, prepareDiagrams } from '../diagram.js'
+import { shownSize } from '../geometry.js'
 import { inWindowsApp } from '../host.js'
 import { addPictures, pictureSpot, type PictureSpot } from '../pictures.js'
 import type { EditorStore } from '../store.js'
@@ -264,10 +265,11 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
     const { rect, sheet } = chosen
     const { ceiling, floor } = deskView(desk)
     const shown = rect.bottom > ceiling && rect.top < floor
-    // The middle of the page's right margin: the ✨ button never covers the text, whatever is under the choice.
+    // The middle of the paper's right margin: the ✨ button never covers the text, whatever is under the choice. A long
+    // page endless across is drawn wider than its paper: the margin is the paper's.
     const page = sheet?.dataset.page === undefined ? undefined : sizedPage(store.doc.page[sheet.dataset.page])
     const paper = sheet?.getBoundingClientRect()
-    const gutter = page && paper ? paper.right - (MARGIN * paper.width) / page.w / 2 : rect.right + 24
+    const gutter = page && paper ? paper.left + ((page.w - MARGIN / 2) * paper.width) / shownSize(store.doc, page).w : rect.right + 24
     const view = desk.getBoundingClientRect()
     setSpot((now) => {
       const next = shown

@@ -9,8 +9,11 @@
 // the ink tools draw and erase (ink/PenLayer.tsx). Above each page, in the gap, a slim bar: the page's number, a round
 // + that puts a new page there, and the page's delete; under the last page, a round + adds one at the end. In the
 // seamless view (seamless.ts) the same pages are one sheet: no gaps and no page buttons, the margins between two pages
-// folded away, a faint tick at the side where a page ends, and room under the last page to write on.
-import { foldsOf, idTaken, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, sizedPage } from '@shellnote/core'
+// folded away, a faint tick at the side where a page ends, and room under the last page to write on. A note made of
+// one long page is that sheet itself, endless: drawn at the size of what lies on it with room to go on (shownSize
+// in geometry.ts), with nothing to show where its pages will be cut, and only its handwriting, pictures and formulas near
+// the screen drawn.
+import { foldsOf, idTaken, longPageOf, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, type SizedPage, sizedPage } from '@shellnote/core'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,7 +30,7 @@ import { FrameEditor } from './frame/FrameEditor.js'
 import { isInkTool, PenLayer } from './ink/PenLayer.js'
 import { chosenPieces, marksOver, wordOps, type WordMarks } from './format.js'
 import { FreeBox } from './FreeBox.js'
-import { clampZoom, frameSpotAt, mm, PAGE_GAP, pageAt, pagesInView, px } from './geometry.js'
+import { clampZoom, frameSpotAt, keepTextFoot, mm, PAGE_GAP, pageAt, pagesInView, px, shownSize, strips } from './geometry.js'
 import { useOverflow } from './overflow.js'
 import { addPictures, pictureSpot } from './pictures.js'
 import { regionChoice } from './region.js'
@@ -79,10 +82,10 @@ function blockUnder(doc: Doc, target: Element): Id | undefined {
   return block && block.type !== 'frame' ? block.id : undefined
 }
 
-/** A rectangle on the screen as an area of the page drawn in `sheet`, kept on the page. */
+/** A rectangle on the screen as an area of the page drawn in `sheet`, kept on the page as it is drawn. */
 function areaOf(doc: Doc, pageId: Id, sheet: Element, box: ScreenRect): Area {
   const rect = sheet.getBoundingClientRect()
-  const page = sized(doc.page[pageId]!)
+  const page = shownSize(doc, sized(doc.page[pageId]!))
   const x = (clientX: number): number => Math.round(Math.min(page.w, Math.max(0, ((clientX - rect.left) / rect.width) * page.w)))
   const y = (clientY: number): number => Math.round(Math.min(page.h, Math.max(0, ((clientY - rect.top) / rect.height) * page.h)))
   return { page: pageId, x: x(box.left), y: y(box.top), w: x(box.right) - x(box.left), h: y(box.bottom) - y(box.top) }
@@ -113,6 +116,27 @@ function drawBox(store: EditorStore, sheet: HTMLElement, pageId: Id, start: { x:
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', end)
   window.addEventListener('pointercancel', end)
+}
+
+/**
+ * A page as the desk draws it: in its slot, `height` pixels tall, drawn only when `shown`; a long page at its drawn
+ * size, with `near` telling which of its things to draw.
+ */
+interface Slot {
+  id: Id
+  page: SizedPage
+  height: number
+  shown: boolean
+  near?: ((block: FreeBlock) => boolean) | undefined
+}
+
+/**
+ * Which of a long page's things to draw, when the screen and the strips either side of it run from `top` to `bottom`
+ * of it: every text, whose editor holds its words wherever they are, and the other things that reach into that band.
+ * A page break shows nothing.
+ */
+function nearBand(top: number, bottom: number): (block: FreeBlock) => boolean {
+  return (block) => block.type === 'frame' || (block.type !== 'break' && block.y < bottom && block.y + block.h > top)
 }
 
 /**
@@ -153,13 +177,17 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     [store, doc, pictures],
   )
   const desk = useRef<HTMLDivElement>(null)
-  // Text that runs past a page's bottom margin continues on the next page.
+  // Text that runs past a page's bottom margin continues on the next page; on a long page, it grows.
   useOverflow(store)
-  const seamless = doc.view === 'seamless'
+  // A note of one long page is one endless sheet, drawn at the size of what lies on it.
+  const long = longPageOf(doc)
+  const size = long ? shownSize(doc, long) : undefined
+  const seamless = long !== undefined || doc.view === 'seamless'
   // In the seamless view, what of each page is folded away; each slot is as tall as what shows.
-  const folds = useMemo(() => (seamless ? foldsOf(doc) : undefined), [seamless, doc])
+  const folds = useMemo(() => (seamless && !long ? foldsOf(doc) : undefined), [seamless, long, doc])
   const gap = seamless ? 0 : PAGE_GAP
-  const heights = doc.pages.map((id, i) => px(sized(doc.page[id]!).h - (folds ? folds[i]!.top + folds[i]!.bottom : 0), zoom))
+  // A long page is measured in strips as tall as its paper, to tell which of its things are near the screen.
+  const heights = long && size ? strips(size.h, long.h).map((h) => px(h, zoom)) : doc.pages.map((id, i) => px(sized(doc.page[id]!).h - (folds ? folds[i]!.top + folds[i]!.bottom : 0), zoom))
   const key = heights.join(',')
   // Which pages to draw, worked out as the view is drawn from where it was last scrolled to, so
   // a page just added near the screen is drawn at once: text pushed onto it can take the caret there.
@@ -178,7 +206,9 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     scrolled.current = { top: el.scrollTop, height: el.clientHeight }
     const next = pagesInView(sizes, el.scrollTop, el.clientHeight, 1, gap)
     if (next.first !== drawn.current.first || next.last !== drawn.current.last) redraw()
-    if (store) store.pageInView = pageIds.current[pageAt(sizes, el.scrollTop + el.clientHeight / 2, gap)]
+    // A note of one page, a long one too, is always in view.
+    const ids = pageIds.current
+    if (store) store.pageInView = ids.length === 1 ? ids[0] : ids[pageAt(sizes, el.scrollTop + el.clientHeight / 2, gap)]
   }, [key, gap, store])
 
   useEffect(() => {
@@ -198,6 +228,28 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       cancelAnimationFrame(frame)
     }
   }, [measure])
+
+  // A long page is as tall as its texts as they are drawn (geometry.ts, shownSize): measured after each change to the
+  // note, as a text moved keeps its size, and whenever a text's drawn height changes by itself, as when a picture in it
+  // loads. Texts are always drawn on a long page, wherever they are.
+  const longId = long?.id
+  const measureFeet = useCallback(() => {
+    const sheet = longId === undefined ? null : desk.current?.querySelector<HTMLElement>(`.nw-page[data-page="${longId}"]`)
+    if (!sheet || longId === undefined) return
+    let foot = 0
+    for (const text of sheet.querySelectorAll<HTMLElement>(':scope > .nw-frame')) foot = Math.max(foot, text.offsetTop + text.offsetHeight)
+    // Measured in CSS pixels before the zoom's scale: 96 to the inch, 2540 units.
+    if (keepTextFoot(longId, Math.round((foot * 2540) / 96))) redraw()
+  }, [longId])
+  useLayoutEffect(() => measureFeet(), [measureFeet, doc])
+  const texts = long?.free
+  useEffect(() => {
+    const sheet = longId === undefined ? null : desk.current?.querySelector<HTMLElement>(`.nw-page[data-page="${longId}"]`)
+    if (!sheet) return
+    const resize = new ResizeObserver(() => measureFeet())
+    for (const text of sheet.querySelectorAll(':scope > .nw-frame')) resize.observe(text)
+    return () => resize.disconnect()
+  }, [measureFeet, longId, texts])
 
   // Zooming keeps one point still: the one under the pointer, or else the middle of the view.
   const anchor = useRef<{ x: number; y: number } | null>(null)
@@ -250,7 +302,8 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
         const page = sheet?.dataset.page === undefined ? undefined : sizedPage(store.doc.page[sheet.dataset.page])
         if (!sheet || !page) return
         const rect = sheet.getBoundingClientRect()
-        const room = roomAt(store, page.id, ((event.clientX - rect.left) / rect.width) * page.w, ((event.clientY - rect.top) / rect.height) * page.h)
+        const drawn = shownSize(store.doc, page)
+        const room = roomAt(store, page.id, ((event.clientX - rect.left) / rect.width) * drawn.w, ((event.clientY - rect.top) / rect.height) * drawn.h)
         if (room) putMade(store, event.dataTransfer!.getData(MADE_TYPE), room)
         return
       }
@@ -262,8 +315,9 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       const files = pictureFiles(event.dataTransfer)
       if (!sheet || !page || files.length === 0) return
       const rect = sheet.getBoundingClientRect()
-      const x = ((event.clientX - rect.left) / rect.width) * page.w
-      const y = ((event.clientY - rect.top) / rect.height) * page.h
+      const drawn = shownSize(store.doc, page)
+      const x = ((event.clientX - rect.left) / rect.width) * drawn.w
+      const y = ((event.clientY - rect.top) / rect.height) * drawn.h
       void addPictures(store, files, { page: page.id, x, y })
     }
     const onPaste = (event: ClipboardEvent): void => {
@@ -500,7 +554,8 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     }
     event.preventDefault()
     const at = areaOf(store.doc, pageId, sheet, { left: event.clientX, top: event.clientY, right: event.clientX, bottom: event.clientY })
-    setDraft({ key: ++drafts.current, page: pageId, ...frameSpotAt(sized(store.doc.page[pageId]!), at.x, at.y) })
+    const page = sized(store.doc.page[pageId]!)
+    setDraft({ key: ++drafts.current, page: pageId, ...frameSpotAt(page, at.x, at.y, shownSize(store.doc, page).w) })
   }
 
   // The box of a Select, kept on the page until something else is selected.
@@ -508,12 +563,18 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   // Room above the first page's own bar: a bar floating over the desk, over two rows, reaches about a gap below
   // `topSpace`, and would cover it. A page scrolled to stops as far down.
   const lead = store && topSpace > 0 ? topSpace + PAGE_GAP : topSpace
+  // The slots: each page, or a long page's one sheet at its drawn size, its things drawn only near the screen.
+  const slots: Slot[] =
+    long && size
+      ? [{ id: long.id, page: { ...long, w: size.w, h: size.h }, height: px(size.h, zoom), shown: true, near: nearBand(long.h * band.first, long.h * (band.last + 1)) }]
+      : doc.pages.map((id, i) => ({ id, page: sized(doc.page[id]!), height: heights[i]!, shown: i >= band.first && i <= band.last }))
 
   return (
     <div className="nw-desk" ref={desk} data-tool={store ? tool : undefined} onPointerDown={store ? onPaper : undefined}>
       <div
         className="nw-pages"
         data-view={seamless ? 'seamless' : undefined}
+        data-long={long ? '' : undefined}
         data-paperless={seamless && doc.kind === 'text' ? '' : undefined}
         style={
           {
@@ -522,19 +583,17 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
             gap,
             '--nw-page-gap': `${PAGE_GAP}px`,
             '--nw-top-space': `${lead}px`,
-            ...(seamless ? { '--nw-sheet-w': `${px(sized(doc.page[doc.pages[0]!]!).w, zoom)}px` } : {}),
+            ...(seamless ? { '--nw-sheet-w': `${px((size ?? sized(doc.page[doc.pages[0]!]!)).w, zoom)}px` } : {}),
           } as CSSProperties
         }
       >
-        {doc.pages.map((id, i) => {
-          const page = sized(doc.page[id]!)
-          const shown = i >= band.first && i <= band.last
+        {slots.map(({ id, page, height, shown, near }, i) => {
           const folded = folds ? px(folds[i]!.top, zoom) : 0
           return (
-            <div key={id} className="nw-page-slot" data-index={i} data-shown={shown ? '' : undefined} style={{ width: px(page.w, zoom), height: heights[i] }}>
+            <div key={id} className="nw-page-slot" data-index={i} data-shown={shown ? '' : undefined} style={{ width: px(page.w, zoom), height }}>
               {shown ? (
                 <div className="nw-page-zoom" style={{ transform: `${folded > 0 ? `translateY(${-folded}px) ` : ''}scale(${zoom})`, '--nw-zoom': zoom } as CSSProperties}>
-                  <PageBox page={page} doc={doc} assets={pictures} render={store ? render : undefined}>
+                  <PageBox page={page} doc={doc} assets={pictures} render={store ? render : undefined} near={near}>
                     {i === 0 && doc.kind === 'text' && heading !== undefined ? <TitleHead doc={doc} line={heading} editable={store !== undefined} /> : null}
                     {store && draft?.page === id ? (
                       <DraftFrame
@@ -578,7 +637,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
             <Plus size={22} strokeWidth={2.5} aria-hidden />
           </button>
         ) : null}
-        {store && seamless ? <SpareRoom doc={doc} zoom={zoom} /> : null}
+        {store && seamless && !long ? <SpareRoom doc={doc} zoom={zoom} /> : null}
       </div>
       {store ? <PenLayer store={store} desk={desk} zoom={zoom} onZoom={onZoom} /> : null}
       {gone

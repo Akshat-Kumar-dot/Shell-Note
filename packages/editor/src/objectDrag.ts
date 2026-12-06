@@ -8,7 +8,7 @@
 // step, and stays chosen. The desk scrolls when the pointer nears its top or
 // bottom, so it can go to a page out of view; Escape gives the drag up.
 import { idTaken, newId, type Block, type Doc, type Frame, type Id, type Op, sized, sizedPage } from '@shellnote/core'
-import { frameSpotAt } from './geometry.js'
+import { frameSpotAt, shownSize, unitsPerPx } from './geometry.js'
 import type { EditorStore } from './store.js'
 
 /** How far the pointer goes, in screen pixels, before a press on the handle is a drag rather than a click. */
@@ -86,7 +86,7 @@ export function startObjectDrag(store: EditorStore, id: Id, down: PointerEvent):
     figure?.removeAttribute('data-dragging')
     delete document.body.dataset.dragging
     if (event.type !== 'pointerup') return
-    if (dragging && drop) moveObject(store, id, drop, figure ? drawnSize(store.doc, figure, drop) : undefined)
+    if (dragging && drop) moveObject(store, id, drop, figure ? figureSize(store.doc, figure, drop) : undefined)
     chooseObject(store, id)
   }
   const escape = (event: KeyboardEvent): void => {
@@ -102,12 +102,12 @@ export function startObjectDrag(store: EditorStore, id: Id, down: PointerEvent):
 }
 
 /** The size a block is drawn at, in document units of the page it is dropped on. */
-function drawnSize(doc: Doc, figure: Element, drop: Drop): { w: number; h: number } | undefined {
+function figureSize(doc: Doc, figure: Element, drop: Drop): { w: number; h: number } | undefined {
   if (!('page' in drop)) return undefined
   const sheet = document.querySelector(`.nw-page[data-page="${CSS.escape(drop.page)}"]`)
   const page = sizedPage(doc.page[drop.page])
   if (!sheet || !page) return undefined
-  const perPx = page.w / sheet.getBoundingClientRect().width
+  const perPx = unitsPerPx(doc, page, sheet)
   const box = figure.getBoundingClientRect()
   return { w: Math.max(1, Math.round(box.width * perPx)), h: Math.max(1, Math.round(box.height * perPx)) }
 }
@@ -139,8 +139,10 @@ export function dropAt(doc: Doc, id: Id, x: number, y: number): { drop: Drop; li
   const page = sheet ? sizedPage(doc.page[sheet.dataset.page!]) : undefined
   if (!sheet || !page) return undefined
   const rect = sheet.getBoundingClientRect()
-  const spot = frameSpotAt(page, Math.round(((x - rect.left) / rect.width) * page.w), Math.round(((y - rect.top) / rect.height) * page.h))
-  const scale = rect.width / page.w
+  // The page as drawn: a long page reaches as far as what lies on it, with room to go on.
+  const drawn = shownSize(doc, page)
+  const spot = frameSpotAt(page, Math.round(((x - rect.left) / rect.width) * drawn.w), Math.round(((y - rect.top) / rect.height) * drawn.h), drawn.w)
+  const scale = rect.width / drawn.w
   return { drop: { page: page.id, ...spot }, line: { left: rect.left + spot.x * scale, top: y, width: spot.w * scale } }
 }
 
@@ -164,9 +166,10 @@ export function moveOps(doc: Doc, id: Id, drop: Drop, size?: { w: number; h: num
     ops.push({ op: 'move', id, to: { parent: to, at: drop.at } })
   } else if (object.type === 'diagram') {
     // The size it was drawn at (or as wide as a frame there, three fifths as tall), shrunk to fit the page if need be, keeping its shape; dropped near an edge, it comes in from it.
-    const page = sized(doc.page[drop.page]!)
+    const paper = sized(doc.page[drop.page]!)
+    const page = shownSize(doc, paper)
     const want = size ?? { w: drop.w, h: Math.round(drop.w * 0.6) }
-    const fit = Math.min(1, page.w / want.w, page.h / want.h)
+    const fit = Math.min(1, paper.w / want.w, paper.h / want.h)
     const w = Math.max(1, Math.round(want.w * fit))
     const h = Math.max(1, Math.round(want.h * fit))
     ops.push({ op: 'move', id, to: { page: drop.page, x: Math.min(drop.x, page.w - w), y: Math.min(drop.y, page.h - h), w, h } })

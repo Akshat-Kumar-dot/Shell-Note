@@ -3,7 +3,7 @@
 import { blockDetail, blockOf, blocksList, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
-import { clampZoom, stepZoom } from '../geometry.js'
+import { clampZoom, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
 import { BOARD_LOOK, PEN_LOOK, TYPING_LOOK } from '../typingButtons.js'
@@ -130,7 +130,8 @@ export function defineView(commands: Commands): void {
     const doc = note.store.doc
     const pageId = doc.pages[(page as number) - 1]
     if (pageId === undefined) throw new Error(`The note has ${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'}: no page ${String(page)}.`)
-    const size = sized(doc.page[pageId]!)
+    // The page as drawn: a long page as far as it reaches now.
+    const size = shownSize(doc, sized(doc.page[pageId]!))
     const units = (mm: unknown): number => Math.round((mm as number) * 100)
     const left = Math.min(size.w - 1, units(x))
     const top = Math.min(size.h - 1, units(y))
@@ -174,7 +175,7 @@ export function drawnBoxes(doc: Doc): Map<string, Box & { page: string }> {
     if (!sheet || !page) continue
     const drawn = sheet.getBoundingClientRect()
     if (drawn.width === 0) continue
-    const per = page.w / drawn.width
+    const per = shownSize(doc, page).w / drawn.width
     for (const element of sheet.querySelectorAll<HTMLElement>('[data-id]')) {
       const id = element.dataset.id
       if (id === undefined || boxes.has(id) || doc.block.get(id) === undefined) continue
