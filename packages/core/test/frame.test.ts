@@ -100,4 +100,38 @@ describe('frameOps', () => {
       { numRuns: 300 },
     )
   })
+
+  it('compares a draft with its block once, yet sees every later change to either', () => {
+    // An editor gives the same draft again for a block it did not touch, while the block may change elsewhere meanwhile.
+    const frame = 'fa'
+    const round = fc.record({
+      elsewhere: fc.option(fc.tuple(fc.nat(), fc.string({ minLength: 1, maxLength: 5 })), { nil: undefined }),
+      retype: fc.option(fc.tuple(fc.nat(), fc.string({ maxLength: 8 })), { nil: undefined }),
+      swap: fc.option(fc.tuple(fc.nat(), fc.nat()), { nil: undefined }),
+    })
+    fc.assert(
+      fc.property(fc.array(round, { minLength: 1, maxLength: 6 }), (rounds) => {
+        let doc = MIXED
+        let shown = draftsOf(doc, frame)
+        for (const { elsewhere, retype, swap } of rounds) {
+          const texts = (doc.block.get(frame) as Frame).kids.filter((id) => doc.block.get(id)?.type === 'text')
+          if (elsewhere && texts.length > 0) doc = apply(doc, [{ op: 'splice', id: texts[elsewhere[0] % texts.length]!, field: 'md', at: 0, del: 0, ins: elsewhere[1] }]).doc
+          const typed = shown.flatMap((draft, i) => (draft.type === 'text' ? [i] : []))
+          if (retype && typed.length > 0) {
+            const at = typed[retype[0] % typed.length]!
+            shown = shown.map((draft, i) => (i === at ? ({ ...draft, md: retype[1] } as ChildDraft) : draft))
+          }
+          if (swap && shown.length > 1) {
+            const [a, b] = [swap[0] % shown.length, swap[1] % shown.length]
+            const was = shown
+            shown = was.map((draft, i) => (i === a ? was[b]! : i === b ? was[a]! : draft))
+          }
+          doc = apply(doc, frameOps(doc, frame, shown)).doc
+          expect(draftsOf(doc, frame)).toEqual(shown)
+          expect(frameOps(doc, frame, shown)).toEqual([])
+        }
+      }),
+      { numRuns: 200 },
+    )
+  })
 })

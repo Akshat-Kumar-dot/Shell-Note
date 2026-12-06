@@ -35,7 +35,8 @@ export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op
   })
 
   next.forEach((draft, i) => {
-    const at = kids.indexOf(draft.id)
+    // The blocks before i are next's own by now, in its order, so this one is looked for from i on.
+    const at = kids.indexOf(draft.id, i)
     if (at === i) return
     if (at === -1 && doc.block.get(draft.id) === undefined) {
       ops.push({ op: 'add', block: { ...draft, r: 0, parent: frameId } as Block, at: i })
@@ -48,27 +49,44 @@ export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op
 
   for (const draft of next) {
     const old = doc.block.get(draft.id)
-    if (old && 'parent' in old && (old.above ?? null) !== (draft.above ?? null)) ops.push({ op: 'update', id: draft.id, set: { above: draft.above ?? null } })
-    if (old?.type === 'table' && draft.type === 'table') {
-      const set: Record<string, unknown> = {}
-      if (JSON.stringify(draft.rows) !== JSON.stringify(old.rows)) set.rows = draft.rows
-      if ((draft.head ?? false) !== (old.head ?? false)) set.head = draft.head ? true : null
-      // Its size and look, in the same update: a column added or taken away changes the rows and the widths at once.
-      if (JSON.stringify(draft.cols ?? null) !== JSON.stringify(old.cols ?? null)) set.cols = draft.cols ?? null
-      if (draft.width !== old.width) set.width = draft.width ?? null
-      if (draft.look !== old.look) set.look = draft.look ?? null
-      if (Object.keys(set).length > 0) ops.push({ op: 'update', id: draft.id, set })
-    }
-    if ((old?.type === 'image' && draft.type === 'image') || (old?.type === 'table' && draft.type === 'table')) {
-      const caption = draft.caption ?? ''
-      if (caption !== (old.caption ?? '')) ops.push(spliceFor(draft.id, 'caption', old.caption ?? '', caption))
-      continue
-    }
-    if (old?.type !== 'text' || draft.type !== 'text') continue
-    if (draft.md !== old.md) ops.push(spliceFor(draft.id, 'md', old.md, draft.md))
-    const set = textChanges(old, draft)
+    if (!old || agreed.get(draft) === old) continue
+    const changes = draftChanges(old, draft)
+    if (changes.length === 0) agreed.set(draft, old)
+    else ops.push(...changes)
+  }
+  return ops
+}
+
+/**
+ * A draft found to hold what a block holds, with that block. Neither ever changes, so the same two need no second
+ * look: an editor that gives the same draft for a block it did not change has typing in one paragraph of a long text
+ * compare that paragraph alone.
+ */
+const agreed = new WeakMap<ChildDraft, Block>()
+
+/** What makes a block hold what its draft does. */
+function draftChanges(old: Block, draft: ChildDraft): Op[] {
+  const ops: Op[] = []
+  if ('parent' in old && (old.above ?? null) !== (draft.above ?? null)) ops.push({ op: 'update', id: draft.id, set: { above: draft.above ?? null } })
+  if (old.type === 'table' && draft.type === 'table') {
+    const set: Record<string, unknown> = {}
+    if (JSON.stringify(draft.rows) !== JSON.stringify(old.rows)) set.rows = draft.rows
+    if ((draft.head ?? false) !== (old.head ?? false)) set.head = draft.head ? true : null
+    // Its size and look, in the same update: a column added or taken away changes the rows and the widths at once.
+    if (JSON.stringify(draft.cols ?? null) !== JSON.stringify(old.cols ?? null)) set.cols = draft.cols ?? null
+    if (draft.width !== old.width) set.width = draft.width ?? null
+    if (draft.look !== old.look) set.look = draft.look ?? null
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id: draft.id, set })
   }
+  if ((old.type === 'image' && draft.type === 'image') || (old.type === 'table' && draft.type === 'table')) {
+    const caption = draft.caption ?? ''
+    if (caption !== (old.caption ?? '')) ops.push(spliceFor(draft.id, 'caption', old.caption ?? '', caption))
+    return ops
+  }
+  if (old.type !== 'text' || draft.type !== 'text') return ops
+  if (draft.md !== old.md) ops.push(spliceFor(draft.id, 'md', old.md, draft.md))
+  const set = textChanges(old, draft)
+  if (Object.keys(set).length > 0) ops.push({ op: 'update', id: draft.id, set })
   return ops
 }
 
