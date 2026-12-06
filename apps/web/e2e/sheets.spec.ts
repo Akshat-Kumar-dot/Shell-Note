@@ -49,8 +49,10 @@ test('seamless: the same pages as one sheet, no page buttons, the margins betwee
   await expect(page.locator('.nw-page-slot')).toHaveCount(30)
   await expect(page.getByRole('button', { name: 'Add a page', exact: true })).toHaveCount(0)
   await expect(page.locator('.nw-page-bar')).toHaveCount(0)
-  // Each page between two shows 257 mm of its 297: 20 mm of margin folded away above and below (971.3 CSS pixels).
-  expect((await page.locator('.nw-page-slot').nth(1).boundingBox())!.height).toBeCloseTo((257 / 25.4) * 96, 0)
+  // Each page between two shows 257 mm of its 297: 20 mm of margin folded away above and below, at whatever zoom the
+  // sheet is fitted to.
+  const middle = (await page.locator('.nw-page-slot').nth(1).boundingBox())!
+  expect(middle.height / middle.width).toBeCloseTo(257 / 210, 3)
   // No gap: the second page starts where the first ends.
   const [one, two] = [(await page.locator('.nw-page-slot').nth(0).boundingBox())!, (await page.locator('.nw-page-slot').nth(1).boundingBox())!]
   expect(two.y).toBeCloseTo(one.y + one.height, 0)
@@ -61,6 +63,72 @@ test('seamless: the same pages as one sheet, no page buttons, the margins betwee
   await choose(page, 'Page', 'No page breaks')
   await page.keyboard.press('Control+z')
   await expect(pages).not.toHaveAttribute('data-view', 'seamless')
+})
+
+test('one sheet opens as wide as the notes, under the tool bar, with no edge; it follows the window, up to 200 %, until zoomed by hand', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/?sample=endless')
+  await expect(page.locator('.nw-pages[data-long]')).toBeVisible()
+  const desk = page.locator('.nw-desk')
+  const zoom = page.getByRole('button', { name: 'Zoom', exact: true })
+  /** The sheet's place on the desk, and the desk's width inside the room kept for its scroll bar. */
+  const sheet = async (): Promise<{ left: number; top: number; width: number; room: number }> => {
+    const [box, area] = [(await page.locator('.nw-page-slot').boundingBox())!, (await desk.boundingBox())!]
+    return { left: box.x - area.x, top: box.y - area.y, width: box.width, room: await desk.evaluate((el) => el.clientWidth) }
+  }
+  const fitted = async (): Promise<boolean> => {
+    const now = await sheet()
+    return now.room - now.width >= 0 && now.room - now.width < 1 && now.left < 1
+  }
+  // From the desk's left edge to its scroll bar, and from its top, right under the tool bar.
+  await expect.poll(fitted).toBe(true)
+  expect((await sheet()).top).toBe(0)
+  const bar = (await page.locator('.nw-bar[data-bar="tools"]').boundingBox())!
+  expect(Math.abs(bar.y + bar.height - (await desk.boundingBox())!.y)).toBeLessThan(1)
+  // No edge: round the sheet is the paper's own colour.
+  const paper = await page.locator('.nw-page').evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(await desk.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(paper)
+  await zoom.click()
+  await expect(page.getByRole('menuitemradio', { name: 'Fit width', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await zoom.click()
+
+  // The window narrower: the sheet as wide as the desk again.
+  const wide = (await sheet()).width
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await expect.poll(async () => (await sheet()).width).toBeLessThan(wide - 100)
+  await expect.poll(fitted).toBe(true)
+
+  // A zoom by hand stays as the window changes, until Fit width is chosen again.
+  await zoom.click()
+  await page.getByRole('menuitem', { name: 'Zoom out', exact: true }).click()
+  const hand = await zoom.textContent()
+  const room = (await sheet()).room
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(async () => (await sheet()).room).toBeGreaterThan(room + 100)
+  expect(await zoom.textContent()).toBe(hand)
+  expect(await fitted()).toBe(false)
+  await zoom.click()
+  await page.getByRole('menuitemradio', { name: 'Fit width', exact: true }).click()
+  await expect.poll(fitted).toBe(true)
+
+  // A window more than twice as wide as the paper: the sheet at 200 %, in the middle.
+  await page.setViewportSize({ width: 2200, height: 900 })
+  await expect(zoom).toHaveText('200%')
+  const middle = await sheet()
+  expect(middle.width).toBeCloseTo((2 * 210 * 96) / 25.4, 0)
+  expect(Math.abs(middle.left - (middle.room - middle.left - middle.width))).toBeLessThan(1)
+})
+
+test('whole pages show at their actual size, on the desk, with no Fit width', async ({ page }) => {
+  await page.goto('/?sample=long')
+  const zoom = page.getByRole('button', { name: 'Zoom', exact: true })
+  await expect(zoom).toHaveText('100%')
+  await expect.poll(async () => (await page.locator('.nw-page-slot').first().boundingBox())!.width).toBeCloseTo((210 * 96) / 25.4, 0)
+  const desk = await page.locator('.nw-desk').evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(desk).not.toBe(await page.locator('.nw-page').first().evaluate((el) => getComputedStyle(el).backgroundColor))
+  await zoom.click()
+  await expect(page.getByRole('menuitem', { name: 'Actual size', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitemradio', { name: 'Fit width', exact: true })).toHaveCount(0)
 })
 
 test('a line drawn across a hidden page line moves whole to the top of the next page', async ({ page }) => {
