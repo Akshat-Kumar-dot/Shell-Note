@@ -65,7 +65,7 @@ test('seamless: the same pages as one sheet, no page buttons, the margins betwee
   await expect(pages).not.toHaveAttribute('data-view', 'seamless')
 })
 
-test('one sheet opens as wide as the notes, under the tool bar, with no edge; it follows the window, up to 200 %, until zoomed by hand', async ({ page }) => {
+test('one sheet opens as wide as the notes, under the tool bar, with no edge; it follows the window, up to 150 %, until zoomed by hand', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/?sample=endless')
   await expect(page.locator('.nw-pages[data-long]')).toBeVisible()
@@ -111,11 +111,11 @@ test('one sheet opens as wide as the notes, under the tool bar, with no edge; it
   await page.getByRole('menuitemradio', { name: 'Fit width', exact: true }).click()
   await expect.poll(fitted).toBe(true)
 
-  // A window more than twice as wide as the paper: the sheet at 200 %, in the middle.
+  // A window wider than the paper at 150 %: the sheet at 150 %, in the middle.
   await page.setViewportSize({ width: 2200, height: 900 })
-  await expect(zoom).toHaveText('200%')
+  await expect(zoom).toHaveText('150%')
   const middle = await sheet()
-  expect(middle.width).toBeCloseTo((2 * 210 * 96) / 25.4, 0)
+  expect(middle.width).toBeCloseTo((1.5 * 210 * 96) / 25.4, 0)
   expect(Math.abs(middle.left - (middle.room - middle.left - middle.width))).toBeLessThan(1)
 })
 

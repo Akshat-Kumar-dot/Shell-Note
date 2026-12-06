@@ -58,7 +58,7 @@ export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 
 export const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 
 /** A sheet fitted to its window is never shown bigger than this: past it, the sheet keeps this size, in the middle. */
-export const FIT_MAX_ZOOM = 2
+export const FIT_MAX_ZOOM = 1.5
 
 /**
  * The zoom at which a sheet `width` units wide fills `room` screen pixels across (Fit width): a hair under, so that

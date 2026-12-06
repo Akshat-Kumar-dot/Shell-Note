@@ -56,7 +56,7 @@ All notable changes to ShellNote are listed here. The format follows
   the caret's line.
 - A note shown with no page breaks opens as wide as the window, right under its row of tools, and stays so as the
   window or the panels beside it change; a zoom chosen by hand stays until Fit width, in the zoom's menu. It is never
-  shown past 200 %: in a wider window it sits in the middle. Round it is the paper's own colour, with no edge, as in a
+  shown past 150 %: in a wider window it sits in the middle. Round it is the paper's own colour, with no edge, as in a
   document. Pages one below another still open at their actual size, on the desk.
 
 ### Changed
