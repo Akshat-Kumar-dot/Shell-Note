@@ -182,6 +182,230 @@ test('a text that ran over two pages is one text: ↓, Backspace and a selection
   expect(chosen).toContain(movedWords.slice(0, 30))
 })
 
+/** A line of a text as it prints, from the top of its paper, in millimetres. */
+interface PrintedLine {
+  top: number
+  bottom: number
+}
+
+/** A page as it prints, in millimetres: its size, the part of the long page it shows and where on it, what is drawn. */
+interface Printed {
+  w: number
+  h: number
+  /** Where its part of the long page begins, and where on the paper that part lies, from its top to its foot. */
+  from: number
+  top: number
+  bottom: number
+  /** Each block of a text drawn on it, with its lines; and each handwriting's box. */
+  kids: { id: string; lines: PrintedLine[] }[]
+  inks: PrintedLine[]
+}
+
+/**
+ * Print the note from its menu and read its pages as they print. The print window is the browser's: here it is only
+ * asked for, once, after the pages are worked out and drawn; then the pages are laid out as the printer has them.
+ */
+async function printed(page: Page): Promise<Printed[]> {
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printed = String(Number(document.body.dataset.printed ?? 0) + 1)
+    }
+  })
+  await page.getByRole('button', { name: 'This note', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-printed', '1')
+  await page.emulateMedia({ media: 'print' })
+  return page.locator('.nw-print').evaluate((print) => {
+    const mm = (px: number): number => (px * 25.4) / 96
+    const range = document.createRange()
+    return [...print.querySelectorAll<HTMLElement>('.nw-print-page > .nw-page')].map((sheet) => {
+      const box = sheet.getBoundingClientRect()
+      const part = sheet.querySelector('.nw-print-part')!.getBoundingClientRect()
+      const on = (rect: DOMRect): PrintedLine => ({ top: mm(rect.top - box.top), bottom: mm(rect.bottom - box.top) })
+      const kids = [...sheet.querySelectorAll<HTMLElement>('.nw-print-kid > [data-id]')].map((el) => {
+        range.selectNodeContents(el)
+        const lines: PrintedLine[] = []
+        for (const rect of range.getClientRects()) if (rect.height > 0 && !lines.some((line) => Math.abs(line.top - on(rect).top) < 0.3)) lines.push(on(rect))
+        return { id: el.dataset.id!, lines }
+      })
+      return {
+        w: mm(box.width),
+        h: mm(box.height),
+        from: -Number.parseFloat(sheet.querySelector<HTMLElement>('.nw-print-long')!.style.top),
+        top: mm(part.top - box.top),
+        bottom: mm(part.bottom - box.top),
+        kids,
+        inks: [...sheet.querySelectorAll('[data-free="ink"]')].map((el) => on(el.getBoundingClientRect())),
+      }
+    })
+  })
+}
+
+/** The lines of a page's texts that print on it: those inside its part. None may lie across its part's edges. */
+function shownLines(sheet: Printed): Map<string, PrintedLine[]> {
+  const shown = new Map<string, PrintedLine[]>()
+  for (const kid of sheet.kids) {
+    for (const line of kid.lines) {
+      const inside = line.top >= sheet.top - 0.05 && line.bottom <= sheet.bottom + 0.05
+      const outside = line.bottom <= sheet.top + 0.05 || line.top >= sheet.bottom - 0.05
+      expect(inside || outside, `a line of ${kid.id} cut by the page's edge`).toBe(true)
+      if (inside) shown.set(kid.id, [...(shown.get(kid.id) ?? []), line])
+    }
+  }
+  return shown
+}
+
+/** Where a block's first line of words begins on the sheet, in millimetres from its top. */
+const sheetTop = (page: Page, id: string): Promise<number> =>
+  page.evaluate((block) => {
+    const el = document.querySelector<HTMLElement>(`.nw-page .ProseMirror [data-id="${block}"]`)!
+    const sheet = el.closest<HTMLElement>('.nw-page')!
+    const words = document.createRange()
+    words.selectNodeContents(el)
+    const box = sheet.getBoundingClientRect()
+    return ((words.getClientRects()[0]!.top - box.top) / box.height) * Number.parseFloat(sheet.style.height)
+  }, id)
+
+/** A PDF's pages' sizes, in millimetres, in order: each page's box as the PDF names it. */
+function pdfPages(pdf: Buffer): { w: number; h: number }[] {
+  const text = pdf.toString('latin1')
+  return [...text.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/gu)].map(([, w, h]) => ({ w: (Number(w) * 25.4) / 72, h: (Number(h) * 25.4) / 72 }))
+}
+
+test('printed and as a PDF, a note joined from two pages prints as its two pages, each line whole on one of them', async ({ page }) => {
+  await open(page)
+  const moved = await page.locator('.nw-page .nw-above').evaluate((el) => (el.nextElementSibling as HTMLElement).dataset.id!)
+  const movedTop = await sheetTop(page, moved)
+  const pages = await printed(page)
+  expect(pages).toHaveLength(2)
+  for (const sheet of pages) {
+    expect(sheet.w).toBeCloseTo(210, 1)
+    expect(sheet.h).toBeCloseTo(297, 1)
+  }
+  // Page 1 from the paper's top (the long page begins with its top margin) to where its writing ends, 277 mm down.
+  expect(pages[0]!.from).toBeCloseTo(0, 2)
+  expect(pages[0]!.top).toBeCloseTo(0, 1)
+  expect(pages[0]!.bottom).toBeCloseTo(277, 1)
+  // Page 2 from there, below its top margin, beginning with the paragraph that had gone whole onto it, as far below
+  // where the page begins as it lies on the sheet.
+  expect(pages[1]!.from).toBeCloseTo(277, 1)
+  expect(pages[1]!.top).toBeCloseTo(20, 1)
+  const [first, second] = pages.map(shownLines)
+  expect(first!.has(moved)).toBe(false)
+  expect(Math.abs(second!.get(moved)![0]!.top - 20 - (movedTop - 277))).toBeLessThan(0.3)
+  // Every block of the text prints once, all its lines on one page.
+  const kids = await page.evaluate(() => window.__shellnote!.doc.block.list().filter((block) => block.type === 'text').map((block) => block.id))
+  for (const id of kids) expect([first!.has(id), second!.has(id)].filter(Boolean), id).toHaveLength(1)
+  // The PDF is the same two pages, A4.
+  const sizes = pdfPages(await page.pdf({ preferCSSPageSize: true }))
+  expect(sizes).toHaveLength(2)
+  for (const size of sizes) {
+    expect(Math.abs(size.w - 210)).toBeLessThan(0.6)
+    expect(Math.abs(size.h - 297)).toBeLessThan(0.6)
+  }
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await expect(page.locator('.nw-print')).toHaveCount(0)
+})
+
+test('empty lines print as tall as they show, so every line on page 1 prints where the sheet has it', async ({ page }) => {
+  await open(page)
+  const ids = await page.locator('.nw-page .ProseMirror > [data-id]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.id!))
+  await page.locator(`.nw-page [data-id="${ids[0]}"]`).click()
+  await page.keyboard.press('End')
+  await caretTaken(page)
+  await page.keyboard.press('Enter')
+  await caretTaken(page)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.nw-page .ProseMirror > [data-id]')).toHaveCount(ids.length + 2)
+  const shown = new Map<string, number>()
+  for (const id of [ids[1]!, ids[10]!, ids[30]!]) shown.set(id, await sheetTop(page, id))
+  const [first] = (await printed(page)).map(shownLines)
+  for (const [id, top] of shown) expect(Math.abs(first!.get(id)![0]!.top - top), id).toBeLessThan(0.3)
+})
+
+test('handwriting where page 1 would end prints at the top of page 2, and what lies below it as much lower', async ({ page }) => {
+  await open(page)
+  await chooseTool(page, 'pen')
+  // In the left margin, across 277 mm, where page 1's writing area ends.
+  await write(page, wave(5, 279, 12))
+  await expect.poll(async () => (await inks(page)).length).toBe(1)
+  const [ink] = await inks(page)
+  const inkTop = Math.min(...ink!.strokes.flatMap((stroke) => stroke.pts.filter((_, i) => i % 3 === 1).map((y) => (ink!.y + y) / 100)))
+  expect(inkTop).toBeLessThan(277)
+  // Where the paragraph below it begins on the sheet.
+  const moved = await page.locator('.nw-page .nw-above').evaluate((el) => (el.nextElementSibling as HTMLElement).dataset.id!)
+  const below = await sheetTop(page, moved)
+  const pages = await printed(page)
+  expect(pages).toHaveLength(2)
+  // Page 1 ends above it; page 2 begins with it, at its top margin.
+  expect(pages[0]!.bottom).toBeCloseTo(inkTop, 1)
+  expect(pages[0]!.inks.every((box) => box.top >= pages[0]!.bottom - 1)).toBe(true)
+  expect(pages[1]!.from).toBeCloseTo(inkTop, 1)
+  expect(pages[1]!.inks).toHaveLength(1)
+  expect(pages[1]!.inks[0]!.top).toBeGreaterThan(18)
+  expect(pages[1]!.inks[0]!.top).toBeLessThan(20.5)
+  // The paragraph below it on the sheet, as far below it on paper.
+  expect(Math.abs(shownLines(pages[1]!).get(moved)![0]!.top - 20 - (below - pages[1]!.from))).toBeLessThan(0.3)
+  // The note itself is untouched: the handwriting where it was written.
+  expect((await inks(page))[0]).toEqual(ink)
+})
+
+test('a paragraph across where page 1 would end prints between two of its lines, two or more on each page', async ({ page }) => {
+  await open(page)
+  // Page 1's last line, written on until it runs some lines past where page 1's writing area ends.
+  const last = await page.locator('.nw-page .nw-above').evaluate((el) => (el.previousElementSibling as HTMLElement).dataset.id!)
+  await page.locator(`.nw-page [data-id="${last}"]`).click()
+  await page.keyboard.press('End')
+  await caretTaken(page)
+  await page.keyboard.insertText(' And then the writing went on, '.repeat(24).trim())
+  await expect.poll(() => page.evaluate((id) => (window.__shellnote!.doc.block.get(id) as unknown as { md: string }).md.length, last)).toBeGreaterThan(700)
+  const pages = await printed(page)
+  expect(pages).toHaveLength(2)
+  const [first, second] = pages.map(shownLines)
+  // Its first lines end page 1, the rest begin page 2 at its top margin: two or more on each.
+  expect(first!.get(last)!.length).toBeGreaterThanOrEqual(2)
+  expect(second!.get(last)!.length).toBeGreaterThanOrEqual(2)
+  expect(second!.get(last)![0]!.top).toBeCloseTo(20, 0)
+  // Every line of it prints, once: as many as it has.
+  const kid = pages[0]!.kids.find((each) => each.id === last)!
+  expect(first!.get(last)!.length + second!.get(last)!.length).toBe(kid.lines.length)
+  // Page 1 ends between two of its lines, at the top of the first that page 2 begins with.
+  expect(pages[1]!.from).toBeGreaterThan(260)
+  expect(pages[1]!.from).toBeLessThanOrEqual(277)
+})
+
+test('endless across: a page prints as wide as what lies on it, printed and as a PDF; the others as wide as the paper', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'This note', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'Endless across', exact: true }).click()
+  await chooseTool(page, 'pen')
+  // A timeline written on to the right, a stroke at a time, past where the paper ends.
+  for (const from of [150, 230, 300]) {
+    await write(page, wave(from, 60, 70))
+    await expect.poll(() => reach(page)).toBeGreaterThan(from + 69)
+  }
+  // How far the handwriting itself reaches, in millimetres.
+  const wide = Math.max(...(await inks(page)).flatMap((ink) => ink.strokes.flatMap((stroke) => stroke.pts.filter((_, i) => i % 3 === 0).map((x) => (ink.x + x) / 100))))
+  expect(wide).toBeGreaterThan(360)
+  const pages = await printed(page)
+  expect(pages).toHaveLength(2)
+  // Page 1 as wide as the timeline reaches, and its margin; page 2, with only the text on it, as the paper.
+  expect(pages[0]!.w).toBeCloseTo(wide + 20, 0)
+  expect(pages[1]!.w).toBeCloseTo(210, 1)
+  for (const sheet of pages) expect(sheet.h).toBeCloseTo(297, 1)
+  // Each names its size for the printer, and the PDF has each page at it.
+  const named = [...(await page.locator('.nw-print style').textContent())!.matchAll(/size: ([\d.]+)mm ([\d.]+)mm/gu)].map(([, w, h]) => [Number(w), Number(h)])
+  expect(named).toHaveLength(2)
+  expect(named.some(([w, h]) => Math.abs(w! - pages[0]!.w) < 0.05 && h === 297)).toBe(true)
+  expect(named.some(([w, h]) => w === 210 && h === 297)).toBe(true)
+  const sizes = pdfPages(await page.pdf({ preferCSSPageSize: true }))
+  expect(sizes).toHaveLength(2)
+  expect(Math.abs(sizes[0]!.w - pages[0]!.w)).toBeLessThan(0.6)
+  expect(Math.abs(sizes[1]!.w - 210)).toBeLessThan(0.6)
+})
+
 /** A new note of a kind from the library's New menu, open: its first page as the note has it, then back to the library. */
 async function made(page: Page, kind: 'Text note' | 'Sketch' | 'Mixed'): Promise<{ long: boolean; wide: boolean; bg: string; shown: boolean }> {
   await page.getByRole('button', { name: 'New', exact: true }).click()
