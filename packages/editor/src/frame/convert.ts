@@ -36,6 +36,8 @@ export function inlineJSON(md: string): JSONContent[] {
 }
 
 export function blockJSON(block: ChildBlock): JSONContent {
+  // Room kept above the block, where a page's foot was before a note's pages were joined (schema.ts, aboveRoom).
+  const above = block.above ?? null
   switch (block.type) {
     case 'text': {
       const content = inlineJSON(block.md)
@@ -43,6 +45,7 @@ export function blockJSON(block: ChildBlock): JSONContent {
         type: 'textBlock',
         attrs: {
           id: block.id,
+          above,
           role: block.role,
           indent: block.indent,
           size: block.style?.size ?? null,
@@ -55,13 +58,13 @@ export function blockJSON(block: ChildBlock): JSONContent {
       }
     }
     case 'math':
-      return { type: 'mathBlock', attrs: { id: block.id, tex: block.tex, value: block.value ?? null } }
+      return { type: 'mathBlock', attrs: { id: block.id, above, tex: block.tex, value: block.value ?? null } }
     case 'image': {
       const caption = inlineJSON(block.caption ?? '')
-      return { type: 'imageBlock', attrs: { id: block.id, asset: block.asset, alt: block.alt ?? null }, ...(caption.length > 0 ? { content: caption } : {}) }
+      return { type: 'imageBlock', attrs: { id: block.id, above, asset: block.asset, alt: block.alt ?? null }, ...(caption.length > 0 ? { content: caption } : {}) }
     }
     case 'diagram':
-      return { type: 'diagramBlock', attrs: { id: block.id, src: block.src } }
+      return { type: 'diagramBlock', attrs: { id: block.id, above, src: block.src } }
     case 'table': {
       // Each cell carries its column's share, as prosemirror-tables keeps a column's width (tableView.ts).
       const cell = (md: string, header: boolean, column: number): JSONContent => {
@@ -72,7 +75,7 @@ export function blockJSON(block: ChildBlock): JSONContent {
       const caption = inlineJSON(block.caption ?? '')
       return {
         type: 'tableBlock',
-        attrs: { id: block.id, alt: block.alt ?? null },
+        attrs: { id: block.id, above, alt: block.alt ?? null },
         content: [
           {
             type: 'table',
@@ -101,6 +104,7 @@ export function draftsOf(doc: PMNode): ChildDraft[] {
   const drafts: ChildDraft[] = []
   doc.forEach((node) => {
     const id = node.attrs.id as string
+    const start = drafts.length
     switch (node.type.name) {
       case 'textBlock': {
         const a = node.attrs as { role: string; indent: number; size: string | null; color: string | null; font: string | null; align: string | null; done: boolean }
@@ -139,6 +143,8 @@ export function draftsOf(doc: PMNode): ChildDraft[] {
         drafts.push(tableDraft(node))
         break
     }
+    const above = node.attrs.above as number | null | undefined
+    if (above && drafts.length > start) drafts[start] = { ...drafts[start]!, above }
   })
   const only = drafts[0]
   if (drafts.length === 1 && only?.type === 'text' && only.md === '' && only.role === 'p' && only.indent === 0 && !only.style) return []

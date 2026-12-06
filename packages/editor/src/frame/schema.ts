@@ -55,6 +55,18 @@ const idAttribute = {
   renderHTML: (attrs: Record<string, unknown>) => (attrs.id ? { 'data-id': attrs.id } : {}),
 }
 
+/**
+ * The room kept above a block (core's `above`, in 0.01 mm), where a page's foot was when a note's pages were joined
+ * into one long page: drawn as a gap of its own before the block (aboveRoom), never written into copied HTML, never
+ * read from pasted HTML, and not carried to the second half when a block splits.
+ */
+const aboveAttribute = {
+  default: null,
+  keepOnSplit: false,
+  parseHTML: () => null,
+  renderHTML: () => ({}),
+}
+
 /** A style token, kept when a block splits. Only values on its list are read from pasted HTML. */
 function token(name: string, values: readonly string[]) {
   return {
@@ -86,6 +98,7 @@ const TextBlock = Node.create({
   addAttributes() {
     return {
       id: idAttribute,
+      above: aboveAttribute,
       role: { default: 'p', parseHTML: roleOf, renderHTML: (attrs) => ({ 'data-role': attrs.role }) },
       indent: {
         default: 0,
@@ -128,7 +141,7 @@ const MathBlock = Node.create({
   name: 'mathBlock',
   group: 'block',
   atom: true,
-  addAttributes: () => ({ id: idAttribute, tex: { default: '' }, value: { default: null } }),
+  addAttributes: () => ({ id: idAttribute, above: aboveAttribute, tex: { default: '' }, value: { default: null } }),
   parseHTML: () => [{ tag: 'div.nw-math', getAttrs: (el) => ({ tex: (el as HTMLElement).dataset.tex ?? '' }) }],
   renderHTML: ({ node }) => {
     const { id, tex, value } = node.attrs as { id: string | null; tex: string; value: string | null }
@@ -142,7 +155,7 @@ const DiagramBlock = Node.create<Pick<FrameOptions, 'objectHandle'>>({
   name: 'diagramBlock',
   group: 'block',
   atom: true,
-  addAttributes: () => ({ id: idAttribute, src: { default: '' } }),
+  addAttributes: () => ({ id: idAttribute, above: aboveAttribute, src: { default: '' } }),
   parseHTML: () => [{ tag: 'figure.nw-diagram', getAttrs: (el) => ({ src: (el as HTMLElement).textContent ?? '' }) }],
   renderHTML: ({ node }) => ['figure', { class: 'nw-diagram', ...(node.attrs.id ? { 'data-id': node.attrs.id as string } : {}) }, ['pre', node.attrs.src as string]],
   addNodeView() {
@@ -162,7 +175,7 @@ const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset'>>({
   isolating: true,
   selectable: true,
   addOptions: () => ({ assetUrl: () => undefined, asset: () => undefined }),
-  addAttributes: () => ({ id: idAttribute, asset: { default: '' }, alt: { default: null } }),
+  addAttributes: () => ({ id: idAttribute, above: aboveAttribute, asset: { default: '' }, alt: { default: null } }),
   parseHTML: () => [
     {
       tag: 'figure.nw-image[data-asset]',
@@ -219,6 +232,7 @@ const TableBlock = Node.create({
   isolating: true,
   addAttributes: () => ({
     id: idAttribute,
+    above: aboveAttribute,
     alt: { default: null, parseHTML: (el) => el.dataset.alt ?? null, renderHTML: (attrs) => (attrs.alt ? { 'data-alt': attrs.alt } : {}) },
   }),
   parseHTML: () => [{ tag: 'figure.nw-table' }],
@@ -494,12 +508,14 @@ const Behaviour = Extension.create<FrameOptions>({
         // After a heading or a quote comes a paragraph; a list carries on.
         const atEnd = $from.parentOffset === node.content.size
         const next = (HEADINGS.has(role) || role === 'quote') && atEnd ? 'p' : role
-        return editor.chain().splitBlock().updateAttributes('textBlock', { role: next, done: false }).run()
+        return editor.chain().splitBlock().updateAttributes('textBlock', { role: next, done: false, above: null }).run()
       },
       Backspace: () => {
         const { $from, empty } = editor.state.selection
         const node = current()
         if (!node || !empty || $from.parentOffset !== 0) return false
+        // Room kept above the line goes first, as a blank line above it would.
+        if (node.attrs.above) return editor.commands.updateAttributes('textBlock', { above: null })
         if ((node.attrs.indent as number) > 0) return editor.commands.updateAttributes('textBlock', { indent: (node.attrs.indent as number) - 1 })
         if (node.attrs.role !== 'p') return editor.commands.updateAttributes('textBlock', { role: 'p', done: false })
         return false
@@ -525,7 +541,7 @@ const Behaviour = Extension.create<FrameOptions>({
   },
 
   addProseMirrorPlugins() {
-    return [idPlugin(this.options), numbersPlugin(), captionsPlugin(), chosenPlugin(), lastCaretPlugin(), pictureClicks(), gapCursor(), dropCursor({ color: '#1f5fbf', width: 2 })]
+    return [idPlugin(this.options), numbersPlugin(), captionsPlugin(), aboveRoom(), chosenPlugin(), lastCaretPlugin(), pictureClicks(), gapCursor(), dropCursor({ color: '#1f5fbf', width: 2 })]
   },
 })
 
@@ -677,6 +693,35 @@ function captionsPlugin(): Plugin {
           if (empty || editing) marks.push(Decoration.node(pos, end, { ...(empty ? { 'data-empty': '' } : {}), ...(editing ? { 'data-editing': '' } : {}) }))
         })
         return DecorationSet.create(state.doc, marks)
+      },
+    },
+  })
+}
+
+/**
+ * The room kept above a block, drawn as a gap of its own before it: the room below the block above and the room above
+ * this one are both kept besides, rather than the larger of the two, so the words stay where they were on the page
+ * they came from (core's join, which measured them so).
+ */
+function aboveRoom(): Plugin {
+  return new Plugin({
+    key: new PluginKey('shellnoteAbove'),
+    props: {
+      decorations(state) {
+        const gaps: Decoration[] = []
+        state.doc.forEach((node, pos) => {
+          const above = node.attrs.above as number | null | undefined
+          if (!above || above <= 0) return
+          const gap = (): HTMLElement => {
+            const element = document.createElement('div')
+            element.className = 'nw-above'
+            element.style.height = `${above / 100}mm`
+            element.setAttribute('aria-hidden', 'true')
+            return element
+          }
+          gaps.push(Decoration.widget(pos, gap, { side: -1, key: `above:${above}`, ignoreSelection: true }))
+        })
+        return DecorationSet.create(state.doc, gaps)
       },
     },
   })

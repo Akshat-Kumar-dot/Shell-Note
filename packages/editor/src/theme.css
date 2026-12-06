@@ -561,6 +561,17 @@ p.nw-board {
 
 /* ----- text blocks ----- */
 
+/*
+ * Room kept above a block, where a page's foot was before a note's pages were joined: a gap of its own, so the room
+ * below the block above and the room above the next are both kept besides it, never folded into one.
+ */
+.nw-above {
+  display: block;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
 .nw-text {
   margin: 0 0 0.35em calc(var(--nw-indent, 0) * 6mm);
   white-space: pre-wrap;
