@@ -19,7 +19,8 @@ export type ChildDraft = Draft<ChildBlock>
  * update, and so does a picture's or table's caption, typed under it. A table
  * whose cells, header, column widths, width or look changed gets an update of
  * them. Math and diagram blocks, and a picture's asset and description, keep
- * their content: the editor does not change them.
+ * their content: the editor does not change them. Room kept above a block
+ * that the editor no longer has is taken off it.
  */
 export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op[] {
   const frame = doc.block.get(frameId) as Frame | undefined
@@ -47,6 +48,7 @@ export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op
 
   for (const draft of next) {
     const old = doc.block.get(draft.id)
+    if (old && 'parent' in old && (old.above ?? null) !== (draft.above ?? null)) ops.push({ op: 'update', id: draft.id, set: { above: draft.above ?? null } })
     if (old?.type === 'table' && draft.type === 'table') {
       const set: Record<string, unknown> = {}
       if (JSON.stringify(draft.rows) !== JSON.stringify(old.rows)) set.rows = draft.rows
