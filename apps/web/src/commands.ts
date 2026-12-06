@@ -15,7 +15,7 @@ import { deletedItems, folderPath, hidden } from '@shellnote/library/tree'
 import { loadSettings, modelsNow, saveSettings, withModel } from './ai/settings.js'
 import { resetLibraryLook, setLibraryLook, type LibraryLook } from './library/look.js'
 import { found, foundLine, searchAll } from './library/searchAll.js'
-import { lastSection, moveTree, openSearch, resetTree, searchAsked, showTree } from './shell/state.js'
+import { lastSection, moveTree, notesHash, openSearch, pairScreen, resetTree, searchAsked, showTree } from './shell/state.js'
 import { applyAccent, applyAppearance, applyDarkPaper, type Accent, type Appearance } from './theme.js'
 
 /** Each section of Settings, as a sentence names it. */
@@ -197,14 +197,51 @@ export function defineAppCommands(store: LibraryStore): void {
   commands.define('note.open', ['app'], async ({ note }, places, by) => {
     const found = find(await list(), String(note), ['note'], false)
     const said = `note "${found.name}" (${found.id}) open`
-    if (places.workspace?.entry() === found.id) return said
-    await leaveNote(places, by)
-    places.app.go(`#/note/${found.id}`)
+    const pair = pairScreen.value
+    // Two side by side: a note shown on one side takes the keys there; another opens in the place of the one in use.
+    if (pair?.ids.includes(found.id)) {
+      pair.activate(found.id)
+    } else if (pair) {
+      if (by === 'agent' && places.app.reloads()) throw new Error(RELOADS)
+      places.app.go(notesHash(pair.ids.map((id) => (id === pair.active ? found.id : id))))
+    } else if (places.workspace?.entry() === found.id) {
+      return said
+    } else {
+      await leaveNote(places, by)
+      places.app.go(`#/note/${found.id}`)
+    }
     if (by === 'agent') await commands.until('workspace', (workspace) => workspace.entry() === found.id && workspace.ready())
     return said
   })
+  commands.define('note.beside', ['workspace', 'app'], async ({ note }, places, by) => {
+    const all = await list()
+    const found = find(all, String(note), ['note'], false)
+    const here = places.workspace?.entry()
+    if (here === undefined) throw new Error('This note is a sample, outside the library: a note opens beside a note of the library.')
+    const pair = pairScreen.value
+    if (pair?.ids.includes(found.id) || here === found.id) {
+      pair?.activate(found.id)
+      return `note "${found.name}" (${found.id}) is on screen already`
+    }
+    // Two shown already: the new note takes the place of the one not in use.
+    places.app.go(notesHash(pair ? pair.ids.map((id) => (id === pair.active ? id : found.id)) : [here, found.id]))
+    if (by === 'agent') await commands.until('workspace', (workspace) => workspace.entry() === found.id && workspace.ready())
+    return `note "${found.name}" (${found.id}) open beside "${places.note?.store.doc.title ?? 'the note'}"`
+  })
   commands.define('note.editHere', ['workspace'], (_, { workspace }) => workspace.editHere())
-  commands.define('note.close', ['workspace', 'app'], async (_, places, by) => {
+  commands.define('note.close', ['workspace', 'app'], async ({ note }, places, by) => {
+    const pair = pairScreen.value
+    const named = note === undefined ? undefined : find(await list(), String(note), ['note'], false)
+    if (pair) {
+      // Two side by side: one side closes, the other shows alone.
+      const id = named?.id ?? pair.active
+      if (!pair.ids.includes(id)) throw new Error(`"${named?.name ?? id}" is not on screen: the notes side by side are ${pair.ids.join(' and ')}.`)
+      const stays = pair.ids.find((one) => one !== id)!
+      pair.close(id)
+      if (by === 'agent') await commands.until('workspace', (workspace) => workspace.entry() === stays && workspace.ready())
+      return `note closed and kept; ${stays} shows alone`
+    }
+    if (named && named.id !== places.workspace?.entry()) throw new Error(`"${named.name}" is not open: the open note is ${places.workspace?.entry() ?? 'a sample'}.`)
     await leaveNote(places, by)
     if (by === 'agent') await commands.until('home', (home) => home.loaded())
     return 'note closed and kept; the library is open'

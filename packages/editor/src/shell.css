@@ -529,10 +529,101 @@
   min-width: 0;
   min-height: 0;
 }
-.sh-notes-row > .pages-area {
+/* One note, or two side by side: each a column of its own, with its header and its notice over its pages. */
+.sh-side {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sh-side[hidden] {
+  display: none;
+}
+.sh-side > .pages-area {
   flex: 1 1 auto;
   height: auto;
+  min-height: 0;
+}
+.sh-side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-top: 2px solid transparent;
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--sh-surface);
+  color: var(--sh-text-3);
+  font: 12.5px/1.4 var(--ui-font);
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* The side that has the keys: a coloured line along its head. */
+.sh-side[data-active] > .sh-side-head {
+  border-top-color: var(--ui-accent);
+  color: var(--sh-text);
+}
+.sh-side-title {
+  overflow: hidden;
+  flex: 1 1 auto;
   min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sh-side-x,
+.sh-side-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--sh-text-3);
+  font: inherit;
+  cursor: pointer;
+}
+.sh-side-switch {
+  max-width: 45%;
+  padding: 0 6px;
+}
+.sh-side-switch span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sh-side-x:hover,
+.sh-side-switch:hover {
+  background: var(--sh-press);
+  color: var(--sh-text);
+}
+/* The bar between two sides: a drag moves it, a double click puts it back in the middle. */
+.sh-split {
+  flex: none;
+  width: 5px;
+  background: var(--sh-line);
+  cursor: col-resize;
+  touch-action: none;
+}
+.sh-split:hover,
+.sh-split:focus-visible {
+  outline: 0;
+  background: var(--ui-accent);
+}
+/* Where a note dragged over the notes opens: the right half. */
+.sh-drop {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  border: 2px dashed var(--ui-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+  pointer-events: none;
 }
 .sh-status-place {
   flex: none;
@@ -542,11 +633,6 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-}
-.sh-notes-alone > .pages-area {
-  flex: 1 1 auto;
-  height: auto;
   min-height: 0;
 }
 /* Full screen, clear of the status line. */

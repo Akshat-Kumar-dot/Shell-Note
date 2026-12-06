@@ -1,12 +1,13 @@
-// One note on screen, inside the shell: its row of tools, the pages, and its status line (how safe the note is,
-// where it is kept, its pages and words, the zoom); at the tabs' end, its own menu. The note is kept in the library a
+// One note on screen, inside the shell, alone or beside another (Sides.tsx draws the screen round them): its pages, and
+// while it has the keys its status line (how safe the note is, where it is kept, its pages and words, the zoom) and, at
+// the tabs' end, its own menu; the tool bar and the panel beside the notes are drawn round it for it. It is kept in the library a
 // moment after every change, through the storage interface, and a thumbnail of its first page is drawn once edits
 // settle and when leaving. If another tab edits the same note, this tab shows it read-only and says so, with a
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
 import { boardSheets, docOf, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type NoteKind } from '@shellnote/core'
-import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, BarStrip, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, MovableBar, NoteBar, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, EditorArea, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem } from '@shellnote/editor'
+import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -19,7 +20,7 @@ import { keepWhenClosing } from './desktop.js'
 import { importNote } from './library/importing.js'
 import { libraryPictures } from './library/pictures.js'
 import { NoteMenu } from './shell/NoteMenu.js'
-import { noteScreen, tabsAt, tabsEnd } from './shell/state.js'
+import { noteScreen, tabsEnd } from './shell/state.js'
 import type { LibraryStore } from '@shellnote/library'
 import type { Tabs } from './library/tabs.js'
 import { drawCover, drawThumbnail } from './library/thumbnail.js'
@@ -114,17 +115,47 @@ function nextFrame(): Promise<void> {
 /** How long after the last change the thumbnail is drawn again. */
 const THUMB_AFTER = 2000
 
+/** How a note open on screen is now: being checked against other tabs, edited here, or shown read-only. */
+export type SideMode = 'checking' | 'edit' | 'view'
+
+/** What a note on screen tells the screen round it, which draws the tool bar and the panel beside the notes for it. */
+export interface SideState {
+  mode: SideMode
+  store: EditorStore
+  /** Its session's number: the tool bar is drawn afresh for a new one. */
+  key: number
+  parts: SideParts
+  title: string
+  kind: NoteKind
+}
+
+/** Where a note's parts go on the screen round it, and whether it has the keys. */
+export interface SidePlaces {
+  /** Its own area, where its pages go. */
+  area: HTMLElement | null
+  /** Where it says why it is read-only, or a problem keeping it: under the tool bar, or atop its side of two. */
+  notice: HTMLElement | null
+  /** The status line's place, at the notes' foot: filled by the note that has the keys. */
+  status: HTMLElement | null
+  /** The note has the keys: alone, or the one of two last pressed on. Its status line, menu and commands are the ones shown. */
+  active: boolean
+}
+
 export interface WorkspaceProps {
   library: LibraryStore
   tabs: Tabs
   session: Session
-  /** Back to the library, in the folder the note is in. */
+  /** Back to the library, in the folder the note is in; with two notes side by side, only this one's side closes. */
   onHome: (folder: string | null) => void
-  /** Open another note of the library. */
+  /** Open another note of the library, in this note's place. */
   onOpen: (id: string) => void
+  places: SidePlaces
+  /** Told how the note is now, as it changes. */
+  onState: (state: SideState) => void
 }
 
-export function Workspace({ library, tabs, session: first, onHome, onOpen }: WorkspaceProps) {
+export function Workspace({ library, tabs, session: first, onHome, onOpen, places, onState }: WorkspaceProps) {
+  const { active } = places
   const [session, setSession] = useState(first)
   const { store, note, folder } = session
   const doc = useSyncExternalStore(store.subscribe, store.snapshot)
@@ -175,12 +206,13 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
     [store],
   )
   const editing = mode === 'edit'
-  useUndoKeys(store, editing)
+  // The keys, the shell's tab and rail, the window's title and the commands are the note's that has the keys.
+  useUndoKeys(store, editing && active)
   // The shell's rail: its buttons for the panel beside the note work while the note is edited here.
   useEffect(() => {
-    noteScreen.set({ mode: editing ? 'edit' : 'read', id: note, folder, title: doc.title, kind: doc.kind ?? 'mixed' })
-  }, [editing, note, folder, doc.title, doc.kind])
-  useEffect(() => () => noteScreen.set(undefined), [])
+    if (active) noteScreen.set({ mode: editing ? 'edit' : 'read', id: note, folder, title: doc.title, kind: doc.kind ?? 'mixed' })
+  }, [active, editing, note, folder, doc.title, doc.kind])
+  useEffect(() => (active ? () => noteScreen.set(undefined) : undefined), [active])
   // The AI's answers and its log, shown in the side panel's Output, and Settings opened from the prompt box.
   const [answer, setAnswer] = useState<{ n: number; answer: AskAnswer }>()
   const [log, setLog] = useState<LogItem[]>([])
@@ -195,17 +227,19 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   // A text note shown seamless has no paper: its words take the dark paper's colours in the dark theme (theme.css).
   const paperless = doc.kind === 'text' && doc.view === 'seamless'
   useEffect(() => {
+    if (!active) return
     const root = document.documentElement
     root.toggleAttribute('data-paperless', paperless)
     return () => root.removeAttribute('data-paperless')
-  }, [paperless])
+  }, [paperless, active])
 
   useEffect(() => {
+    if (!active) return
     document.title = `${doc.title} – ShellNote`
     return () => {
       document.title = 'ShellNote'
     }
-  }, [doc.title])
+  }, [doc.title, active])
 
   // Keeping the note in the library a moment after each change, at once when the page is hidden, and when leaving.
   const keepNow = useRef<() => Promise<void>>(async () => {})
@@ -393,13 +427,13 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
         })
       }
     })
-    const bye = (): void => tabs.editing(undefined)
+    const bye = (): void => tabs.editing(note, false)
     window.addEventListener('pagehide', bye)
     return () => {
       live = false
       stop()
       window.removeEventListener('pagehide', bye)
-      tabs.editing(undefined)
+      tabs.editing(note, false)
     }
   }, [note, tabs, flush, reload])
 
@@ -479,12 +513,13 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   )
 
   // The open note, at the commands' disposal while it is open (app control): its buttons and the agent reach it alike.
-  useEffect(() => commands.provide('note', { store }), [store])
+  // With two side by side, the one that has the keys.
+  useEffect(() => (active ? commands.provide('note', { store }) : undefined), [store, active])
   // The library's other notes' pictures, for the agent to place in this one (note control, step 3).
-  useEffect(() => commands.provide('pictures', libraryPictures(library, note)), [library, note])
+  useEffect(() => (active ? commands.provide('pictures', libraryPictures(library, note)) : undefined), [library, note, active])
 
   useEffect(() => {
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && active) {
       window.__shellnote = {
         store,
         commands,
@@ -498,7 +533,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
         replay,
       }
     }
-  }, [store])
+  }, [store, active])
 
   // The status line says how long ago the file was saved.
   useEffect(() => {
@@ -592,37 +627,40 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   own.current = { save, openFile, newNote, leave, rename: (title: string) => rename(title), undoAi, takeOver }
   useEffect(
     () =>
-      commands.provide('workspace', {
-        zoom: () => zoomNow.current,
-        setZoom,
-        // Drawn at once, so that the zoom it works out is there to be said.
-        fit: () => flushSync(() => setFit(true)),
-        fitting: () => fitNow.current,
-        close: () => own.current.leave(),
-        save: (as) => own.current.save(as),
-        openFile: (by) => own.current.openFile(by),
-        newNote: (into, kind) => own.current.newNote(into, kind),
-        rename: (title) => own.current.rename(title),
-        editing: () => editingNow.current,
-        entry: () => note,
-        ready: () => modeRef.current !== 'checking',
-        undoAi: () => own.current.undoAi(),
-        editHere: () => own.current.takeOver(),
-        print: () => {
-          setPrinting(true)
-          if (store.doc.kind !== 'board') return 'the print window opens: print the note, or save it as a PDF'
-          // A board prints by its areas, each on a page of its own: those chosen, else every one; with none, whole.
-          const sheets = boardSheets(store.doc, store.selectionKind === 'objects' ? store.selection.blocks : [])
-          const areas = sheets.filter((sheet) => sheet.area !== undefined).length
-          return areas === 0 ? 'the print window opens: the whole board on one page, to print or save as a PDF' : `the print window opens: ${areas === 1 ? 'one area' : `${areas} areas`} of the board, each on a page of its own, to print or save as a PDF`
-        },
-      }),
+      active
+        ? commands.provide('workspace', {
+            zoom: () => zoomNow.current,
+            setZoom,
+            // Drawn at once, so that the zoom it works out is there to be said.
+            fit: () => flushSync(() => setFit(true)),
+            fitting: () => fitNow.current,
+            close: () => own.current.leave(),
+            save: (as) => own.current.save(as),
+            openFile: (by) => own.current.openFile(by),
+            newNote: (into, kind) => own.current.newNote(into, kind),
+            rename: (title) => own.current.rename(title),
+            editing: () => editingNow.current,
+            entry: () => note,
+            ready: () => modeRef.current !== 'checking',
+            undoAi: () => own.current.undoAi(),
+            editHere: () => own.current.takeOver(),
+            print: () => {
+              setPrinting(true)
+              if (store.doc.kind !== 'board') return 'the print window opens: print the note, or save it as a PDF'
+              // A board prints by its areas, each on a page of its own: those chosen, else every one; with none, whole.
+              const sheets = boardSheets(store.doc, store.selectionKind === 'objects' ? store.selection.blocks : [])
+              const areas = sheets.filter((sheet) => sheet.area !== undefined).length
+              return areas === 0 ? 'the print window opens: the whole board on one page, to print or save as a PDF' : `the print window opens: ${areas === 1 ? 'one area' : `${areas} areas`} of the board, each on a page of its own, to print or save as a PDF`
+            },
+          })
+        : undefined,
     // Given again once the other windows have answered, so a command waiting for this screen hears it is ready.
-    [mode === 'checking'],
+    [mode === 'checking', active],
   )
 
   // Ctrl+S saves (with Shift: to a new file), and Ctrl+O opens; ⌘ on a Mac.
   useEffect(() => {
+    if (!active) return
     const onKey = (event: KeyboardEvent): void => {
       // A key the text or a Select box has already used is theirs.
       if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
@@ -637,7 +675,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [active])
 
   // The side panel's Output: the latest answer over the AI log.
   // Made again only when an answer or the log changes, not with each key typed.
@@ -653,53 +691,32 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
     }),
     [answer, log, store, keepLog, host],
   )
-  // The note's tool bar, where its person keeps it: under the tabs, down a side, along the bottom, or floating. Made
-  // once a note: a key typed redraws the rows inside it (they follow the note), never the bar.
-  const at = useSyncExternalStore(workspace.subscribe, workspace.snapshot).bars.tools.at
-  const toolsBar = useMemo(
-    () =>
-      editing ? (
-        <MovableBar key="tools" id="tools" label="tool bar">
-          <NoteBar store={store} />
-        </MovableBar>
-      ) : null,
-    [editing, store],
-  )
-  // The status line has its place at the notes' foot, filled from here (a portal): what it says changes as the note
-  // is kept and its words are counted, and the panels round the notes are not drawn again for it. So has a notice, under
-  // the tabs and the tool bar.
-  const [statusPlace, setStatusPlace] = useState<HTMLElement | null>(null)
-  const [noticePlace, setNoticePlace] = useState<HTMLElement | null>(null)
-  // The notes being edited, made once a note, zoom and the bar's place: the page view follows the note itself, key by
-  // key (with a store, PageView shows the store's own note), so the workspace round it is not drawn again for each key.
-  // A sketch shown seamless says, at the foot of the window, that its sheet grows as you write.
+  // The screen round the note draws the tool bar and the panel beside the notes for the note that has the keys: it is
+  // told how this one is, as that changes (never with each key typed).
+  const told = useRef(onState)
+  told.current = onState
+  const kind = doc.kind ?? 'mixed'
+  useEffect(() => told.current({ mode, store, key: session.key, parts, title: doc.title, kind }), [mode, store, session.key, parts, doc.title, kind])
+  // The note's pages, made once a note, zoom and look: the page view follows the note itself, key by key (with a store,
+  // PageView shows the store's own note), so nothing round it is drawn again for each key. A sketch shown seamless says,
+  // at the foot of the window, that its sheet grows as you write.
   const growing = doc.kind === 'sketch' && doc.view === 'seamless'
   // A text note's title line, at the top of its first page: its folder, and when it was last edited.
   const heading = doc.kind === 'text' ? `${placeName ?? 'Library'} · edited ${ago(editedAt.current, now)}` : undefined
-  const notes = useMemo(
-    () => (
-      <>
-        <div className="sh-tabs-place" ref={tabsAt} />
-        {at === 'top' ? toolsBar : null}
-        <div className="sh-notice-place" ref={setNoticePlace} />
-        <div className="sh-notes-row">
-          {at === 'left' ? <BarStrip side="left">{[toolsBar]}</BarStrip> : null}
-          <div className="pages-area">
-            <PageView key={session.key} doc={store.doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} store={store} heading={heading} />
-            {growing ? (
-              <span className="sh-grows" role="note">
-                The sheet grows as you write near its edge
-                <CornerDownLeft size={14} aria-hidden />
-              </span>
-            ) : null}
-          </div>
-          {at === 'right' ? <BarStrip side="right">{[toolsBar]}</BarStrip> : null}
-        </div>
-        {at === 'bottom' ? <BarStrip side="bottom">{[toolsBar]}</BarStrip> : null}
-        <div className="sh-status-place" ref={setStatusPlace} />
-      </>
-    ),
-    [at, toolsBar, session.key, store, zoom, setZoom, fit, growing, heading],
+  const edited = useMemo(
+    () => (editing ? <PageView key={session.key} doc={store.doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} store={store} heading={heading} active={active} /> : null),
+    [editing, session.key, store, zoom, setZoom, fit, heading, active],
+  )
+  const shownPages = (
+    <>
+      {edited ?? <PageView doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} assets={store.assets.snapshot()} heading={heading} />}
+      {growing && editing ? (
+        <span className="sh-grows" role="note">
+          The sheet grows as you write near its edge
+          <CornerDownLeft size={14} aria-hidden />
+        </span>
+      ) : null}
+    </>
   )
 
   const rename = (title: string): void => {
@@ -798,33 +815,11 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
   )
 
   return (
-    <div className="app">
-      <main className="main">
-        {editing ? (
-          <div className="main-middle">
-            <EditorArea store={store} parts={parts}>
-              {notes}
-            </EditorArea>
-          </div>
-        ) : (
-          <div className="sh-notes-alone">
-            <div className="sh-tabs-place" ref={tabsAt} />
-            {noticeBar}
-            <div className="pages-area">
-              {mode === 'view' || mode === 'checking' ? (
-                <PageView doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} assets={store.assets.snapshot()} heading={heading} />
-              ) : (
-                <PageView key={session.key} doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} store={store} heading={heading} />
-              )}
-            </div>
-            {statusLine}
-          </div>
-        )}
-        {editing && at === 'float' ? toolsBar : null}
-      </main>
-      {editing && statusPlace ? createPortal(statusLine, statusPlace) : null}
-      {editing && noticePlace && noticeBar ? createPortal(noticeBar, noticePlace) : null}
-      {end
+    <>
+      {places.area ? createPortal(shownPages, places.area) : null}
+      {places.notice && noticeBar ? createPortal(noticeBar, places.notice) : null}
+      {active && places.status ? createPortal(statusLine, places.status) : null}
+      {active && end
         ? createPortal(
             <>
               <BarMenu label="This note" title="This note: what it is, its pages and paper, its cover; save, print, what the AI changed" button={<Ellipsis size={18} aria-hidden />}>
@@ -912,9 +907,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen }: Wor
             end,
           )
         : null}
-      {editing ? <AiLayer key={session.key} store={store} host={host} enabled={editing} /> : null}
+      {editing && active ? <AiLayer key={session.key} store={store} host={host} enabled={editing} /> : null}
       {printing ? <PrintView doc={store.doc} assets={store.assets.snapshot()} onDone={printed} heading={heading} chosen={store.selectionKind === 'objects' ? store.selection.blocks : undefined} /> : null}
-    </div>
+    </>
   )
 }
 

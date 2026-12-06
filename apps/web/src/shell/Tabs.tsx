@@ -1,14 +1,15 @@
 // The tab row: the Library first, then a tab for each open note, the one on screen with its title to rename in
 // place, and Settings while it is open; a plus for a new note; and at its end whatever the note on screen puts there
 // (its own menu). Only the note
-// on screen is live: a press on another tab keeps this one and opens that one, as opening a note always did. The
+// on screen is live: a press on another tab keeps this one and opens that one, as opening a note always did. With two
+// notes side by side, the other one's tab shows it is on screen too, and a press on it gives it the keys. The
 // tabs are each person's own, kept in their browser.
 import type { NoteKind } from '@shellnote/core'
 import { commands } from '@shellnote/editor'
 import { House, PanelLeft, PanelRight, Plus, Settings, X } from 'lucide-react'
 import { useEffect, useSyncExternalStore } from 'react'
 import { KIND_ICON } from '../library/kinds.js'
-import { closeTab, keepSettingsTab, lastElsewhere, noteScreen, openNotes, openTab, settingsTab, tabsEnd, treeAt, treeShown } from './state.js'
+import { closeTab, keepSettingsTab, lastElsewhere, noteScreen, openNotes, openTab, pairScreen, settingsTab, tabsEnd, treeAt, treeShown } from './state.js'
 
 const ICON = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -29,14 +30,22 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
   const now = useSyncExternalStore(noteScreen.subscribe, noteScreen.snapshot)
   const tree = useSyncExternalStore(treeShown.subscribe, treeShown.snapshot)
   const side = useSyncExternalStore(treeAt.subscribe, treeAt.snapshot)
+  const pair = useSyncExternalStore(pairScreen.subscribe, pairScreen.snapshot)
+  // The other note of two side by side: its tab shows it is on screen too.
+  const beside = pair?.ids.find((id) => id !== now?.id)
 
   // The note on screen has its tab, under the title and with the kind it has now.
   useEffect(() => {
     if (now?.id !== undefined) openTab(now.id, now.title, now.kind)
   }, [now?.id, now?.title, now?.kind])
 
-  /** A tab closed: the one on screen is kept first, then the next one shows, or the library. */
+  /** A tab closed: the one on screen is kept first, then the next one shows, or the library. Of two side by side, its side closes. */
   const close = (id: string): void => {
+    if (pairScreen.value?.ids.includes(id)) {
+      closeTab(id)
+      commands.press('note.close', { note: id })
+      return
+    }
     const next = closeTab(id)
     if (id !== now?.id) return
     if (next === undefined) commands.press('note.close')
@@ -94,8 +103,16 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
               </button>
             </div>
           ) : (
-            <div key={one.id} className="sh-tab" data-tab={one.id}>
-              <button type="button" role="tab" className="sh-tab-open" aria-selected={false} title={one.title || 'Untitled'} data-command="note.open" onClick={() => commands.press('note.open', { note: one.id })}>
+            <div key={one.id} className="sh-tab" data-tab={one.id} data-beside={one.id === beside ? '' : undefined}>
+              <button
+                type="button"
+                role="tab"
+                className="sh-tab-open"
+                aria-selected={false}
+                title={one.id === beside ? `${one.title || 'Untitled'}, side by side: a click works on it` : one.title || 'Untitled'}
+                data-command="note.open"
+                onClick={() => commands.press('note.open', { note: one.id })}
+              >
                 <KindIcon kind={one.kind} />
                 <span>{one.title || 'Untitled'}</span>
               </button>

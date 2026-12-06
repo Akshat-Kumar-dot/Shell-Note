@@ -351,6 +351,13 @@ button.sh-tab {
   color: var(--sh-text);
   font-weight: 500;
 }
+/* The other note of two side by side: on screen too, its tab drawn as one, its title not bold. */
+.sh-tab[data-beside] {
+  background: var(--sh-surface);
+  box-shadow: 0 0 0 1px var(--sh-line);
+  clip-path: inset(-1px -1px 0 -1px);
+  color: var(--sh-text);
+}
 .sh-tab-open {
   display: flex;
   flex: 1 1 auto;

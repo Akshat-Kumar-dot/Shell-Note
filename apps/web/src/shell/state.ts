@@ -30,6 +30,27 @@ export const tabsAt = (element: HTMLElement | null): void => {
   if (tabsPlace.value !== element) tabsPlace.set(element)
 }
 
+// ----- two notes side by side -----
+
+/** Two notes side by side: their ids, left then right, the one that has the keys, and the ways to change that. */
+export interface PairNow {
+  ids: readonly [string, string]
+  active: string
+  /** The keys go to the side showing this note. */
+  activate: (id: string) => void
+  /** The side showing this note closes, the note kept; the other shows alone. */
+  close: (id: string) => void
+}
+
+/** The two notes side by side; none while one note shows, or none. */
+export const pairScreen = new Shared<PairNow | undefined>(undefined)
+
+/** A note's tab being dragged: dropped on the right half of the notes, it opens there, beside the one shown. */
+export const NOTE_DRAG = 'application/x-shellnote-note'
+
+/** The address of the notes on screen: one, or two side by side (#/note/<left>/beside/<right>). */
+export const notesHash = (ids: readonly string[]): string => (ids.length > 1 ? `#/note/${ids[0]}/beside/${ids[1]}` : `#/note/${ids[0]}`)
+
 // ----- the notes open in tabs: each person's own, kept in their browser -----
 
 /** A note open in a tab, with its title and its kind as last seen. */
@@ -85,14 +106,16 @@ export function closeTab(id: string): string | undefined {
 }
 
 /** The tabs of notes no longer in the library go, and the others take the titles and the kinds the library has. */
-export function tabsFollow(notes: ReadonlyMap<string, { title: string; kind: NoteKind }>, onScreen?: string): void {
+export function tabsFollow(notes: ReadonlyMap<string, { title: string; kind: NoteKind }>, onScreen: readonly (string | undefined)[] = []): void {
   const now = openNotes.value
-  // The note on screen keeps its tab, its title and its kind as they are now: the library may not have heard of them yet.
-  const next = now.filter((one) => one.id === onScreen || notes.has(one.id)).map((one) => (one.id === onScreen ? one : { id: one.id, ...notes.get(one.id)! }))
+  // The notes on screen (two side by side) keep their tabs, their titles and their kinds as they are now: the library
+  // may not have heard of them yet.
+  const shown = (id: string): boolean => onScreen.includes(id)
+  const next = now.filter((one) => shown(one.id) || notes.has(one.id)).map((one) => (shown(one.id) ? one : { id: one.id, ...notes.get(one.id)! }))
   if (next.length !== now.length || next.some((one, i) => one.title !== now[i]!.title || one.kind !== now[i]!.kind)) keepOpen(next)
 }
 
-/** The screen last shown, a note's id or none for the library: where the desktop app, which has no address to type, starts again. */
+/** The screen last shown, a note's id (two side by side: `<left>/beside/<right>`) or none for the library: where the desktop app, which has no address to type, starts again. */
 export function rememberShown(note: string | undefined): void {
   try {
     if (note === undefined) localStorage.removeItem(SHOWN)
@@ -106,8 +129,8 @@ export function rememberShown(note: string | undefined): void {
 export function shownLast(): string | undefined {
   if (!inDesktopApp()) return undefined
   try {
-    const id = localStorage.getItem(SHOWN)
-    return id !== null && openNotes.value.some((one) => one.id === id) ? id : undefined
+    const shown = localStorage.getItem(SHOWN)
+    return shown !== null && shown.split('/beside/').every((id) => openNotes.value.some((one) => one.id === id)) ? shown : undefined
   } catch {
     return undefined
   }

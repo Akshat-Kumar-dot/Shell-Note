@@ -1,7 +1,7 @@
 // The app: the rail of its places on every screen (shell/Rail.tsx), and beside it
 // the library's home page first, then a note. The address says where:
 // #/ is the top level, #/folder/<id> a folder, #/deleted Recently deleted,
-// #/note/<id> a note, #/new a new note at the top level (#/new/<folder> in
+// #/note/<id> a note (#/note/<id>/beside/<other>, two side by side), #/new a new note at the top level (#/new/<folder> in
 // a folder), and #/settings/<section> Settings, as a tab of its own. ?sample=mixed, physics, long or endless opens a sample note, which is never
 // kept; ?record=strokes the stroke recorder (record/Recorder.tsx); ?endless and
 // ?endless=off turn the endless sheet's switch on and off (library/endless.ts). On start,
@@ -25,21 +25,22 @@ import { sampleDoc } from './samples.js'
 import { Rail } from './shell/Rail.js'
 import { CommandBox } from './shell/CommandBox.js'
 import { SearchColumn } from './shell/SearchColumn.js'
-import { columnMode, commandBox, keepSettingsTab, lastSection, openSearch, rememberElsewhere, rememberSection, rememberShown, shownLast, tabsPlace } from './shell/state.js'
+import { columnMode, commandBox, keepSettingsTab, lastSection, notesHash, openSearch, rememberElsewhere, rememberSection, rememberShown, shownLast, tabsPlace } from './shell/state.js'
 import { Tabs as TabRow } from './shell/Tabs.js'
 import { Tree } from './shell/Tree.js'
 import { askToKeep } from './storage/cache.js'
-import { sessionFor, Workspace, type Session } from './Workspace.js'
+import { Sides, type SideOpen } from './Sides.js'
+import { sessionFor, type Session } from './Workspace.js'
 
 export { library }
 const tabs = new Tabs()
 
-type Route = { to: 'home'; folder: string | null } | { to: 'bin' } | { to: 'note'; id: string } | { to: 'new'; folder: string | null } | { to: 'settings'; section: SettingsSection }
+type Route = { to: 'home'; folder: string | null } | { to: 'bin' } | { to: 'note'; id: string; beside?: string } | { to: 'new'; folder: string | null } | { to: 'settings'; section: SettingsSection }
 
 /** Where the address points. */
 function route(hash = location.hash): Route {
-  const [kind, id] = hash.replace(/^#\/?/u, '').split('/')
-  if (kind === 'note' && id) return { to: 'note', id }
+  const [kind, id, word, other] = hash.replace(/^#\/?/u, '').split('/')
+  if (kind === 'note' && id) return word === 'beside' && other && other !== id ? { to: 'note', id, beside: other } : { to: 'note', id }
   if (kind === 'folder' && id) return { to: 'home', folder: id }
   if (kind === 'deleted') return { to: 'bin' }
   if (kind === 'new') return { to: 'new', folder: id || null }
@@ -51,7 +52,7 @@ function route(hash = location.hash): Route {
 function whereLine(at: Route, sample: boolean, recording: boolean): string {
   if (recording) return 'screen: the stroke recorder'
   if (sample) return 'screen: a sample note, not kept'
-  if (at.to === 'note') return `screen: note ${at.id}`
+  if (at.to === 'note') return at.beside === undefined ? `screen: note ${at.id}` : `screen: notes ${at.id} and ${at.beside}, side by side`
   if (at.to === 'bin') return 'screen: Recently deleted'
   if (at.to === 'new') return 'screen: a new note'
   if (at.to === 'settings') return `screen: Settings, ${at.section}`
@@ -99,6 +100,15 @@ export function App() {
   const [where, setWhere] = useState(route)
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState<string>()
+  // The notes on screen stay open while one of them stays: a note opened beside, or one side closed, leaves the other
+  // as it was (its scroll, its zoom, its caret); another note alone opens afresh.
+  const kept = useRef<{ key: string; ids: readonly string[] } | undefined>(undefined)
+  const notesKey = (ids: readonly string[]): string => {
+    const was = kept.current
+    const key = was !== undefined && ids.some((id) => was.ids.includes(id)) ? was.key : ids.join('+')
+    kept.current = { key, ids }
+    return key
+  }
 
   useEffect(() => {
     const onHash = (): void => setWhere(route())
@@ -111,7 +121,7 @@ export function App() {
     if (last !== undefined) location.replace(`#/note/${last}`)
   }, [])
   useEffect(() => {
-    if (where.to === 'note') rememberShown(where.id)
+    if (where.to === 'note') rememberShown(where.beside === undefined ? where.id : `${where.id}/beside/${where.beside}`)
     else if (where.to !== 'new' && where.to !== 'settings') rememberShown(undefined)
     // Settings has its tab while it shows, and keeps it until it is closed; its close goes back to the screen before.
     if (where.to === 'settings') {
@@ -169,8 +179,10 @@ export function App() {
         return <Home key="bin" store={library} tabs={tabs} place="bin" {...(problem ? { problem } : {})} onOpen={(id) => go(`#/note/${id}`)} />
       case 'new':
         return <NewNote folder={where.folder} />
-      case 'note':
-        return <OpenNote key={where.id} id={where.id} />
+      case 'note': {
+        const ids = where.beside === undefined ? [where.id] : [where.id, where.beside]
+        return <OpenNotes key={notesKey(ids)} ids={ids} />
+      }
       default:
         return null
     }
@@ -213,34 +225,52 @@ function NewNote({ folder }: { folder: string | null }) {
   return <div className="opening">{problem ? `A new note could not be made: ${problem}` : 'Making a new note…'}</div>
 }
 
-/** Open a note of the library, then show it. */
-function OpenNote({ id }: { id: string }) {
-  const [session, setSession] = useState<Session>()
-  const [problem, setProblem] = useState<string>()
+/** Open the notes of the library on screen, one or two side by side, then show them; each opened once, as it comes. */
+function OpenNotes({ ids }: { ids: readonly string[] }) {
+  const [opened, setOpened] = useState<ReadonlyMap<string, Session | string>>(() => new Map())
+  const asked = useRef(new Set<string>())
+  const words = ids.join(' ')
   useEffect(() => {
-    let live = true
-    library
-      .open(id)
-      .then((opened) => sessionFor(opened.doc, opened.assets, { note: id, folder: opened.entry.folder, file: opened.file }))
-      .then(
-        (made) => live && setSession(made),
-        (error: unknown) => live && setProblem((error as Error).message),
-      )
-    return () => {
-      live = false
+    const wanted = words.split(' ')
+    // A note no longer on screen is let go: opened beside again later, it is read afresh.
+    for (const id of [...asked.current]) {
+      if (wanted.includes(id)) continue
+      asked.current.delete(id)
+      setOpened((now) => {
+        const next = new Map(now)
+        next.delete(id)
+        return next
+      })
     }
-  }, [id])
-  if (problem) {
+    for (const id of wanted) {
+      if (asked.current.has(id)) continue
+      asked.current.add(id)
+      library
+        .open(id)
+        .then((found) => sessionFor(found.doc, found.assets, { note: id, folder: found.entry.folder, file: found.file }))
+        .then(
+          (made) => asked.current.has(id) && setOpened((now) => new Map(now).set(id, made)),
+          (error: unknown) => asked.current.has(id) && setOpened((now) => new Map(now).set(id, (error as Error).message)),
+        )
+    }
+  }, [words])
+  const first = opened.get(ids[0]!)
+  if (typeof first === 'string' && ids.length === 1) {
     return (
       <div className="opening">
         <p>
-          This note could not be opened: {problem} <a href="#/">Back to Notes</a>
+          This note could not be opened: {first} <a href="#/">Back to Notes</a>
         </p>
       </div>
     )
   }
-  if (!session) return <div className="opening">Opening the note…</div>
-  return <Workspace library={library} tabs={tabs} session={session} onHome={(folder) => go(folder === null ? '#/' : `#/folder/${folder}`)} onOpen={(next) => go(`#/note/${next}`)} />
+  // Until the notes first asked for are open, the screen waits; a note opened beside later opens in its own side.
+  if (opened.size === 0) return <div className="opening">Opening the note…</div>
+  const sides = ids.map((id): SideOpen => {
+    const one = opened.get(id)
+    return typeof one === 'string' ? { id, problem: one } : { id, session: one }
+  })
+  return <Sides library={library} tabs={tabs} sides={sides} onHome={(folder) => go(folder === null ? '#/' : `#/folder/${folder}`)} show={(next) => go(notesHash(next))} />
 }
 
 /** A sample note, opened from the address and never kept. */
@@ -254,5 +284,5 @@ function SampleNote({ doc }: { doc: Parameters<typeof sessionFor>[0] }) {
     }
   }, [doc])
   if (!session) return <div className="opening">Opening the sample…</div>
-  return <Workspace library={library} tabs={tabs} session={session} onHome={() => go('#/')} onOpen={(next) => go(`#/note/${next}`)} />
+  return <Sides library={library} tabs={tabs} sides={[{ id: 'sample', session }]} onHome={() => go('#/')} show={(next) => go(notesHash(next))} />
 }

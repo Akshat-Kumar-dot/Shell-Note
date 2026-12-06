@@ -1,5 +1,5 @@
-// Tabs of ShellNote in the same browser tell each other which note they
-// edit, over a BroadcastChannel, so two tabs never write the same note
+// Tabs of ShellNote in the same browser tell each other which notes they
+// edit (two, side by side), over a BroadcastChannel, so two tabs never write the same note
 // without knowing. A tab that opens a note
 // another tab edits shows it read-only and says so; "Edit here" asks the
 // other tab to save and step back. Home pages hear when notes change, and
@@ -21,10 +21,10 @@ export class Tabs {
   /** This tab's own name, random for each page load. */
   readonly id = Math.random().toString(36).slice(2, 10)
   readonly #channel: BroadcastChannel | undefined
-  /** The note this tab edits. */
-  #editing: string | undefined
-  /** The note each other tab edits, by tab. */
-  readonly #others = new Map<string, string>()
+  /** The notes this tab edits: one, or two side by side. */
+  readonly #editing = new Set<string>()
+  /** The notes each other tab edits, by tab. */
+  readonly #others = new Map<string, Set<string>>()
   readonly #listeners = new Set<(message: TabMessage) => void>()
 
   constructor() {
@@ -35,7 +35,7 @@ export class Tabs {
 
   /** The notes other tabs edit now. */
   editedElsewhere(): Set<string> {
-    return new Set(this.#others.values())
+    return new Set([...this.#others.values()].flatMap((notes) => [...notes]))
   }
 
   /** Ask the other tabs which notes they edit, and wait a moment for them to answer. */
@@ -45,11 +45,12 @@ export class Tabs {
     return this.editedElsewhere()
   }
 
-  /** Tell the others this tab edits a note now, or none (undefined). */
-  editing(note: string | undefined): void {
-    if (this.#editing !== undefined && this.#editing !== note) this.#post({ t: 'closed', from: this.id, note: this.#editing })
-    this.#editing = note
-    if (note !== undefined) this.#post({ t: 'editing', from: this.id, note })
+  /** Tell the others this tab edits a note now, or (`on` false) no longer. */
+  editing(note: string, on = true): void {
+    if (on) {
+      this.#editing.add(note)
+      this.#post({ t: 'editing', from: this.id, note })
+    } else if (this.#editing.delete(note)) this.#post({ t: 'closed', from: this.id, note })
   }
 
   /** Ask the tab that edits a note to save it and step back, so this one can edit it. */
@@ -59,7 +60,7 @@ export class Tabs {
 
   /** Tell the others this tab has saved a note and stepped back from it. */
   released(note: string): void {
-    if (this.#editing === note) this.#editing = undefined
+    this.#editing.delete(note)
     this.#post({ t: 'released', from: this.id, note })
   }
 
@@ -99,16 +100,21 @@ export class Tabs {
     if (!message || typeof message !== 'object' || message.from === this.id) return
     switch (message.t) {
       case 'who':
-        if (this.#editing !== undefined) this.#post({ t: 'editing', from: this.id, note: this.#editing })
+        for (const note of this.#editing) this.#post({ t: 'editing', from: this.id, note })
         break
       case 'editing':
-      case 'take':
-        this.#others.set(message.from, message.note)
+      case 'take': {
+        const notes = this.#others.get(message.from) ?? new Set<string>()
+        this.#others.set(message.from, notes.add(message.note))
         break
+      }
       case 'closed':
-      case 'released':
-        if (this.#others.get(message.from) === message.note) this.#others.delete(message.from)
+      case 'released': {
+        const notes = this.#others.get(message.from)
+        notes?.delete(message.note)
+        if (notes?.size === 0) this.#others.delete(message.from)
         break
+      }
     }
     for (const listener of [...this.#listeners]) listener(message)
   }

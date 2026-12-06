@@ -10,7 +10,7 @@ import { ArrowUpDown, ChevronDown, ChevronRight, FilePlus, Folder, FolderOpen, F
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import type { Tabs } from '../library/tabs.js'
 import { KIND_ICON, kindOf } from '../library/kinds.js'
-import { commandBox, noteScreen, tabsFollow, treeAt, treeShown } from './state.js'
+import { commandBox, noteScreen, pairScreen, tabsFollow, treeAt, treeShown } from './state.js'
 
 const OPENED = 'shellnote:library-side-open'
 const SORT = 'shellnote:tree-sort'
@@ -60,8 +60,8 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
   const setLibrary = useCallback((read: Library) => {
     lastRead = read
     setRead(read)
-    // The tabs of notes that have gone go too; the others take their titles, but the one on screen, which has its own.
-    const open = noteScreen.value?.id
+    // The tabs of notes that have gone go too; the others take their titles, but those on screen, which have their own.
+    const open = [noteScreen.value?.id, ...(pairScreen.value?.ids ?? [])]
     tabsFollow(new Map(read.notes.filter((entry) => !hidden(read, entry)).map((entry) => [entry.id, { title: entry.title || 'Untitled', kind: kindOf(entry) }])), open)
   }, [])
   const [opened, setOpened] = useState(() => new Set(kept<string[]>(OPENED, [])))
