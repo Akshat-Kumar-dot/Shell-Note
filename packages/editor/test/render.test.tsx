@@ -1,10 +1,10 @@
 // The read-only views, rendered to HTML in Node with React's server renderer.
-import { parseInline, type Frame, type SizedPage } from '@shellnote/core'
+import { parseInline, type Frame, type SizedPage, type TextBlock } from '@shellnote/core'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MIXED, PHYSICS } from '../../core/test/fixtures/index.js'
-import { FrameView, ImageView, InlineView, PageBox } from '../src/index.js'
+import { FrameView, ImageView, InlineView, PageBox, TextView } from '../src/index.js'
 
 const html = (element: ReactElement): string => renderToStaticMarkup(element)
 
@@ -47,6 +47,15 @@ describe('a frame', () => {
     expect(out).toContain('<div class="nw-math" data-id="mc"><code>\\sum_{x=1}^{10} x</code>')
     expect(out).toContain('<figure class="nw-diagram" data-id="dc"><pre>graph LR')
     expect(out).toContain('<span class="nw-image-missing">Sine wave with the period marked</span>')
+  })
+
+  it('ends an empty line, and one ending with a line break, with a break, as the editor does, so each prints as tall', () => {
+    const line = (md: string): string => html(<TextView block={{ id: 'e', r: 0, type: 'text', parent: 'fa', role: 'p', indent: 0, md } as TextBlock} />)
+    expect(line('')).toMatch(/^<p class="nw-text" [^>]*><br\/><\/p>$/u)
+    expect(line('Two\n')).toMatch(/>Two\n<br\/><\/p>$/u)
+    expect(line('One')).not.toContain('<br')
+    expect(line('One **two**')).not.toContain('<br')
+    expect(line('One\nTwo')).not.toContain('<br')
   })
 })
 

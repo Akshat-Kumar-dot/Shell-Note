@@ -111,9 +111,22 @@ function inlineNode(node: Inline, key: number): ReactNode {
 
 const HEADING = { h1: 'h1', h2: 'h2', h3: 'h3' } as const
 
-/** One paragraph, heading, list item, to-do or quote. `mark` numbers it within its list. */
+/** Whether words end with a line break, or there are none. */
+function endsInBreak(nodes: readonly Inline[]): boolean {
+  const last = nodes.at(-1)
+  if (!last) return true
+  if ('c' in last) return last.c.length > 0 && endsInBreak(last.c)
+  return last.v.endsWith('\n')
+}
+
+/**
+ * One paragraph, heading, list item, to-do or quote. `mark` numbers it within its list. An empty one, or one ending
+ * with a line break, is given a break to end it, as the editor gives it: without one the browser draws no line there,
+ * and an empty line would print as nothing.
+ */
 export function TextView({ block, mark }: { block: TextBlock; mark?: ListMark }) {
   const Tag = HEADING[block.role as keyof typeof HEADING] ?? 'p'
+  const words = parseInline(block.md)
   return (
     <Tag
       className="nw-text"
@@ -128,7 +141,8 @@ export function TextView({ block, mark }: { block: TextBlock; mark?: ListMark })
       data-number={mark?.kind === 'ordered' ? listMarker(mark.level, mark.number) : undefined}
       style={{ '--nw-indent': block.indent, ...colourProps(block.style?.color).style } as CSSProperties}
     >
-      <InlineView nodes={parseInline(block.md)} />
+      <InlineView nodes={words} />
+      {endsInBreak(words) ? <br /> : null}
     </Tag>
   )
 }
