@@ -11,10 +11,13 @@ import { App, library } from './App.js'
 import { defineAppCommands } from './commands.js'
 import { FRAMED, inAFrame } from './framed.js'
 import { keepChoices } from './library/choices.js'
+import { readEndlessSwitch } from './library/endless.js'
 import { TerminalHost } from './TerminalHost.js'
 import { applyAccent, applyAppearance, applyDarkPaper, savedAccent, savedAppearance, savedDarkPaper } from './theme.js'
 import { WindowControls } from './WindowControls.js'
 
+// The endless sheet's switch, as the address asks, before anything reads the address (library/endless.ts).
+readEndlessSwitch()
 // The app's commands have their code before anything is on screen (app control).
 defineAppCommands(library)
 // The shapes the agent's recipes and shape rules choose, kept on this device (note control, step 5;).

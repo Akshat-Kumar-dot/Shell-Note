@@ -8,6 +8,7 @@ import { inDesktopApp } from '@shellnote/editor/host'
 import type { FileState } from '../storage/cache.js'
 import { DesktopFiles, libraryFolder } from './folder/desktopFiles.js'
 import { FolderLibrary } from '@shellnote/library'
+import { endlessOn } from './endless.js'
 import { BrowserLibrary } from './indexeddb.js'
 import type { Exchanged, ExchangedNote, FolderEntry, ItemRef, Library, LibraryStore, NoteEntry, OpenedNote, OutsideChange, SavingNote } from '@shellnote/library'
 
@@ -77,8 +78,9 @@ export class ChosenLibrary implements LibraryStore {
   save(note: SavingNote): Promise<NoteEntry> {
     return this.#store.save(note)
   }
-  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind): Promise<NoteEntry> {
-    return this.#store.newNote(folder, from, kind)
+  /** A new note, started as one endless sheet when this browser's switch says so (endless.ts). */
+  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, long = endlessOn()): Promise<NoteEntry> {
+    return this.#store.newNote(folder, from, kind, long)
   }
   newFolder(parent: string | null): Promise<FolderEntry> {
     return this.#store.newFolder(parent)

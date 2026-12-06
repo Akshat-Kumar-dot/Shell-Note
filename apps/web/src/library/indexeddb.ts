@@ -134,13 +134,13 @@ export class BrowserLibrary implements LibraryStore {
     })
   }
 
-  async newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind): Promise<NoteEntry> {
+  async newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, long?: boolean): Promise<NoteEntry> {
     const now = Date.now()
     return transact(['notes', 'docs', 'assets', 'folders', 'words'], async (store) => {
       const library = await read(store)
       const where = isOpenFolder(library, folder) ? folder : null
       const blank = (): Doc => createDoc({ title: uniqueName('Untitled', contents(library, where).notes.map((n) => n.title)) })
-      const doc = from ? ownId(from.doc, library) : kind ? startAs(blank(), kind) : blank()
+      const doc = from ? ownId(from.doc, library) : kind ? startAs(blank(), kind, long) : blank()
       const entry = entryFor(doc, from?.file, now, undefined, where)
       store('words').put(noteWords(doc), doc.id)
       for (const [hash, bytes] of from?.assets ?? []) store('assets').put(bytes, hash)

@@ -3,7 +3,8 @@
 // #/ is the top level, #/folder/<id> a folder, #/deleted Recently deleted,
 // #/note/<id> a note, #/new a new note at the top level (#/new/<folder> in
 // a folder), and #/settings/<section> Settings, as a tab of its own. ?sample=mixed, physics, long or endless opens a sample note, which is never
-// kept; ?record=strokes the stroke recorder (record/Recorder.tsx). On start,
+// kept; ?record=strokes the stroke recorder (record/Recorder.tsx); ?endless and
+// ?endless=off turn the endless sheet's switch on and off (library/endless.ts). On start,
 // the note storage version 1 kept moves into the library once, safely, items
 // past their 30 days in Recently deleted go, and the pen profile is read
 // (library/penProfile.ts). In the desktop app the library may be a folder the
