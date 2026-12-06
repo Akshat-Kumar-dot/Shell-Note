@@ -105,6 +105,7 @@ export { editInk, JOIN_GAP, JOIN_TIME, joinedBlock, placeStroke, shifted, type I
 export { bodyOf, isPlacedBlock, liesInOneBand, MAKE_ROOM_GAP, marginOf, settle, settleMerged, splitStrokeAt, writingArea, type PlacedBlock } from './pages/settle.js'
 export { foldsOf, type Fold } from './pages/folds.js'
 export { cutPages, MOST_PAGES, pageNumbers, type CutPage, type TextLine, type TextLines } from './pages/cut.js'
+export { drawnSize, ROOM_SHARE, type DrawnSize } from './pages/drawn.js'
 export { estimatedLines } from './pages/estimate.js'
 export { joinPages } from './pages/join.js'
 export { resizeOps, sheetOf, SHEETS, sheetSize, type Sheet, type Turn } from './pages/resize.js'
