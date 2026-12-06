@@ -2,7 +2,7 @@
 // the library's home page first, then a note. The address says where:
 // #/ is the top level, #/folder/<id> a folder, #/deleted Recently deleted,
 // #/note/<id> a note, #/new a new note at the top level (#/new/<folder> in
-// a folder), and #/settings/<section> Settings, as a tab of its own. ?sample=mixed, physics or long opens a sample note, which is never
+// a folder), and #/settings/<section> Settings, as a tab of its own. ?sample=mixed, physics, long or endless opens a sample note, which is never
 // kept; ?record=strokes the stroke recorder (record/Recorder.tsx). On start,
 // the note storage version 1 kept moves into the library once, safely, items
 // past their 30 days in Recently deleted go, and the pen profile is read
