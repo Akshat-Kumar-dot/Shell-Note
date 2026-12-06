@@ -1,6 +1,6 @@
 // Placement rules. The AI never outputs coordinates or
 // sizes: code finds a place for a free block.
-import { isEndless, type Doc, type FreeBlock, type Id } from '../schema/doc.js'
+import { isEndless, isLong, type Doc, type FreeBlock, type Id } from '../schema/doc.js'
 import { MARGIN } from '../units.js'
 
 /** Space left between blocks placed one under another: 5 mm. */
@@ -17,7 +17,7 @@ export interface Spot {
 /**
  * The first free space at or below `y` in the column [x, x + w) of a page,
  * tall enough for `h`. Undefined when it would run past the bottom margin. A board's endless page has no margins:
- * there is always room further down.
+ * there is always room further down; nor has a note's long page a bottom margin, below its top one.
  */
 export function freeSpace(doc: Doc, page: Id, x: number, y: number, w: number, h: number, ignore: Id[] = []): Spot | undefined {
   const sheet = doc.page[page]
@@ -40,7 +40,7 @@ export function freeSpace(doc: Doc, page: Id, x: number, y: number, w: number, h
       }
     }
   }
-  return endless || top + h <= sheet.h - MARGIN ? { page, x, y: top, w, h } : undefined
+  return endless || isLong(sheet) || top + h <= sheet.h - MARGIN ? { page, x, y: top, w, h } : undefined
 }
 
 /**
