@@ -3,8 +3,9 @@
 // toolbar, an AI edit) comes back as the smallest replacement ProseMirror can
 // find, so the caret stays where the person is typing. Pictures pasted or
 // dropped on the text go into it, and so does a pasted Markdown pipe table.
-import { frameOps, idTaken, newId, parsePipeTable, type Doc, type Frame, type Id, type Op } from '@shellnote/core'
+import { frameOps, idTaken, newId, parsePipeTable, type ChildBlock, type Doc, type Frame, type Id, type Op } from '@shellnote/core'
 import { Editor } from '@tiptap/core'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
@@ -17,7 +18,7 @@ import { isInkTool, type EditorStore } from '../store.js'
 import { startObjectDrag } from '../objectDrag.js'
 import { addTable } from '../tables.js'
 import { activeEditor, focusAt, frameEditors } from './active.js'
-import { draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
+import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
 import { CHOSEN, frameExtensions, LAST_CARET, OUTSIDE } from './schema.js'
 import { TableMenu } from './TableMenu.js'
 
@@ -117,7 +118,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
         }
         // Show what core now holds where the editor held more than core keeps,
         // such as merged cells in a pasted table. Nothing changes otherwise.
-        patch(editor, store.doc, frameId)
+        patch(editor, store.doc, frameId, touchedBy(transaction, editor.state.doc, ops))
       },
     })
 
@@ -133,7 +134,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
       const frameNow = change.doc.block.get(frameId) as Frame | undefined
       if (!frameNow) return
       const touched = change.changed.has(frameId) || frameNow.kids.some((id) => change.changed.has(id)) || [...editorIds()].some((id) => change.changed.has(id))
-      if (touched) patch(editor, change.doc, frameId)
+      if (touched) patch(editor, change.doc, frameId, change.changed)
     })
     // Mark this frame's blocks while they are chosen as objects, and the words of its blocks a Select box holds.
     const showChosen = (): void => {
@@ -218,15 +219,37 @@ function typingKey(ops: readonly Op[], transaction: Transaction): { key?: string
 }
 
 /**
+ * The blocks that can differ between the editor and core after a change typed in it: those whose nodes it touched
+ * (every other node is the very node it was), and those its operations changed in core.
+ */
+function touchedBy(transaction: Transaction, shown: PMNode, ops: readonly Op[]): Set<Id> {
+  const before = new Set<PMNode>()
+  transaction.before.forEach((node) => before.add(node))
+  const ids = new Set<Id>()
+  shown.forEach((node) => {
+    const id = node.attrs.id as Id | null
+    if (typeof id === 'string' && !before.has(node)) ids.add(id)
+  })
+  for (const op of ops) {
+    if ('id' in op && typeof op.id === 'string') ids.add(op.id)
+    else if (op.op === 'add' && 'block' in op) ids.add(op.block.id)
+  }
+  return ids
+}
+
+/**
  * Bring the editor up to date with core by replacing only the part that
  * differs, so the caret, and anything typed elsewhere in the frame, stays.
+ * Given the blocks a change touched, only those are made again from core: every
+ * other block the editor shows is what core holds, and keeps its very node, so a
+ * change to one paragraph of a long text costs that paragraph.
  */
-export function patch(editor: Editor, doc: Doc, frameId: Id): void {
+export function patch(editor: Editor, doc: Doc, frameId: Id, changed?: ReadonlySet<Id>): void {
   const frame = doc.block.get(frameId) as Frame
   const current = editor.state.doc
   // An empty frame and an editor showing only its empty paragraph already agree.
   if (frame.kids.length === 0 && current.childCount === 1 && current.firstChild?.type.name === 'textBlock' && current.firstChild.content.size === 0) return
-  const next = editor.schema.nodeFromJSON(frameJSON(doc, frameId))
+  const next = changed && frame.kids.length > 0 ? shownAgain(editor, doc, frame, changed) : editor.schema.nodeFromJSON(frameJSON(doc, frameId))
   const start = current.content.findDiffStart(next.content)
   if (start === null) return
   let { a: endA, b: endB } = current.content.findDiffEnd(next.content)!
@@ -241,4 +264,15 @@ export function patch(editor: Editor, doc: Doc, frameId: Id): void {
   // A change of style or marks leaves every position where it was: keep the selection exactly, so the toolbar can be used again.
   if (keep) tr.setSelection(TextSelection.create(tr.doc, from, to))
   editor.view.dispatch(tr)
+}
+
+/** A frame's blocks as the editor's document: those in `changed` made from core, the others the nodes the editor shows. */
+function shownAgain(editor: Editor, doc: Doc, frame: Frame, changed: ReadonlySet<Id>): PMNode {
+  const shown = new Map<Id, PMNode>()
+  editor.state.doc.forEach((node) => {
+    const id = node.attrs.id as Id | null
+    if (typeof id === 'string' && !changed.has(id)) shown.set(id, node)
+  })
+  const nodes = frame.kids.map((id) => shown.get(id) ?? editor.schema.nodeFromJSON(blockJSON(doc.block.get(id) as ChildBlock)))
+  return editor.schema.topNodeType.create(null, nodes)
 }

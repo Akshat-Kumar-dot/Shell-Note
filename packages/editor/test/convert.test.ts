@@ -1,6 +1,6 @@
 // A frame through the editor and back: opening a frame and reading it again
 // must change nothing, so typing in one block never touches the others.
-import { Blocks, apply, frameOps, type ChildBlock, type ChildDraft, type Doc } from '@shellnote/core'
+import { Blocks, apply, frameOps, type ChildBlock, type ChildDraft, type Doc, type TextBlock } from '@shellnote/core'
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection, type Command } from '@tiptap/pm/state'
 import { addColumnAfter, deleteColumn } from '@tiptap/pm/tables'
@@ -39,6 +39,28 @@ describe('a frame in the editor', () => {
     const editor = schema.nodeFromJSON(frameJSON(doc, 'f1'))
     expect(draftsOf(editor)[0]).toMatchObject({ md })
     expect(frameOps(doc, 'f1', keepForms(draftsOf(editor), doc))).toEqual([])
+  })
+
+  it('makes a draft once for each block shown, and again only for a block a change touched', () => {
+    const shown = schema.nodeFromJSON(frameJSON(PHYSICS, 'f1'))
+    const first = draftsOf(shown)
+    draftsOf(shown).forEach((draft, i) => expect(draft).toBe(first[i]))
+    // Typing at the start of the first block: a new node for it, every other node the very node it was.
+    const state = EditorState.create({ schema, doc: shown })
+    const typed = draftsOf(state.apply(state.tr.insertText('Newly ', 1)).doc)
+    expect(typed[0]).toEqual({ ...first[0], md: `Newly ${(PHYSICS.block.get('t1') as TextBlock).md}` })
+    typed.slice(1).forEach((draft, i) => expect(draft).toBe(first[i + 1]))
+  })
+
+  it('gives the same kept form for the same draft and block, and looks again once the block changes', () => {
+    const doc: Doc = { ...PHYSICS, block: Blocks.of({ ...PHYSICS.block.toJSON(), t1: { ...(PHYSICS.block.get('t1') as ChildBlock), md: 'A [span]{.b} form' } as ChildBlock }) }
+    const read = draftsOf(schema.nodeFromJSON(frameJSON(doc, 'f1')))
+    const kept = keepForms(read, doc)
+    expect(kept[0]).toMatchObject({ md: 'A [span]{.b} form' })
+    keepForms(read, doc).forEach((draft, i) => expect(draft).toBe(kept[i]))
+    // The block's words changed elsewhere: the editor's words, which no longer say the same, are taken.
+    const elsewhere = apply(doc, [{ op: 'splice', id: 't1', field: 'md', at: 0, del: 1, ins: 'One' }]).doc
+    expect(keepForms(read, elsewhere)[0]).toMatchObject({ md: 'A **span** form' })
   })
 
   it("keeps core's words for a block that looks the same, and takes the editor's once it changes", () => {

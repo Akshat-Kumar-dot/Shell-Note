@@ -1,7 +1,7 @@
 // Between core's blocks and a frame editor's content. Core to editor when a
 // frame opens or changes from outside; editor to drafts (ChildDraft) when the
 // person types, which frameOps then turns into operations.
-import { fromRuns, sameRuns, toRuns, type ChildBlock, type ChildDraft, type Color, type Doc, type Frame, type Id, type Marks, type Run, type Selection, type Size, type TableLook } from '@shellnote/core'
+import { fromRuns, sameRuns, toRuns, type Block, type ChildBlock, type ChildDraft, type Color, type Doc, type Frame, type Id, type Marks, type Run, type Selection, type Size, type TableLook } from '@shellnote/core'
 import type { JSONContent } from '@tiptap/core'
 import type { Mark as PMMark, Node as PMNode } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
@@ -97,59 +97,80 @@ export function frameJSON(doc: Doc, frameId: Id): JSONContent {
 }
 
 /**
+ * Each block of an editor's document as a draft, made once: the editor's nodes never change, and a change leaves the
+ * nodes it did not touch as they were, so typing in one paragraph of a long text makes the draft of that one alone.
+ */
+const madeDrafts = new WeakMap<PMNode, ChildDraft | null>()
+
+/**
  * The editor's document as drafts for frameOps. An empty paragraph alone in a
  * frame is the place to type, not a block: a frame that shows only it is empty.
  */
 export function draftsOf(doc: PMNode): ChildDraft[] {
   const drafts: ChildDraft[] = []
   doc.forEach((node) => {
-    const id = node.attrs.id as string
-    const start = drafts.length
-    switch (node.type.name) {
-      case 'textBlock': {
-        const a = node.attrs as { role: string; indent: number; size: string | null; color: string | null; font: string | null; align: string | null; done: boolean }
-        const style = Object.fromEntries(
-          (['size', 'color', 'font', 'align'] as const).flatMap((key) => (a[key] === null ? [] : [[key, a[key]]])),
-        )
-        drafts.push({
-          id,
-          type: 'text',
-          role: a.role,
-          indent: a.indent,
-          md: fromRuns(runsOf(node)),
-          ...(Object.keys(style).length > 0 ? { style } : {}),
-          ...(a.role === 'todo' && a.done ? { done: true } : {}),
-        } as ChildDraft)
-        break
-      }
-      case 'mathBlock':
-        drafts.push({ id, type: 'math', tex: node.attrs.tex as string, ...(node.attrs.value === null ? {} : { value: node.attrs.value as string }) })
-        break
-      case 'imageBlock': {
-        const caption = fromRuns(runsOf(node))
-        drafts.push({
-          id,
-          type: 'image',
-          asset: node.attrs.asset as string,
-          ...(node.attrs.alt === null ? {} : { alt: node.attrs.alt as string }),
-          ...(caption === '' ? {} : { caption }),
-        })
-        break
-      }
-      case 'diagramBlock':
-        drafts.push({ id, type: 'diagram', lang: 'mermaid', src: node.attrs.src as string })
-        break
-      case 'tableBlock':
-        drafts.push(tableDraft(node))
-        break
+    let draft = madeDrafts.get(node)
+    if (draft === undefined) {
+      draft = draftOf(node) ?? null
+      madeDrafts.set(node, draft)
     }
-    const above = node.attrs.above as number | null | undefined
-    if (above && drafts.length > start) drafts[start] = { ...drafts[start]!, above }
+    if (draft) drafts.push(draft)
   })
   const only = drafts[0]
   if (drafts.length === 1 && only?.type === 'text' && only.md === '' && only.role === 'p' && only.indent === 0 && !only.style) return []
   return drafts
 }
+
+/** One block of the editor's document as a draft. */
+function draftOf(node: PMNode): ChildDraft | undefined {
+  const id = node.attrs.id as string
+  let draft: ChildDraft
+  switch (node.type.name) {
+    case 'textBlock': {
+      const a = node.attrs as { role: string; indent: number; size: string | null; color: string | null; font: string | null; align: string | null; done: boolean }
+      const style = Object.fromEntries(
+        (['size', 'color', 'font', 'align'] as const).flatMap((key) => (a[key] === null ? [] : [[key, a[key]]])),
+      )
+      draft = {
+        id,
+        type: 'text',
+        role: a.role,
+        indent: a.indent,
+        md: fromRuns(runsOf(node)),
+        ...(Object.keys(style).length > 0 ? { style } : {}),
+        ...(a.role === 'todo' && a.done ? { done: true } : {}),
+      } as ChildDraft
+      break
+    }
+    case 'mathBlock':
+      draft = { id, type: 'math', tex: node.attrs.tex as string, ...(node.attrs.value === null ? {} : { value: node.attrs.value as string }) }
+      break
+    case 'imageBlock': {
+      const caption = fromRuns(runsOf(node))
+      draft = {
+        id,
+        type: 'image',
+        asset: node.attrs.asset as string,
+        ...(node.attrs.alt === null ? {} : { alt: node.attrs.alt as string }),
+        ...(caption === '' ? {} : { caption }),
+      }
+      break
+    }
+    case 'diagramBlock':
+      draft = { id, type: 'diagram', lang: 'mermaid', src: node.attrs.src as string }
+      break
+    case 'tableBlock':
+      draft = tableDraft(node)
+      break
+    default:
+      return undefined
+  }
+  const above = node.attrs.above as number | null | undefined
+  return above ? { ...draft, above } : draft
+}
+
+/** What keepForms gave for a draft, and the block it was given against: the same two give the same again. */
+const keptForms = new WeakMap<ChildDraft, { old: Block | undefined; kept: ChildDraft }>()
 
 /**
  * Keep core's own words for blocks that look the same. md can say one thing
@@ -160,19 +181,28 @@ export function draftsOf(doc: PMNode): ChildDraft[] {
 export function keepForms(drafts: readonly ChildDraft[], doc: Doc): ChildDraft[] {
   return drafts.map((draft) => {
     const old = doc.block.get(draft.id)
-    if (draft.type === 'text' && old?.type === 'text' && old.md !== draft.md) {
-      return sameRuns(toRuns(old.md), toRuns(draft.md)) ? { ...draft, md: old.md } : draft
-    }
-    if (draft.type === 'table' && old?.type === 'table') {
-      const rows = draft.rows.map((row, r) => row.map((md, c) => keepForm(old.rows[r]?.[c], md)))
-      const caption = draft.caption === undefined ? undefined : keepForm(old.caption, draft.caption)
-      return { ...draft, rows, ...(caption === undefined ? {} : { caption }) }
-    }
-    if (draft.type === 'image' && old?.type === 'image' && draft.caption !== undefined) {
-      return { ...draft, caption: keepForm(old.caption, draft.caption) }
-    }
-    return draft
+    const seen = keptForms.get(draft)
+    if (seen && seen.old === old) return seen.kept
+    const kept = keptForm(draft, old)
+    keptForms.set(draft, { old, kept })
+    return kept
   })
+}
+
+/** A draft with core's own words where they say the same as the editor's. */
+function keptForm(draft: ChildDraft, old: Block | undefined): ChildDraft {
+  if (draft.type === 'text' && old?.type === 'text' && old.md !== draft.md) {
+    return sameRuns(toRuns(old.md), toRuns(draft.md)) ? { ...draft, md: old.md } : draft
+  }
+  if (draft.type === 'table' && old?.type === 'table') {
+    const rows = draft.rows.map((row, r) => row.map((md, c) => keepForm(old.rows[r]?.[c], md)))
+    const caption = draft.caption === undefined ? undefined : keepForm(old.caption, draft.caption)
+    return { ...draft, rows, ...(caption === undefined ? {} : { caption }) }
+  }
+  if (draft.type === 'image' && old?.type === 'image' && draft.caption !== undefined) {
+    return { ...draft, caption: keepForm(old.caption, draft.caption) }
+  }
+  return draft
 }
 
 /** Core's words when the editor's say the same thing another way; else the editor's. */
