@@ -10,8 +10,13 @@ minimumReleaseAge: 10080
 # Security fixes for packages others bring (pnpm audit, 24 October 2026): Mermaid
 # cleans its drawings with DOMPurify, and 3.4.16 and older let some markup past it.
 overrides:
-  dompurify: ^3.4.17
+  # 8 December 2026: cross-spawn, which ESLint brings, before 7.1.1 could pass more than the program and its arguments
+  # to the shell on Windows; DOMPurify before 3.5.0 let a template expression come back when its output is read again;
+  # minimatch before 11.0.8 could take long over a long pattern, match more or less than an escaped one, and keep large
+  # patterns in memory.
+  cross-spawn: ^7.1.1
+  dompurify: ^3.5.0
   # 13 November 2026: KaTeX, which Mermaid brings for formulas in diagrams, before 0.18.2 let an earlier fault in a
   # page past its own limits; minimatch, which ESLint brings, before 11.0.1 could be held up by a crafted pattern.
   katex: ^0.18.2
-  minimatch: ^11.0.1
+  minimatch: ^11.0.8
