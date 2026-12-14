@@ -20,12 +20,12 @@ describe('a note started long', () => {
     expect(out.block.get(first(doc).free[0]!)).toMatchObject({ type: 'frame', page: out.pages[0] })
   })
 
-  it('is one endless sheet of dots, endless across, when it is a sketch, its paper A4 across', () => {
+  it('is one endless sheet of dots, endless across, when it is a sketch, its paper A4 upright', () => {
     const out = startAs(fresh(), 'sketch', true)
     expect(validateDoc(out)).toBe(out)
     expect(out).toMatchObject({ kind: 'sketch', view: 'seamless' })
     expect(out.pages).toHaveLength(1)
-    expect(first(out)).toMatchObject({ long: true, wide: true, w: 29700, h: 21000, bg: 'dots' })
+    expect(first(out)).toMatchObject({ long: true, wide: true, w: 21000, h: 29700, bg: 'dots' })
   })
 
   it('keeps its sheet through saving and opening, written as version 8', () => {
@@ -49,13 +49,13 @@ describe('a note started long', () => {
 })
 
 describe('a note started without the switch', () => {
-  it('keeps its pages: a text note shown as one sheet with no breaks, a sketch on A4 across', () => {
+  it('keeps its pages: a text note shown as one sheet with no breaks, a sketch on A4 upright', () => {
     const text = startAs(fresh(), 'text')
     expect(text).toMatchObject({ kind: 'text', view: 'seamless' })
     expect(isLong(first(text))).toBe(false)
     const sketch = startAs(fresh(), 'sketch')
     expect(isLong(first(sketch))).toBe(false)
-    expect(first(sketch)).toMatchObject({ w: 29700, h: 21000, bg: 'dots' })
+    expect(first(sketch)).toMatchObject({ w: 21000, h: 29700, bg: 'dots' })
     expect(toFiles(text)['doc.json']).not.toMatch(/"v": 8,/u)
   })
 })
