@@ -80,12 +80,15 @@ export function bodyOf(block: PlacedBlock): Box {
 
 /**
  * True when a thing lies on its page clear of the line to the next page: above the bottom margin (the top margin and
- * the writing area are one room), or wholly in the bottom margin.
+ * the writing area are one room), or wholly in the bottom margin. With `onPaper`, a note shown as pages, handwriting
+ * anywhere on its paper is where it belongs, the bottom margin too: the pen writes only on the paper, and what it wrote
+ * stays where it was written. Only what lies past the paper's edge goes elsewhere.
  */
-export function liesInOneBand(block: PlacedBlock, page: Pick<SizedPage, 'h'>): boolean {
+export function liesInOneBand(block: PlacedBlock, page: Pick<SizedPage, 'h'>, onPaper = false): boolean {
   const { y, h } = bodyOf(block)
-  const margin = marginOf(page)
   const bottom = y + h
+  if (onPaper && block.type === 'ink') return y >= 0 && bottom <= page.h
+  const margin = marginOf(page)
   return (y >= 0 && bottom <= page.h - margin) || (y >= page.h - margin && bottom <= page.h)
 }
 
@@ -384,6 +387,9 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
       if (!idTaken(work, id)) return id
     }
   }
+  // Shown as pages, each page is paper with gaps between: handwriting anywhere on it stays (liesInOneBand). Shown as one
+  // sheet with no page breaks, the lines between pages are hidden, and handwriting keeps clear of them.
+  const onPaper = doc.view !== 'seamless'
   let steps = 0
   for (let index = 0; index < work.pages.length && steps <= MOST_STEPS; index++) {
     for (;;) {
@@ -391,7 +397,7 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
       const wrong: PlacedBlock[] = []
       for (const id of page.free) {
         const block = work.block.get(id)
-        if (isPlacedBlock(block) && watch.has(id) && !liesInOneBand(block, page)) wrong.push(block)
+        if (isPlacedBlock(block) && watch.has(id) && !liesInOneBand(block, page, onPaper)) wrong.push(block)
       }
       if (wrong.length === 0 || ++steps > MOST_STEPS) break
       const up = wrong.filter(reachesUp)

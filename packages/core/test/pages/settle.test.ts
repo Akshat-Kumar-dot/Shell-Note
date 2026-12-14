@@ -1,6 +1,8 @@
 // Logical pages: what lies across a page's line moves whole to the next page's writing area, what is in its way
 // there moves down together, and only ink taller than a whole writing area is cut. A4 here: 210 × 297 mm, margins of
-// 20 mm, so the writing area runs from 20 mm (2000) to 277 mm (27700).
+// 20 mm, so the writing area runs from 20 mm (2000) to 277 mm (27700). The line is the bottom margin's when the note is
+// one sheet with no page breaks (the notes here, unless they say pages); shown as pages, handwriting anywhere on its
+// paper stays, and only the paper's edge counts for it.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
@@ -18,6 +20,7 @@ import {
   type Doc,
   type FreeBlock,
   type InkBlock,
+  type NoteView,
   type Page,
   type Stroke,
 } from '../../src/index.js'
@@ -47,11 +50,12 @@ const picture = (id: string, on: string, x: number, y: number, w: number, h: num
 
 const frame = (id: string, on: string, x: number, y: number, w: number, h: number): Block => ({ id, r: 0, type: 'frame', page: on, x, y, w, h, kids: [] })
 
-function note(pages: Page[], blocks: Block[]): Doc {
+function note(pages: Page[], blocks: Block[], view: NoteView = 'seamless'): Doc {
   const doc: Doc = {
     v: SCHEMA_VERSION,
     id: 'd1',
     title: 'Settling',
+    view,
     rev: 0,
     pages: pages.map((p) => p.id),
     page: Object.fromEntries(pages.map((p) => [p.id, { ...p, free: [] as string[] }])),
@@ -178,6 +182,25 @@ describe('a thing lying across a page line', () => {
   })
 })
 
+describe('a note shown as pages', () => {
+  it('leaves handwriting where it was written, the bottom margin too: nothing moves to the next page', () => {
+    const doc = note([page('p1'), page('p2')], [ink('w', 'p1', 3000, 27000, 4000, 1200), ink('low', 'p1', 9000, 28000, 3000, 1500)], 'pages')
+    expect(settle(doc, ['w', 'low'])).toEqual([])
+  })
+
+  it('moves handwriting past the paper’s foot, as typed text growing above may push it, whole to the next page', () => {
+    const doc = note([page('p1'), page('p2')], [ink('w', 'p1', 3000, 29000, 4000, 1200)], 'pages')
+    const { after } = settled(doc, ['w'])
+    expect(at(after, 'w')).toMatchObject({ page: 'p2', x: 3000, y: TOP })
+  })
+
+  it('still moves a picture lying across the bottom margin’s line', () => {
+    const doc = note([page('p1'), page('p2')], [picture('g', 'p1', 3000, 26000, 4000, 3000)], 'pages')
+    const { after } = settled(doc, ['g'])
+    expect(at(after, 'g')).toMatchObject({ page: 'p2', y: TOP })
+  })
+})
+
 describe('something taller than a whole writing area', () => {
   it('is cut at the line when it is ink, the two parts meeting at the same point', () => {
     const doc = note([page('p1'), page('p2')], [ink('t', 'p1', 3000, 5000, 400, 30000)])
@@ -246,15 +269,15 @@ describe('settling any note', () => {
     { w: 21590, h: 27940 },
   ]
   const thing = fc.record({ kind: fc.constantFrom('ink', 'ink', 'image', 'frame'), page: fc.nat(2), x: fc.integer({ min: 0, max: 15000 }), y: fc.integer({ min: -3000, max: 32000 }), w: fc.integer({ min: 100, max: 6000 }), h: fc.integer({ min: 100, max: 45000 }) })
-  const notes = fc.record({ size: fc.constantFrom(...SIZES), pages: fc.integer({ min: 1, max: 3 }), things: fc.array(thing, { minLength: 1, maxLength: 9 }) })
+  const notes = fc.record({ size: fc.constantFrom(...SIZES), pages: fc.integer({ min: 1, max: 3 }), things: fc.array(thing, { minLength: 1, maxLength: 9 }), view: fc.constantFrom<NoteView>('seamless', 'pages') })
 
-  const make = ({ size, pages, things }: { size: { w: number; h: number }; pages: number; things: { kind: string; page: number; x: number; y: number; w: number; h: number }[] }): Doc => {
+  const make = ({ size, pages, things, view }: { size: { w: number; h: number }; pages: number; things: { kind: string; page: number; x: number; y: number; w: number; h: number }[]; view: NoteView }): Doc => {
     const list = Array.from({ length: pages }, (_, i) => page(`p${i + 1}`, size))
     const blocks = things.map((t, i) => {
       const on = `p${Math.min(t.page, pages - 1) + 1}`
       return t.kind === 'ink' ? ink(`k${i}`, on, t.x, t.y, t.w, t.h) : t.kind === 'image' ? picture(`g${i}`, on, t.x, t.y, t.w, t.h) : frame(`f${i}`, on, t.x, Math.max(0, t.y), t.w, Math.min(t.h, 6000))
     })
-    return note(list, blocks)
+    return note(list, blocks, view)
   }
   const strict = (a: FreeBlock, b: FreeBlock): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -277,7 +300,7 @@ describe('settling any note', () => {
         for (const block of after.block.list()) if (block.type === 'ink') now += block.strokes.reduce((n, s) => n + s.pts.length, 0)
         expect(now).toBeGreaterThanOrEqual(before)
         // No line runs through anything placed.
-        for (const block of after.block.list()) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!))).toBe(true)
+        for (const block of after.block.list()) if (isPlacedBlock(block)) expect(liesInOneBand(block, sized(after.page[block.page]!), spec.view === 'pages')).toBe(true)
         // Nothing is put over something it was not over before, as it lay then.
         const free = after.block.list().filter((b): b is FreeBlock => 'page' in b)
         for (const a of free) {
