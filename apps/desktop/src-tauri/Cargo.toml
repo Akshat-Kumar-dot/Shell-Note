@@ -26,7 +26,7 @@ checks = []
 tauri = { version = "=2.12.3", features = [] }
 serde = { version = "1", features = ["derive"] }
 # What the VS Code companion writes (src/place.rs): the version Tauri already brings (MIT OR Apache-2.0).
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [target.'cfg(windows)'.dependencies]
 # Windows' own speech recognizer, for the AI box's microphone (src/speech.rs), and other programs' windows kept on a
