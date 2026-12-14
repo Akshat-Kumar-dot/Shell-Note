@@ -37,13 +37,15 @@ All notable changes to ShellNote are listed here. The format follows
 
 - A note says what it is for, Text, Sketch or Mixed, and how its pages show: one below another, or as one sheet with
   no page breaks. The pages are the same either way, so changing the view changes nothing in the note, and it prints as
-  its pages. Its size, A4, A5, A6 or Letter, and which way up, upright or across, are chosen in its menu, and what each
-  page holds is fitted to a new size. The note file is version 5 ([docs/file-format.md](docs/file-format.md)).
-- What is placed on a page (ink, a picture, a formula, a diagram) never lies across the line to the next page: a thing
-  that would moves whole to the top of the next page, with what touches it and the ink on its line, and what is in its
-  way there moves down together, just enough. Only ink taller than a whole page is cut at the line, its two parts
-  meeting exactly. Typed text flows on as before. One undo takes back the change and the move together, and the same
-  rule follows a change merged from another device.
+  its pages. Its size, A4, A5, A6 or Letter, always upright, is chosen in its menu, and what each page holds is fitted
+  to a new size. The note file is version 5 ([docs/file-format.md](docs/file-format.md)).
+- What is placed on a page (a picture, a formula, a diagram, and handwriting on a note shown with no page breaks) never
+  lies across the line to the next page: a thing that would moves whole to the top of the next page, with what touches
+  it and the ink on its line, and what is in its way there moves down together, just enough. Only ink taller than a
+  whole page is cut at the line, its two parts meeting exactly. On a note shown as pages, handwriting stays where you
+  wrote it, anywhere on its paper, the bottom margin too: only typed text growing above it can push it past the
+  paper's foot, and then it goes on to the next page. Typed text flows on as before. One undo takes back the change and
+  the move together, and the same rule follows a change merged from another device.
 - The note's own menu, at the end of the tabs: its kind, its pages, its paper, a cover picture of your own kept in the
   note's file, and Export: print it, or save it as a PDF from the print window, each page on its own sheet at its real
   size.
@@ -66,6 +68,21 @@ All notable changes to ShellNote are listed here. The format follows
   The address holds both notes, so a reload, Back and a link open the pair again. In a narrow window one note shows at
   a time, with a switch to the other on its head. Another browser tab shows both notes read-only while this one edits
   them.
+- A new note asks how its paper is laid out: A4 pages, one below another; A4, endless down, one sheet as wide as A4
+  that grows down as you write; or endless every way, one sheet that grows left, right and down as you write near its
+  edges. The way usual for the note's kind is marked, so Enter or one click makes the note: a text note endless down,
+  a sketch endless every way, a mixed note A4 pages. Escape makes no note, and a board is never asked. A note the AI
+  makes is laid out as its kind usually is.
+- An endless sheet is written on anywhere, its margins too, and nothing on it ever moves to another page. It prints on
+  A4, cut into pages as typed text is: a paragraph between two of its lines, and a line of handwriting on the page that
+  holds most of it, its foot in the bottom margin if need be, or whole on the next page when most of it lies past the
+  end or it would hang off the paper. A sheet wider than A4 prints at one size, its farthest left and right across
+  the paper and everything else in its place. A note with an endless sheet is file version 8
+  ([docs/file-format.md](docs/file-format.md)).
+- The note's menu, Page, shows a note four ways: Pages, No page breaks (One growing sheet for a sketch), Endless down,
+  and Endless every way. An endless note made pages is cut exactly as it prints, made smaller to fit when it is wider
+  than its paper; pages made endless go one below another with nothing on them moved. Each is one change, which Undo
+  takes back; the commands `note.endless` and `note.across` do the same.
 
 ### Changed
 
@@ -94,6 +111,14 @@ All notable changes to ShellNote are listed here. The format follows
 - What the stroke recorder is for, and the way to it, are in the pen's settings, under Your hand.
 - The AI's box in the panel beside the note: Ask, Table, Flowchart and Summarise above it, a picture's clip and the send
   button on its line, and the model in use named in the panel's head.
+- Pages are upright only, A4, A5, A6 or Letter: the menu's Which way up is gone. A note made across before keeps its
+  pages until a size is chosen, which turns them upright, each keeping its size.
+- The pen writes only on the paper. On a note shown as pages, a stroke goes to the page that holds most of it, and
+  what lies past that page's paper is dropped; what you write on the paper stays where you wrote it. On an endless
+  sheet only its top is an edge.
+- The pen's switches that change your ink by themselves start off: lines and arrows, shapes, tidy handwriting (the
+  Tidy button still tidies when you press it), symbols, and scratch out. Smoothing, pressure and fingers stay as they
+  were, and a switch you changed yourself stays as you set it.
 
 ### Security
 
@@ -134,3 +159,5 @@ All notable changes to ShellNote are listed here. The format follows
 - Every open-source package the app is built on now has its licence notice shipped with the app, not only a few.
 - The window no longer gains a scrollbar, and its content no longer jumps sideways, for the moment a note's diagram is
   being drawn.
+- The pen no longer slows down on a page scribbled on and on: a new stroke is drawn without drawing again all the
+  handwriting already there.

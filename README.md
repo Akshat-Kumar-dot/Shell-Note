@@ -18,11 +18,16 @@ notes on your own device.
 - Editing that feels like a word processor: fonts, colours, sizes, a table grid, and a Select box you drag over any
   part of a page, like a snipping tool.
 - Add a page anywhere, between two pages or at the end, and delete one, with Undo.
+- Your choice of paper for each new note: A4 pages, one A4 sheet that grows down as you write, or one sheet that grows
+  every way, left, right and down. An endless sheet is written on anywhere and prints on A4, each line whole on a page,
+  a sheet wider than A4 made smaller to fit. Change it any time in the note's menu, with Undo.
 
 **A pen that keeps up**
-- Smooth ink with pressure, drawn as fast as the pen moves.
-- Lines, shapes and arrows straightened when you hold the pen or lift it; a quick scribble over a word deletes it.
-- Handwriting tidied as you write: words levelled onto their line and evenly spaced, each change its own undo step.
+- Smooth ink with pressure, drawn as fast as the pen moves, however much is already on the page.
+- The pen writes only on the paper, and what you write stays where you wrote it.
+- In the pen's settings, if you want them: lines, shapes and arrows straightened when you hold the pen or lift it; a
+  quick scribble over a word to delete it; handwriting tidied as you write, words levelled onto their line and evenly
+  spaced, each change its own undo step. They start off, and the Tidy button tidies whenever you press it.
 - An eraser for whole strokes or just the part it passes over, and a pen that learns how you draw.
 
 **Boards**

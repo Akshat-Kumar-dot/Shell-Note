@@ -50,7 +50,7 @@ Anything else inside a zip is skipped and never read.
 | `cover` | From version 5, and only when set: the hash of the note's cover picture, one of its own assets. |
 | `rev` | Goes up by one with each change. Edits from an AI or MCP name the `rev` they were based on. |
 | `pages` | Page order. |
-| `page` | Each page: size in units of 0.01 mm (A4 is 21000 × 29700), background, and `free`, its free blocks from back to front. A board's one page has `"endless": true` in place of a size (see Boards). |
+| `page` | Each page: size in units of 0.01 mm (A4 is 21000 × 29700), background, and `free`, its free blocks from back to front. A board's one page has `"endless": true` in place of a size (see Boards). From version 8, a note may be one endless sheet: its one page has `"long": true`, and its size is the paper it prints on (see Endless sheets). |
 | `asset` | Metadata of each image, keyed by content hash. |
 | `rules` | The user's notebook rules, one short line each. |
 | `pen` | From version 3, and only when the note sets any: the pen switches this note sets for itself, over each person's own defaults (see Ink). |
@@ -67,7 +67,9 @@ together, just enough; a page like the last is added at the end when needed. Onl
 is cut at the line, the point where a stroke crosses kept in both parts. Typed text flows into a continuation frame on
 the next page instead. This is `settle` in [packages/core/src/pages/settle.ts](../packages/core/src/pages/settle.ts),
 which also runs after two versions of a note are merged. So the seamless view can fold the margins between two pages
-away and show everything whole, and printing cuts nothing.
+away and show everything whole, and printing cuts nothing. On a note shown as pages, ink anywhere on its paper, the
+bottom margin too, is where it belongs: the pen writes only on the paper, and its ink stays where it was written. Only
+ink pushed past the paper's foot, by typed text growing above it, moves on to the next page.
 
 ## pages/&lt;pageId&gt;.json
 
@@ -135,9 +137,11 @@ An empty caption is removed rather than stored as `""`.
 | 4 | 25 October 2026 | Other programs written beside: `programs` on the document, each with its file and title and the words of each place seen; a stroke may keep its moment beside one (`pm`: which program, when, its place, and a small picture). Nothing in version 3 changes meaning. |
 | 5 | 15 November 2026 | A note may say what it is for (`kind`), how its pages are shown (`view`) and which picture is its cover (`cover`). A note without them is a mixed note shown as pages, as before. Nothing in version 4 changes meaning. |
 | 6 | 16 November 2026 | The board: a kind of note with one endless page; `node` blocks, each with the nodes it points to (`to`); ink that belongs to a node (`on`). Nothing in version 5 changes meaning. |
+| 7 | 28 November 2026 | A board's areas: `area` blocks, each a named rectangle on the board's page that prints as one page (see Boards). Nothing in version 6 changes meaning. |
+| 8 | 6 December 2026 | A note's one endless sheet: a long page (`long`, and `wide` for one that grows every way), `break` blocks where a new page starts, and `above` on a block in a frame (see Endless sheets). Nothing in version 7 changes meaning. |
 | 2 | 10 October 2026 | Words may be underlined, `[words]{.underline}`; written small below or above the line, `H[2]{.sub}O`, `x[2]{.sup}`; or given a size or font of their own, `[words]{size=l}`, `[words]{font=lora}` (Pandoc's span form). A table may hold its column widths, its width and its look (`cols`, `width`, `look`). |
 
-Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)); it is saved in the current version. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
+Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
 
 ## Words on a block
 
@@ -197,6 +201,36 @@ A link is kept on the node it leaves, so it has no id of its own: it is named by
 No operation is special to a board. A node is added, moved and removed like any block placed on a page; its words are spliced like a paragraph's; a link is made or taken away by an `update` of its node's `to`. Removing a node also takes the links other nodes had to it and the ink written on it, and undo puts them back.
 
 An ink block on a board may hold `on`, the id of the node it was written on: it moves with that node and goes when the node does. Everything else on a board is a block as on any page: a box of text is a frame with its paragraphs, a drawing is ink, a picture is a picture.
+
+From version 7, a board may hold areas, each a named rectangle that prints as one page:
+
+```json
+"a1": {"id":"a1","r":5,"type":"area","page":"p1","x":-2000,"y":-1000,"w":30000,"h":21000,"name":"Week 1"}
+```
+
+An area holds nothing and joins nothing: what lies inside it is what it prints, and moving it never moves that. Its `name` is one line of at most 80 characters, and it has a width and a height.
+
+## Endless sheets
+
+From version 8, a note may be one endless sheet in place of its pages. Its one page is long:
+
+```json
+"p1": {"id":"p1","w":21000,"h":29700,"bg":"blank","free":["f1","k1"],"long":true}
+```
+
+A long page's `w` and `h` are the paper it prints on, never its size on the screen: it is drawn as long as what lies on it, with room below to go on writing, and never shorter than its paper. With `"wide": true` as well, it grows every way: as wide as what lies on it, with room beside the furthest left and the furthest right, and a block may lie left of the paper's edge, below zero. Only a note's one page is long, nothing on it ever moves to another page, and a frame on it never continues on another (`next`).
+
+Its pages are worked out from it whenever they are wanted, to print it or to make it pages again, and are never stored. Each page ends where its paper does, or higher, so that nothing lies across its end: a paragraph is cut between two of its lines, a line of handwriting goes on the page that holds most of it, and only what is taller than a page is cut. A sheet wider than its paper prints at one size, its furthest left and right across the paper (`cutPages` in [packages/core/src/pages/cut.ts](../packages/core/src/pages/cut.ts)).
+
+A `break` block starts a new page at its height, on paper of another size or style when it gives one:
+
+```json
+"b2": {"id":"b2","r":7,"type":"break","page":"p1","x":0,"y":27700,"w":21000,"h":0,"paper":{"w":14800,"h":21000},"bg":"ruled"}
+```
+
+A break shows nothing on the sheet. It lies across it at its height (`x` 0, `h` 0), so it moves down with what lies below a text that grows. `above`, on a block in a frame, is room kept above that block, as where a page's foot was when a note's pages were joined into one sheet.
+
+A note of pages becomes one sheet with its pages one below another and nothing on them moved: the empty margins between two pages go, a text that ran from one page to the next becomes one text, and a page that began afresh starts with a break (`joinPages`). A sheet made pages again is cut as it prints (`splitLong`). Either is one change of the note.
 
 ## Ink
 
