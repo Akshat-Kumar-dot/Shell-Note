@@ -2,7 +2,9 @@
 // diagram) lies on its page clear of the line to the next: above the bottom margin (a page's top margin and its
 // writing area are one room, to write in anywhere), or wholly in the bottom margin. So the line between two pages
 // never runs through anything: the seamless view, which folds the margins between two pages away, shows each thing
-// whole (a margin that holds something is shown), and printing cuts nothing.
+// whole (a margin that holds something is shown), and printing cuts nothing. On a note shown as pages, ink anywhere on
+// its paper, the bottom margin too, is where it belongs (liesInOneBand): the pen writes only on the paper, and its ink
+// stays where it was written, unless typed text growing above pushes it past the paper's foot.
 //
 // A thing that would lie across the line moves, whole, onto the next page's writing area, or down onto its own
 // page's when it reaches over the page's top edge. What touches it goes with it, and ink on its line of writing, so a word keeps its line
