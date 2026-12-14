@@ -15,7 +15,8 @@
 //   from the side named `first`.
 // Which side is `first` must be the same on every device, so the same two
 // versions merge into the same note wherever it is done.
-import { isEndless, MAX_LINKS, type Block, type Doc, type Frame, type Id, type Link, type Page } from '../schema/doc.js'
+import { isEndless, isLong, MAX_LINKS, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage } from '../schema/doc.js'
+import { MARGIN } from '../units.js'
 import { has } from '../util.js'
 import { same, sameBlock, stable } from './diff.js'
 import { mergeList, mergeText } from './text.js'
@@ -328,6 +329,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   // A note keeps a page: the first side's first, should every page have gone.
   if (Object.keys(page).length === 0) page[W.pages[0]!] = { ...W.page[W.pages[0]!]!, free: [] }
   const pages = orderOf(W.pages, L.pages, base?.pages, new Set(Object.keys(page)))
+  keepLongRules(page, pages, block)
 
   // What lies on each page and sits in each frame, in order, with each copy after its block.
   const withCopies = (list: Id[]): Id[] => {
@@ -452,6 +454,53 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     ...(programs.length > 0 ? { programs } : {}),
   }
   return { doc, twice: copies.map((made) => made.copy.id) }
+}
+
+/**
+ * The rules of a note's long page (apply's checkBoard), kept where one version made the note one long page, or made it
+ * pages again, while the other was changed apart. A long page is the note's only page: a page the other kept goes onto
+ * it, its things as far below the page break of its id as they lay below its top margin; with no such break, below
+ * all that is on it, after a break of the page's id, as joining pages makes one. A text on it continues in no other.
+ * A page break, and room kept above a block, belong to a long page only.
+ */
+function keepLongRules(page: Record<Id, Page>, pages: Id[], block: Record<Id, Block>): void {
+  const longId = pages.find((id) => isLong(page[id]))
+  if (longId === undefined) {
+    for (const kept of Object.values(block)) {
+      if (kept.type === 'break') delete block[kept.id]
+      else if ('parent' in kept && kept.above !== undefined) {
+        const out: Fields = { ...kept }
+        delete out.above
+        block[kept.id] = out as Block
+      }
+    }
+    return
+  }
+  const long = page[longId] as SizedPage
+  let foot = 0
+  for (const kept of Object.values(block)) if ('page' in kept && kept.page === longId) foot = Math.max(foot, kept.y + kept.h)
+  for (const id of pages) {
+    if (id === longId) continue
+    const other = page[id] as SizedPage
+    const mark = block[id] ?? { id, r: 0, type: 'break', page: longId, x: 0, y: foot, w: other.w, h: 0, ...(other.w !== long.w || other.h !== long.h ? { paper: { w: other.w, h: other.h } } : {}), ...(other.bg !== long.bg ? { bg: other.bg } : {}) }
+    block[id] = mark
+    const at = mark.type === 'break' ? mark.y : foot
+    const margin = Math.min(MARGIN, Math.floor(other.h / 4))
+    for (const kept of Object.values(block)) {
+      if (!('page' in kept) || kept.page !== id) continue
+      const y = at + kept.y - margin
+      block[kept.id] = { ...kept, page: longId, y } as Block
+      foot = Math.max(foot, y + kept.h)
+    }
+    delete page[id]
+  }
+  pages.splice(0, pages.length, longId)
+  for (const kept of Object.values(block)) {
+    if (kept.type !== 'frame' || kept.next === undefined) continue
+    const out: Fields = { ...kept }
+    delete out.next
+    block[kept.id] = out as Block
+  }
 }
 
 /** How far down and right the copy of a block on a page lies from it: 5 mm, in units of 0.01 mm. */

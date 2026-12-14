@@ -4,7 +4,8 @@
 // 20 mm, so page 1 takes the long page's first 277 mm, and page 2 begins 20 mm down its paper.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, become, cutPages, estimatedLines, isLong, joinPages, SCHEMA_VERSION, splitLong, validateDoc, type Block, type ChildBlock, type Doc, type Frame, type InkBlock, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
+import { apply, become, cutPages, estimatedLines, isLong, joinPages, merge, SCHEMA_VERSION, settleMerged, splitLong, validateDoc, type Block, type ChildBlock, type Doc, type Frame, type InkBlock, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
+import { content } from '../helpers.js'
 import { Namer, planTransaction, transactions, type Seed } from '../arbitraries.js'
 import { EMPTY, MIXED, PHYSICS } from '../fixtures/index.js'
 
@@ -185,6 +186,25 @@ describe('long notes made pages, at random', () => {
         expect(splitLong(doc, lines)).toEqual(pages)
       }),
       { numRuns: 150 },
+    )
+  })
+
+  it('merges with a version changed apart, made pages on one device or joined into one long page, into one valid note on both', () => {
+    /** The merge as each device does it: both get the same note, and each reaches it, settled, through apply(). */
+    const both = (base: Doc, laptop: Doc, phone: Doc): void => {
+      const onLaptop = merge(laptop, phone, { base, first: 'mine' }).doc
+      const onPhone = merge(phone, laptop, { base, first: 'theirs' }).doc
+      expect(content(onPhone)).toEqual(content({ ...onLaptop, rev: onPhone.rev }))
+      validateDoc(become(laptop, settleMerged(laptop, onLaptop)).doc)
+      validateDoc(become(phone, settleMerged(phone, onPhone)).doc)
+    }
+    fc.assert(
+      fc.property(fc.constantFrom(MIXED, PHYSICS), transactions, (start, plan) => {
+        const long = joinPages(start)
+        both(long, become(long, splitLong(long, estimatedLines(long))).doc, edited(new Namer('y'), long, plan))
+        both(start, become(start, long).doc, edited(new Namer('y'), start, plan))
+      }),
+      { numRuns: 100 },
     )
   })
 })
