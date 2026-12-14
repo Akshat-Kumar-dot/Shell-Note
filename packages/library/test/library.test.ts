@@ -35,19 +35,28 @@ describe('new notes and folders', () => {
     expect(file.lineage?.seen).toEqual({ [file.lineage!.by]: 0 })
   })
 
-  it('starts a text note or a sketch as one endless sheet when asked (the endless sheet’s switch), so in its file too', async () => {
+  it('starts a note with its paper laid out as asked, or as its kind’s is: a text note endless down, a sketch every way, so in its file too', async () => {
     const { on } = await started()
-    const text = await on.library.newNote(null, undefined, 'text', true)
-    const sketch = await on.library.newNote(null, undefined, 'sketch', true)
-    const mixed = await on.library.newNote(null, undefined, 'mixed', true)
+    const text = await on.library.newNote(null, undefined, 'text')
+    const sketch = await on.library.newNote(null, undefined, 'sketch')
+    const mixed = await on.library.newNote(null, undefined, 'mixed')
+    const pages = await on.library.newNote(null, undefined, 'text', 'pages')
+    const wide = await on.library.newNote(null, undefined, 'mixed', 'endless every way')
+    const plain = await on.library.newNote(null, undefined, undefined, 'endless down')
+    const opened = async (id: string) => (await on.library.open(id)).doc
     const sheet = async (id: string) => {
-      const { doc } = await on.library.open(id)
+      const doc = await opened(id)
       return doc.page[doc.pages[0]!]!
     }
     expect(await sheet(text.id)).toMatchObject({ long: true })
     expect(await sheet(text.id)).not.toHaveProperty('wide')
     expect(await sheet(sketch.id)).toMatchObject({ long: true, wide: true, bg: 'dots' })
     expect(await sheet(mixed.id)).not.toHaveProperty('long')
+    expect(await sheet(pages.id)).not.toHaveProperty('long')
+    expect(await opened(pages.id)).toMatchObject({ kind: 'text' })
+    expect(await sheet(wide.id)).toMatchObject({ long: true, wide: true, bg: 'blank' })
+    expect(await sheet(plain.id)).toMatchObject({ long: true })
+    expect(await opened(plain.id)).not.toHaveProperty('kind')
     const file = unpack(on.folder.peek(`${text.title}.shellnote`)!)
     expect(file.doc.page[file.doc.pages[0]!]).toMatchObject({ long: true })
   })
