@@ -50,6 +50,20 @@ describe('the size a long page is drawn at', () => {
     expect(sizeOf(long([pageBreak('k1', 3000)], { wide: true }))).toEqual({ w: 21000, h: 29700 })
   })
 
+  it('grows left too when endless across, keeping as much room left of the furthest left thing, and never up', () => {
+    const full = (doc: Doc) => drawnSize(doc, doc.page[doc.pages[0]!] as SizedPage)
+    // Nothing near the left edge: the sheet begins at the paper's edge.
+    expect(full(long([], { wide: true })).left).toBeUndefined()
+    expect(full(long([ink('a1', 8000, 5000, 4000, 1000)], { wide: true })).left).toBeUndefined()
+    // A text at the left margin: 70 mm of room left of it, 50 mm past the paper's edge, as on the right.
+    expect(full(long([frame('f1', 2000, 3000)], { wide: true }))).toEqual({ w: 26000, h: 29700, left: -5000 })
+    // Written 100 mm left of the paper: 70 mm more beyond it.
+    expect(full(long([ink('a1', -10000, 5000, 4000, 1000)], { wide: true }))).toEqual({ w: 21000, h: 29700, left: -17000 })
+    // As wide as its paper, no room is kept, but nothing lying past the left edge is hidden.
+    expect(full(long([frame('f1', 2000, 3000)])).left).toBeUndefined()
+    expect(full(long([ink('a1', -3000, 5000, 4000, 1000)]))).toEqual({ w: 21000, h: 29700, left: -3000 })
+  })
+
   it('takes its room from the paper: A4 across keeps 70 mm below and 99 mm to the right', () => {
     const doc = long([ink('a1', 3000, 20000, 30000, 1000)], { w: 29700, h: 21000, wide: true })
     expect(sizeOf(doc)).toEqual({ w: 42900, h: 28000 })
