@@ -4362,7 +4362,13 @@ button.nw-ai-instant:hover {
   visibility: hidden;
   pointer-events: none;
 }
-/* A long note's page: its part of the long page, below its top margin, cut off where the next page begins. */
+/* A long note's page on its paper: the long page's part on it may be drawn larger and made smaller (the cut's fit). */
+.nw-print-page {
+  position: relative;
+  overflow: hidden;
+}
+/* A long note's page: its part of the long page, below its top margin, cut off where the next page begins; handwriting
+   kept whole on the page (data-over) cut off only at the paper's foot. */
 .nw-print-part {
   position: absolute;
   left: 0;
@@ -4384,7 +4390,7 @@ button.nw-ai-instant:hover {
 }
 /* Ruled lines, squares and dots on a long note's page as they lay on the long page, under what was written on them. */
 .nw-page[data-shift] {
-  background-position: 0 var(--nw-shift, 0);
+  background-position: var(--nw-shift-x, 0) var(--nw-shift, 0);
 }
 .nw-page[data-shift][data-bg='ruled'] {
   background-size: 100% 8mm;

@@ -351,6 +351,27 @@ test('handwriting where page 1 would end prints at the top of page 2, and what l
   expect((await inks(page))[0]).toEqual(ink)
 })
 
+test('handwriting most of which lies above where page 1 would end prints whole on page 1, into its bottom margin', async ({ page }) => {
+  await open(page)
+  await chooseTool(page, 'pen')
+  // In the left margin, from some 272 to 278 mm: across 277 mm, where page 1's writing area ends, most of it above.
+  await write(page, wave(5, 275, 12))
+  await expect.poll(async () => (await inks(page)).length).toBe(1)
+  const [ink] = await inks(page)
+  const ys = ink!.strokes.flatMap((stroke) => stroke.pts.filter((_, i) => i % 3 === 1).map((y) => (ink!.y + y) / 100))
+  expect(Math.min(...ys)).toBeLessThan(277)
+  expect(Math.max(...ys)).toBeGreaterThan(277)
+  expect((277 - Math.min(...ys)) * 2).toBeGreaterThan(Math.max(...ys) - Math.min(...ys))
+  const pages = await printed(page)
+  expect(pages).toHaveLength(2)
+  // Page 1 ends where its writing area does, and prints the handwriting whole, its foot in the bottom margin.
+  expect(pages[0]!.bottom).toBeCloseTo(277, 0)
+  expect(pages[0]!.inks).toHaveLength(1)
+  expect(pages[0]!.inks[0]!.bottom).toBeGreaterThan(277.5)
+  // Page 2 does not print it again.
+  expect(pages[1]!.inks).toHaveLength(0)
+})
+
 test('a paragraph across where page 1 would end prints between two of its lines, two or more on each page', async ({ page }) => {
   await open(page)
   // Page 1's last line, written on until it runs some lines past where page 1's writing area ends.
@@ -375,7 +396,7 @@ test('a paragraph across where page 1 would end prints between two of its lines,
   expect(pages[1]!.from).toBeLessThanOrEqual(277)
 })
 
-test('endless across: a page prints as wide as what lies on it, printed and as a PDF; the others as wide as the paper', async ({ page }) => {
+test('endless across: the whole note prints on A4 at one size, its farthest left and right across the paper, printed and as a PDF', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: 'This note', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
@@ -389,21 +410,31 @@ test('endless across: a page prints as wide as what lies on it, printed and as a
   // How far the handwriting itself reaches, in millimetres.
   const wide = Math.max(...(await inks(page)).flatMap((ink) => ink.strokes.flatMap((stroke) => stroke.pts.filter((_, i) => i % 3 === 0).map((x) => (ink.x + x) / 100))))
   expect(wide).toBeGreaterThan(360)
+  // From the text's left edge, 20 mm in, to the timeline's end, a margin beside each, made as small as A4 is wide:
+  // each page takes as much more of the sheet, so the note's two pages of words and the timeline go on one.
   const pages = await printed(page)
-  expect(pages).toHaveLength(2)
-  // Page 1 as wide as the timeline reaches, and its margin; page 2, with only the text on it, as the paper.
-  expect(pages[0]!.w).toBeCloseTo(wide + 20, 0)
-  expect(pages[1]!.w).toBeCloseTo(210, 1)
-  for (const sheet of pages) expect(sheet.h).toBeCloseTo(297, 1)
-  // Each names its size for the printer, and the PDF has each page at it.
+  expect(pages).toHaveLength(1)
+  expect(pages[0]!.w).toBeCloseTo(210, 1)
+  expect(pages[0]!.h).toBeCloseTo(297, 1)
+  const fit = 210 / (wide + 20)
+  const shown = await page.locator('.nw-print').evaluate((print) => {
+    const mm = (px: number): number => (px * 25.4) / 96
+    const sheet = print.querySelector<HTMLElement>('.nw-print-page > .nw-page')!.getBoundingClientRect()
+    const column = print.querySelector<HTMLElement>('.nw-print-page .nw-frame')!.getBoundingClientRect()
+    const inks = [...print.querySelectorAll<SVGPathElement>('.nw-print-page [data-free="ink"] path')].map((el) => el.getBoundingClientRect())
+    return { width: mm(column.width), left: mm(column.left - sheet.left), right: Math.max(...inks.map((box) => mm(box.right - sheet.left))) }
+  })
+  // The text as much smaller, from the paper's margin as much smaller; the timeline's end inside the paper's edge.
+  expect(shown.width).toBeCloseTo(170 * fit, 0)
+  expect(shown.left).toBeCloseTo(20 * fit, 0)
+  expect(shown.right).toBeLessThan(210)
+  expect(shown.right).toBeGreaterThan(210 - 20 * fit - 2)
+  // It names A4 for the printer, and the PDF has the page at it.
   const named = [...(await page.locator('.nw-print style').textContent())!.matchAll(/size: ([\d.]+)mm ([\d.]+)mm/gu)].map(([, w, h]) => [Number(w), Number(h)])
-  expect(named).toHaveLength(2)
-  expect(named.some(([w, h]) => Math.abs(w! - pages[0]!.w) < 0.05 && h === 297)).toBe(true)
-  expect(named.some(([w, h]) => w === 210 && h === 297)).toBe(true)
+  expect(named).toEqual([[210, 297]])
   const sizes = pdfPages(await page.pdf({ preferCSSPageSize: true }))
-  expect(sizes).toHaveLength(2)
-  expect(Math.abs(sizes[0]!.w - pages[0]!.w)).toBeLessThan(0.6)
-  expect(Math.abs(sizes[1]!.w - 210)).toBeLessThan(0.6)
+  expect(sizes).toHaveLength(1)
+  expect(Math.abs(sizes[0]!.w - 210)).toBeLessThan(0.6)
 })
 
 /** A new note of a kind from the library's New menu, open: its first page as the note has it, then back to the library. */

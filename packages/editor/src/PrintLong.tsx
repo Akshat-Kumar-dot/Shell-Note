@@ -5,8 +5,11 @@
 // paper's top: the long page begins with that margin), and nothing below where it ends. What lay in the side margins
 // prints there; what lay where one page meets the next begins the next. A text runs on from page to page between two
 // of its lines: each page draws only the blocks that reach into its part, each where it lay in the text, so a long
-// note costs about what it holds to print, not its pages times that. Ruled lines, squares and dots lie on paper as they
-// lay on the long page, under what was written on them.
+// note costs about what it holds to print, not its pages times that. Handwriting the page rule keeps whole on a page
+// though it reaches past the page's end prints there whole, into the bottom margin, and on no other page. Ruled lines,
+// squares and dots lie on paper as they lay on the long page, under what was written on them. When something lies past
+// the paper's sides, the whole note prints at one smaller size (the cut's fit): each page shows its part of the long
+// page made smaller by that much, moved across as the cut says, on paper of its own size.
 import { bodyOf, cutPages, isPlacedBlock, listNumbering, type ChildBlock, type CutPage, type Doc, type FreeBlock, type Frame, type Id, type ListMark, type SizedPage } from '@shellnote/core'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -86,6 +89,11 @@ export function LongPages({ doc, long, assets, heading, onReady }: LongPagesProp
     )
   }
 
+  // Handwriting printed whole on one page, drawn on no other.
+  const overOn = new Map<Id, number>()
+  done.pages.forEach((page, i) => {
+    for (const id of page.over ?? []) overOn.set(id, i)
+  })
   const marks = new Map<Id, ListMark>()
   for (const id of long.free) {
     const block = doc.block.get(id)
@@ -100,24 +108,50 @@ export function LongPages({ doc, long, assets, heading, onReady }: LongPagesProp
   return createPortal(
     <div className="nw-print" ref={root} aria-hidden>
       <style>{sizeRules(done.pages)}</style>
-      {done.pages.map((page, i) => (
-        <div key={i} className="nw-print-page" style={{ page: sizeName(page.w, page.h) }}>
-          <div
-            className="nw-page"
-            data-page={long.id}
-            data-bg={page.bg}
-            data-shift=""
-            style={{ width: mm(page.w), height: mm(page.h), '--nw-shift': mm((((page.top - page.from) % PATTERN) + PATTERN) % PATTERN) } as CSSProperties}
-          >
-            <div className="nw-print-part" style={{ top: mm(page.top), width: mm(page.w), height: mm(page.to - page.from) }}>
-              <div className="nw-print-long" style={{ top: mm(-page.from) }}>
-                {long.free.map((id) => partOf(doc, id, page, assets, done.texts, marks))}
+      {done.pages.map((page, i) => {
+        // The page's paper, and the long page's part on it: as it lies, or made smaller by the fit and moved across.
+        const fit = page.fit ?? 1
+        const left = page.left ?? 0
+        const w = page.w / fit
+        const h = page.h / fit
+        const over = page.over ?? []
+        return (
+          <div key={i} className="nw-print-page" style={{ page: sizeName(page.w, page.h), width: mm(page.w), height: mm(page.h) }}>
+            <div
+              className="nw-page"
+              data-page={long.id}
+              data-bg={page.bg}
+              data-shift=""
+              style={
+                {
+                  width: mm(w),
+                  height: mm(h),
+                  ...(fit === 1 ? {} : { transform: `scale(${fit})`, transformOrigin: '0 0' }),
+                  '--nw-shift': mm((((page.top - page.from) % PATTERN) + PATTERN) % PATTERN),
+                  '--nw-shift-x': mm(((-left % PATTERN) + PATTERN) % PATTERN),
+                } as CSSProperties
+              }
+            >
+              <div className="nw-print-part" style={{ top: mm(page.top), width: mm(w), height: mm(page.to - page.from) }}>
+                <div className="nw-print-long" style={{ top: mm(-page.from), left: mm(-left) }}>
+                  {long.free.map((id) => (overOn.has(id) ? null : partOf(doc, id, page, assets, done.texts, marks)))}
+                </div>
               </div>
+              {over.length > 0 ? (
+                <div className="nw-print-part" data-over="" style={{ top: mm(page.top), width: mm(w), height: mm(h - page.top) }}>
+                  <div className="nw-print-long" style={{ top: mm(-page.from), left: mm(-left) }}>
+                    {over.map((id) => {
+                      const block = doc.block.get(id)
+                      return block && 'page' in block ? <FreeView key={id} block={block} doc={doc} assets={assets} /> : null
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              {i === 0 && doc.kind === 'text' && heading !== undefined ? <TitleHead doc={doc} line={heading} editable={false} /> : null}
             </div>
-            {i === 0 && doc.kind === 'text' && heading !== undefined ? <TitleHead doc={doc} line={heading} editable={false} /> : null}
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>,
     document.body,
   )
