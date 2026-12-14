@@ -66,6 +66,65 @@ test('the pen writes a stroke as one undo step, in a new ink block in front', as
   await expect.poll(async () => (await added(page, before)).length).toBe(0)
 })
 
+/** Every ink block of the note, with where it lies: its page and its corner. */
+const placedInks = (page: Page): Promise<(Ink & { page: string; x: number; y: number })[]> =>
+  page.evaluate(() => window.__shellnote!.doc.block.list().filter((block) => block.type === 'ink') as unknown as (Ink & { page: string; x: number; y: number })[])
+/** The box of a block's ink on its page, in hundredths of a millimetre. */
+const reach = (ink: { x: number; y: number; strokes: { pts: number[] }[] }): { left: number; top: number; right: number; bottom: number } => {
+  const xs = ink.strokes.flatMap((s) => s.pts.filter((_, i) => i % 3 === 0)).map((x) => ink.x + x)
+  const ys = ink.strokes.flatMap((s) => s.pts.filter((_, i) => i % 3 === 1)).map((y) => ink.y + y)
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
+
+test('the pen writes only on the paper: past an edge nothing is kept, and writing low on a page stays there', async ({ page }) => {
+  await start(page)
+  const before = await placedInks(page)
+  const fresh = async (): Promise<(Ink & { page: string; x: number; y: number })[]> => (await placedInks(page)).filter((ink) => !before.some((old) => old.id === ink.id))
+  await chooseTool(page, 'pen')
+  // Carried off the right side: kept up to the paper's edge, the rest dropped, nothing moved in.
+  await write(page, wave(185, 100, 40))
+  await expect.poll(async () => (await fresh()).length).toBe(1)
+  const [right] = await fresh()
+  expect(right!.page).toBe('w1')
+  expect(reach(right!).right).toBeLessThanOrEqual(21000)
+  expect(reach(right!).right).toBeGreaterThan(20900)
+  expect(reach(right!).left).toBeLessThan(18600)
+  // Written in the bottom margin: it stays on its page, where it was written. (The page's foot scrolled into view.)
+  const { x, y } = await at(page, 100, 150)
+  await page.mouse.move(x, y)
+  await page.mouse.wheel(0, 500)
+  await expect.poll(async () => (await at(page, 0, 300)).y).toBeLessThan(1000)
+  await write(page, wave(40, 287, 50))
+  await expect.poll(async () => (await fresh()).length).toBe(2)
+  const low = (await fresh()).find((ink) => ink.id !== right!.id)!
+  expect(low.page).toBe('w1')
+  expect(reach(low).top).toBeGreaterThan(28000)
+  expect(reach(low).bottom).toBeLessThanOrEqual(29700)
+  // Down past the page's foot, across the gap and onto the next page: the page holding most of it keeps it, to its edge.
+  await write(page, Array.from({ length: 21 }, (_, i): [number, number] => [120 + 3 * Math.sin(i / 2), 288 + i]))
+  await expect.poll(async () => (await fresh()).length).toBe(3)
+  const across = (await fresh()).find((ink) => ink.id !== right!.id && ink.id !== low.id)!
+  expect(across.page).toBe('w1')
+  expect(reach(across).bottom).toBe(29700)
+  // One undo takes each away whole.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await fresh()).length).toBe(2)
+})
+
+test('on an endless sheet the pen is cut only at the sheet’s top and sides', async ({ page }) => {
+  await page.goto('/?sample=endless')
+  await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  const before = await placedInks(page)
+  const fresh = async (): Promise<(Ink & { page: string; x: number; y: number })[]> => (await placedInks(page)).filter((ink) => !before.some((old) => old.id === ink.id))
+  await chooseTool(page, 'pen')
+  // Up over the sheet's top edge: what lies above it is dropped.
+  await write(page, Array.from({ length: 21 }, (_, i): [number, number] => [60 + 3 * Math.sin(i / 2), 12 - i]))
+  await expect.poll(async () => (await fresh()).length).toBe(1)
+  const [up] = await fresh()
+  expect(reach(up!).top).toBe(0)
+  expect(reach(up!).bottom).toBeGreaterThan(1000)
+})
+
 test('a clearly straight line is straightened, as a second undo step that gives back the line as drawn', async ({ page }) => {
   await start(page)
   const before = await inks(page)

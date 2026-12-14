@@ -29,6 +29,7 @@ import {
   arrowOnLift,
   bandOf,
   boxOf,
+  clipStroke,
   cutOps,
   diagonal,
   drawShape,
@@ -38,6 +39,7 @@ import {
   heldBack,
   heldShape,
   idTaken,
+  isLong,
   isWriting,
   newId,
   newStepOp,
@@ -71,6 +73,7 @@ import {
   type Block,
   type Box,
   type Doc,
+  type Edges,
   type Id,
   type InkRef,
   type LastStroke,
@@ -192,6 +195,40 @@ function sheetAt(doc: Doc, target: EventTarget | null): Sheet | undefined {
 }
 
 const toPage = (sheet: Sheet, clientX: number, clientY: number): { x: number; y: number } => ({ x: (clientX - sheet.left) * sheet.scale, y: (clientY - sheet.top) * sheet.scale })
+
+/**
+ * Where a stroke just drawn is kept, and the paper's edges there, past which what was drawn is dropped (core's
+ * clipStroke). Shown as pages, each page is paper of its own with a gap between: the page holding most of the stroke
+ * keeps it, cut at all four edges. One sheet with no page breaks, the page it began on, cut at its sides only (its
+ * pages' lines are hidden, and the page rule keeps what crosses one clear of it). An endless sheet, cut at its top and
+ * its sides.
+ */
+function paperOf(doc: Doc, sheet: Sheet, stroke: Stroke, desk: HTMLElement | null): { sheet: Sheet; stroke: Stroke; edges: Edges } {
+  const page = sizedPage(doc.page[sheet.id])
+  if (!page) return { sheet, stroke, edges: {} }
+  if (isLong(page)) return { sheet, stroke, edges: { left: 0, top: 0, ...(page.wide ? {} : { right: page.w }) } }
+  if (doc.view === 'seamless') return { sheet, stroke, edges: { left: 0, right: page.w } }
+  // The stroke's points on the screen, and the page under most of them; the page it began on, when as many.
+  const points: { x: number; y: number }[] = []
+  for (let i = 0; i + 2 < stroke.pts.length; i += 3) points.push({ x: sheet.left + stroke.pts[i]! / sheet.scale, y: sheet.top + stroke.pts[i + 1]! / sheet.scale })
+  const under = (rect: DOMRect): number => points.filter((at) => at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom).length
+  let best = sheet
+  let most = -1
+  for (const el of desk?.querySelectorAll<HTMLElement>('.nw-page[data-page]') ?? []) {
+    const count = under(el.getBoundingClientRect())
+    const other = count > most || (count === most && el.dataset.page === sheet.id) ? sheetAt(doc, el) : undefined
+    if (!other) continue
+    best = other
+    most = count
+  }
+  const target = best.id === sheet.id ? page : sizedPage(doc.page[best.id])
+  if (!target) return { sheet, stroke, edges: { left: 0, top: 0, right: page.w, bottom: page.h } }
+  const edges = { left: 0, top: 0, right: target.w, bottom: target.h }
+  if (best.id === sheet.id) return { sheet, stroke, edges }
+  // In the units of the page it goes to.
+  const pts = stroke.pts.map((value, i) => (i % 3 === 0 ? Math.round((sheet.left + value / sheet.scale - best.left) * best.scale) : i % 3 === 1 ? Math.round((sheet.top + value / sheet.scale - best.top) * best.scale) : value))
+  return { sheet: best, stroke: { ...stroke, pts }, edges }
+}
 
 
 /** CSS pixels to 0.01 mm: CSS fixes 96 pixels to the inch. */
@@ -1044,6 +1081,21 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // The program beside the note: its first line adds it to the note, in the stroke's own undo step.
       const beside = d.moment && kept(doc, d.moment)
       if (beside) stroke.pm = beside.pm
+      // The pen writes only on the paper: what was drawn past its edges is dropped, and nothing is moved in. A stroke
+      // cut there, or kept on another page, is kept as it lies, its parts in one undo step, with no correction.
+      const paper = board ? undefined : paperOf(doc, d.sheet, stroke, desk.current)
+      const parts = paper ? clipStroke(paper.stroke, paper.edges) : [stroke]
+      if (paper && (parts.length !== 1 || parts[0] !== stroke)) {
+        let first = true
+        for (const part of parts) {
+          const one = placeStroke(store.doc, paper.sheet.id, part, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)) })
+          if (!apply([...(first ? (beside?.ops ?? []) : []), ...one.ops], !first)) break
+          if (first && beside?.pm.place && d.moment) keepWords(store, beside.pm.m, d.moment.window, beside.pm.place)
+          first = false
+          last.current = { block: one.block, at: event.timeStamp }
+        }
+        return clearSoon()
+      }
       const placed = placeStroke(doc, d.sheet.id, stroke, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)), on })
       if (!apply([...(beside?.ops ?? []), ...placed.ops])) return clear()
       if (beside?.pm.place && d.moment) keepWords(store, beside.pm.m, d.moment.window, beside.pm.place)
