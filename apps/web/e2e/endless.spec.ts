@@ -2,9 +2,10 @@
 // it becomes Endless). It is written anywhere, its margins too, and nothing jumps: a line drawn across where page 1
 // would end stays where it is drawn. The sheet grows down as text is typed at its foot, and to the right as well when it
 // is endless every way. A text that ran over the two pages is one text, in one editor, so ↓, Backspace and a selection
-// run on where the pages met. It is made pages as it prints, and pages one sheet again, each in one change.
+// run on where the pages met. It is made pages as it prints, and pages one sheet again, each in one change. A new note
+// asks how its paper is laid out: A4 pages, endless down or endless every way, the way usual for its kind marked.
 import { expect, test, type Page } from './fixtures.js'
-import { chooseTool } from './shell.js'
+import { chooseTool, paper, toLibrary, type Paper } from './shell.js'
 
 test.use({ viewport: { width: 1280, height: 1000 } })
 
@@ -519,4 +520,49 @@ test('endless every way: the whole note prints on A4 at one size, its farthest l
   const sizes = pdfPages(await page.pdf({ preferCSSPageSize: true }))
   expect(sizes).toHaveLength(1)
   expect(Math.abs(sizes[0]!.w - 210)).toBeLessThan(0.6)
+})
+
+/**
+ * A new note of a kind from the library's New menu, its paper as the question it starts with is answered (Enter: the
+ * way marked for it), open: which way was marked, its first page as the note has it, then back to the library.
+ */
+async function made(page: Page, kind: 'Text note' | 'Sketch' | 'Mixed', way?: Paper): Promise<{ marked: string | null; long: boolean; wide: boolean; bg: string; shown: boolean }> {
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: new RegExp(`^${kind}`, 'u') }).click()
+  const marked = await page.getByRole('dialog', { name: /its paper$/u }).locator('[data-marked] b').textContent()
+  await paper(page, way)
+  // The note the address opens, once it is the one on screen.
+  await expect.poll(() => page.evaluate(() => window.__shellnote?.doc.id === location.hash.split('/')[2])).toBe(true)
+  await expect(page.locator('.nw-page').first()).toBeVisible()
+  const sheet = await page.evaluate(() => {
+    const doc = window.__shellnote!.doc
+    const first = doc.page[doc.pages[0]!]! as { long?: true; wide?: true; bg: string }
+    return { long: first.long === true, wide: first.wide === true, bg: first.bg }
+  })
+  const shown = await page.locator('.nw-pages[data-long]').isVisible()
+  await toLibrary(page)
+  return { marked, ...sheet, shown }
+}
+
+test('a new note asks how its paper is laid out, the way usual for its kind marked; Escape makes none, and a board is not asked', async ({ page }) => {
+  await page.goto('/')
+  // Enter: the way marked, a text note endless down, a sketch endless every way on dots, a mixed note A4 pages.
+  expect(await made(page, 'Text note')).toMatchObject({ marked: 'A4, endless down', long: true, wide: false, shown: true })
+  expect(await made(page, 'Sketch')).toEqual({ marked: 'Endless every way', long: true, wide: true, bg: 'dots', shown: true })
+  expect(await made(page, 'Mixed')).toMatchObject({ marked: 'A4 pages', long: false, shown: false })
+  // Any way for any kind, with a click.
+  expect(await made(page, 'Sketch', 'A4 pages')).toMatchObject({ long: false, bg: 'dots', shown: false })
+  expect(await made(page, 'Text note', 'A4 pages')).toMatchObject({ long: false, shown: false })
+  expect(await made(page, 'Mixed', 'Endless every way')).toMatchObject({ long: true, wide: true, shown: true })
+  // Escape: no note is made, so the board made next is the seventh note.
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Text note/u }).click()
+  await expect(page.getByRole('dialog', { name: /its paper$/u })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: /its paper$/u })).toHaveCount(0)
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Board/u }).click()
+  await expect.poll(() => page.evaluate(() => window.__shellnote?.doc.kind)).toBe('board')
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled 7')
+  await expect(page.getByRole('dialog', { name: /its paper$/u })).toHaveCount(0)
 })

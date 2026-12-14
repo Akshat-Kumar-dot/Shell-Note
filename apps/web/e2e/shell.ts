@@ -124,6 +124,24 @@ export async function toLibrary(page: Page): Promise<void> {
   await page.getByRole('tablist', { name: 'Open notes' }).getByRole('tab', { name: 'Library' }).click()
 }
 
+/** The ways a new note's paper is laid out, as the question a new note starts with names them. */
+export type Paper = 'A4 pages' | 'A4, endless down' | 'Endless every way'
+
+/**
+ * The question a note made by a click starts with answered: the way named, or with Enter the way marked for its kind
+ * (a text note endless down, a sketch every way, any other note A4 pages).
+ */
+export async function paper(page: Page, way?: Paper): Promise<void> {
+  const asked = page.getByRole('dialog', { name: /its paper$/u })
+  await expect(asked).toBeVisible()
+  if (way === undefined) {
+    // The marked way has the focus a moment after the question shows.
+    await expect(asked.locator('[data-marked]')).toBeFocused()
+    await page.keyboard.press('Enter')
+  } else await asked.getByRole('button', { name: new RegExp(`^${way}`, 'u') }).click()
+  await expect(asked).toHaveCount(0)
+}
+
 /** A choice of the note's own menu, at the tabs' end: save, open a file, the notes alone, what the AI changed. */
 export async function noteMenu(page: Page, item: 'Save' | 'Save as' | 'Open file' | 'AI log' | 'Full view: the notes alone' | 'Leave full view'): Promise<void> {
   await page.getByRole('button', { name: 'This note', exact: true }).click()

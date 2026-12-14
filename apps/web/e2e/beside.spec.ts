@@ -4,6 +4,7 @@
 // moved and put back in the middle; one side at a time in a narrow window; and a second browser tab showing both
 // read-only.
 import { expect, inApp, test, type Locator, type Page } from './fixtures.js'
+import { paper } from './shell.js'
 
 test.use({ viewport: { width: 1600, height: 900 } })
 
@@ -36,6 +37,7 @@ async function notes(page: Page, ...titles: string[]): Promise<string[]> {
   for (const title of titles) {
     if (ids.length > 0) {
       await page.getByRole('button', { name: 'New tab', exact: true }).click()
+      await paper(page)
       await expect(page).not.toHaveURL(new RegExp(`${ids.at(-1)!}$`, 'u'))
     }
     ids.push(await name(page, title, `About ${title.toLowerCase()}`))

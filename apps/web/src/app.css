@@ -871,6 +871,67 @@ a {
   padding: 14px 22px;
   border-top: 1px solid var(--ui-border);
 }
+.dialog[data-wide] {
+  width: min(640px, 100%);
+}
+
+/* A new note's paper (shell/PaperChoice.tsx): the three ways side by side, the usual one for the note's kind marked. */
+.paper-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.paper-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.paper-choice:hover {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-hover);
+}
+.paper-choice[data-marked] {
+  border-color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+.paper-choice svg {
+  color: var(--ui-text-2);
+}
+.paper-choice b {
+  font-weight: 600;
+}
+.paper-choice small {
+  color: var(--ui-text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.paper-usual {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.dialog-body > .paper-later {
+  margin: 12px 0 0;
+  color: var(--ui-text-3);
+  font-size: 12px;
+}
 
 .menu {
   position: fixed;

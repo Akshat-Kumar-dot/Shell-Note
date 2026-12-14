@@ -7,7 +7,7 @@
 // filter.
 import { readFile } from 'node:fs/promises'
 import { expect, inApp, test, type Locator, type Page } from './fixtures.js'
-import { toLibrary } from './shell.js'
+import { paper, toLibrary } from './shell.js'
 
 /** Open the home page and wait for it. */
 async function home(page: Page, address = '/'): Promise<void> {
@@ -27,10 +27,14 @@ function names(page: Page): Promise<string[]> {
   return page.locator('.card .card-name').allInnerTexts()
 }
 
-/** A new item from the library's New menu: a note of a kind (Mixed: pages, as a new note always had), or a folder. */
+/**
+ * A new item from the library's New menu: a note of a kind, its paper the one marked for it (Mixed: pages, as a new
+ * note always had), or a folder.
+ */
 async function newFrom(page: Page, item: 'Mixed' | 'Text note' | 'Sketch' | 'Board' | 'Folder'): Promise<void> {
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('menuitem', { name: new RegExp(`^${item}`, 'u') }).click()
+  if (item !== 'Board' && item !== 'Folder') await paper(page)
 }
 
 /** Settings, a tab of its own, opened from the rail at one of its sections. */
@@ -118,6 +122,7 @@ test('folders hold folders and notes; a path leads back up; rename by F2 or the 
   await newFrom(page, 'Mixed')
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled')
   await page.getByRole('button', { name: 'New tab' }).click()
+  await paper(page)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled 2')
   await toLibrary(page)
   await expect.poll(() => names(page)).toEqual(expect.arrayContaining(['Lab work', 'Untitled', 'Untitled 2']))
@@ -273,6 +278,7 @@ test('Home: the top as a home, its starts, the three notes to go on with, the fo
 
   // A start makes a note of its kind.
   await starts.getByRole('button', { name: /^Text note/u }).click()
+  await paper(page)
   // The tab's title: a text note also shows its own at the top of its page.
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
   await toLibrary(page)

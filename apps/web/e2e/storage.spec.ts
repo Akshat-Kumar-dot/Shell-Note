@@ -5,7 +5,7 @@
 // another uses the download and file input that other browsers get.
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from './fixtures.js'
-import { noteMenu, toLibrary } from './shell.js'
+import { noteMenu, paper, toLibrary } from './shell.js'
 
 type Drawn = [number, number, string]
 interface Carrier {
@@ -119,6 +119,7 @@ test('Save, then Open, gives the same note, through the browser file picker', as
   const before = await note(page)
 
   await page.getByRole('button', { name: 'New tab' }).click()
+  await paper(page)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
   await page.keyboard.press('Control+o')
@@ -143,6 +144,7 @@ test('without the file picker, Save downloads the file and Open reads it back', 
   const before = await note(page)
 
   await page.getByRole('button', { name: 'New tab' }).click()
+  await paper(page)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
   const chooser = page.waitForEvent('filechooser')
@@ -159,6 +161,7 @@ test('leaving a note keeps it in the library, its card marked until it is saved 
   await expect(page.getByRole('status')).toHaveText('Not saved to a file yet')
   // Nothing is lost by leaving, so nothing is asked.
   await page.getByRole('button', { name: 'New tab' }).click()
+  await paper(page)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled 2')
   await expect(page.locator('.nw-frame .ProseMirror').first()).not.toContainText('Unsaved thoughts')
   await toLibrary(page)

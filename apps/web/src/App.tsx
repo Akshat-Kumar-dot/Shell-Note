@@ -10,9 +10,9 @@
 // (library/penProfile.ts). In the desktop app the library may be a folder the
 // person chose (library/chosen.ts): then what another device writes into it
 // shows on the screens as it arrives.
-import { SETTINGS_SECTIONS, type SettingsSection } from '@shellnote/core'
+import { SETTINGS_SECTIONS, type Layout, type NoteKind, type SettingsSection } from '@shellnote/core'
 import { appLook, commands } from '@shellnote/editor'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Home } from './library/Home.js'
 import { library } from './library/chosen.js'
@@ -24,6 +24,7 @@ import { SettingsScreen } from './settings/SettingsScreen.js'
 import { sampleDoc } from './samples.js'
 import { Rail } from './shell/Rail.js'
 import { CommandBox } from './shell/CommandBox.js'
+import { PaperChoice } from './shell/PaperChoice.js'
 import { SearchColumn } from './shell/SearchColumn.js'
 import { columnMode, commandBox, keepSettingsTab, lastSection, notesHash, openSearch, rememberElsewhere, rememberSection, rememberShown, shownLast, tabsPlace } from './shell/state.js'
 import { Tabs as TabRow } from './shell/Tabs.js'
@@ -100,6 +101,25 @@ export function App() {
   const [where, setWhere] = useState(route)
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState<string>()
+  // A new note's paper, asked as a person makes one (note.new): the kind asked about while the question shows, and
+  // where its answer goes. A question still open when another comes is answered with no note.
+  const [paperFor, setPaperFor] = useState<{ kind: NoteKind | undefined }>()
+  const paperAnswer = useRef<((layout: Layout | undefined) => void) | undefined>(undefined)
+  const askPaper = useCallback(
+    (kind: NoteKind | undefined): Promise<Layout | undefined> =>
+      new Promise((answer) => {
+        paperAnswer.current?.(undefined)
+        paperAnswer.current = answer
+        setPaperFor({ kind })
+      }),
+    [],
+  )
+  const paperChosen = (layout: Layout | undefined): void => {
+    const answer = paperAnswer.current
+    paperAnswer.current = undefined
+    setPaperFor(undefined)
+    answer?.(layout)
+  }
   // The notes on screen stay open while one of them stays: a note opened beside, or one side closed, leaves the other
   // as it was (its scroll, its zoom, its caret); another note alone opens afresh.
   const kept = useRef<{ key: string; ids: readonly string[] } | undefined>(undefined)
@@ -151,7 +171,7 @@ export function App() {
   }, [])
 
   // The app at the commands' disposal on every screen (app control): where it is, and the way elsewhere.
-  useEffect(() => commands.provide('app', { where: () => whereLine(route(), sample !== undefined, recording), go, reloads: () => location.search !== '' }), [sample, recording])
+  useEffect(() => commands.provide('app', { where: () => whereLine(route(), sample !== undefined, recording), go, askPaper, reloads: () => location.search !== '' }), [sample, recording, askPaper])
 
   useEffect(() => {
     let live = true
@@ -202,6 +222,7 @@ export function App() {
         <div className="shell-screen">{shown()}</div>
       </section>
       {boxOpen ? <CommandBox store={library} /> : null}
+      {paperFor ? <PaperChoice kind={paperFor.kind} onChoose={paperChosen} /> : null}
     </div>
   )
 }

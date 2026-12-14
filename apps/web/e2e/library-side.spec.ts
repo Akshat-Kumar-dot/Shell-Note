@@ -1,6 +1,7 @@
 // The library's column beside every screen: its folders and notes, a note opened in one click, a folder named in
 // place, a search by name, and the column hidden, shown or moved to the window's other side, as it was left.
 import { expect, test } from './fixtures.js'
+import { paper } from './shell.js'
 
 test('the library column opens a note in one click, makes and names a folder, finds by name, and stays as it was left', async ({ page }) => {
   await page.goto('/#/new')
@@ -37,6 +38,7 @@ test('the library column opens a note in one click, makes and names a folder, fi
   // A note in it, from the folder's own +: open, in its folder, opened on its own.
   await physics.hover()
   await side.getByRole('button', { name: 'Add a note to Physics' }).click()
+  await paper(page)
   await expect(page).not.toHaveURL(waves)
   await expect(side.getByRole('button', { name: 'Physics: 1 note' })).toHaveAttribute('aria-expanded', 'true')
   await expect(side.getByRole('button', { name: 'Untitled', exact: true })).toHaveAttribute('aria-current', 'page')

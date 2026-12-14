@@ -4,7 +4,7 @@
 // - Reload and get the same document.
 // - Save to a file, open it, and get a deep-equal document.
 import { expect, inApp, test, type Page } from './fixtures.js'
-import { chooseTool } from './shell.js'
+import { chooseTool, paper } from './shell.js'
 
 type Drawn = [number, number, string]
 interface Carrier {
@@ -137,6 +137,7 @@ test('phase 2 exit: type, paste, move and resize; undo to empty and redo to full
   await page.keyboard.press('Control+s')
   await expect(page.getByRole('status')).toContainText('Saved to Untitled.shellnote')
   await page.getByRole('button', { name: 'New tab' }).click()
+  await paper(page)
   // A new note beside it in the library, editable once it has checked the other tabs.
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled 2')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()

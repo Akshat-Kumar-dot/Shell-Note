@@ -8,7 +8,7 @@
 // names. For the agent, a command goes where a person would first (the open
 // note closed and kept, then the library), and waits for that screen, so its
 // next line finds it there.
-import type { NoteKind, SettingsSection } from '@shellnote/core'
+import type { Layout, NoteKind, SettingsSection } from '@shellnote/core'
 import { commands, inDesktopApp, placesReset, Shared, type AppPlace, type By, type HomePlace, type ItemRef, type LibraryAt, type Places } from '@shellnote/editor'
 import type { Library, LibraryStore } from '@shellnote/library'
 import { deletedItems, folderPath, hidden } from '@shellnote/library/tree'
@@ -186,8 +186,16 @@ export function defineAppCommands(store: LibraryStore): void {
     const all = await list()
     const folder = folderOf(all, into)
     if (by === 'agent' && places.app.reloads()) throw new Error(RELOADS)
+    const kind = type as NoteKind | undefined
+    // A person is asked how its paper is laid out (a board has the one way); the agent's note is laid out as its kind's
+    // are, which note.endless and note.across change.
+    let paper: Layout | undefined
+    if (by === 'person' && kind !== 'board') {
+      paper = await places.app.askPaper(kind)
+      if (paper === undefined) return 'no new note: none was wanted after all'
+    }
     const from = places.workspace ?? (await libraryScreen(places, by))
-    const made = await from.newNote(folder?.id ?? null, type as NoteKind | undefined)
+    const made = await from.newNote(folder?.id ?? null, kind, paper)
     // Named as it is made (a model asks for "a new note called Waves" in one go): renamed once it is open.
     if (by === 'agent' || name !== undefined) await commands.until('workspace', (workspace) => workspace.entry() === made.id && workspace.ready())
     if (name !== undefined) commands.places.workspace!.rename(String(name))
