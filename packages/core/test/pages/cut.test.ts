@@ -174,9 +174,54 @@ describe('the pages of a long note', () => {
     ])
   })
 
-  it('makes a page as wide as what lies on it reaches, when the long page is endless across', () => {
+  it('prints the whole note at one size, what lies furthest left and right across the paper, each page taking as much more', () => {
+    // From 30 mm to 300 mm, and a margin beside each: 310 mm on 210 mm of paper. Each page takes 297 mm × 31 / 21.
+    const fit = 21000 / 31000
     const doc = long([ink('i', 'p1', 3000, 1000), ink('j', 'p1', 30000, 1000, 25000, 5000)], { wide: true })
-    expect(cutPages(doc, none).map((page) => page.w)).toEqual([21000, 32000])
+    expect(cutPages(doc, none)).toEqual([{ from: 0, to: 31000, top: 0, ...A4, bg: 'blank', fit, left: 1000 }])
+    // Down to 700 mm: page 1 takes 438 mm less its bottom margin, page 2 the rest; both on A4, both at the one size.
+    const deep = long([ink('i', 'p1', 3000, 1000), ink('j', 'p1', 69000, 1000, 25000, 5000)], { wide: true })
+    const pages = cutPages(deep, none)
+    expect(bands(pages)).toEqual([
+      [0, Math.floor(29700 / fit) - 2000],
+      [Math.floor(29700 / fit) - 2000, 70000],
+    ])
+    for (const page of pages) expect(page).toMatchObject({ ...A4, fit, left: 1000 })
+  })
+
+  it('moves the note across, at full size, when what lies past one side fits across the paper with a margin beside it', () => {
+    // From 30 mm left of the paper to 100 mm: 130 mm and two margins fit, so the paper's left edge comes 50 mm left.
+    expect(cutPages(long([ink('i', 'p1', 3000, 1000, -3000, 13000)], { wide: true }), none)).toEqual([{ from: 0, to: 4000, top: 0, ...A4, bg: 'blank', left: -5000 }])
+    // From 150 mm to 250 mm: the paper's left edge 60 mm in.
+    expect(cutPages(long([ink('i', 'p1', 3000, 1000, 15000, 10000)], { wide: true }), none)[0]).toMatchObject({ left: 6000 })
+    // Anywhere on the paper, the margins too: printed where it lies.
+    expect(cutPages(long([ink('i', 'p1', 3000, 1000, 500, 20000)], { wide: true }), none)[0]).not.toHaveProperty('left')
+    expect(cutPages(long([ink('i', 'p1', 3000, 1000, 500, 20000)], { wide: true }), none)[0]).not.toHaveProperty('fit')
+  })
+
+  it('judges handwriting a whole line at a time: most of a line on the page, it stays, printed into the bottom margin', () => {
+    // Three words from 270 to 276 mm, one with a tail down to 281 mm, across 277 mm: the line, 270 to 281 mm, is
+    // mostly above. It stays on page 1, printed whole, and nothing begins a page 2.
+    const tail = long([ink('a', 'p1', 27000, 600, 3000), ink('b', 'p1', 27000, 1100, 5000), ink('c', 'p1', 27050, 550, 7000)])
+    expect(cutPages(tail, none)).toEqual([{ from: 0, to: 27700, top: 0, ...A4, bg: 'blank', over: ['a', 'b', 'c'] }])
+    // The same line from 275 mm: most of it below 277 mm, so the whole line begins page 2.
+    const low = long([ink('a', 'p1', 27500, 600, 3000), ink('b', 'p1', 27500, 1100, 5000)])
+    expect(cutPages(low, none).map((page) => [page.from, page.to, page.over])).toEqual([
+      [0, 27500, undefined],
+      [27500, 28600, undefined],
+    ])
+    // Most of it above, but reaching past the paper's foot, 297 mm: it begins page 2 whole, as it fits there.
+    const deep = long([ink('a', 'p1', 25000, 5000, 3000)])
+    expect(bands(cutPages(deep, none))).toEqual([
+      [0, 25000],
+      [25000, 30000],
+    ])
+    // What lies below the line goes on page 2 as it would; the line stays above it.
+    const more = long([ink('a', 'p1', 27000, 1100, 3000), ink('n', 'p1', 29000, 1000, 3000)])
+    expect(cutPages(more, none).map((page) => [page.from, page.to, page.over])).toEqual([
+      [0, 27700, ['a']],
+      [27700, 30000, undefined],
+    ])
   })
 
   it('begins the next page of a joined note with what lay in the margins between its pages, and what follows lower', () => {
@@ -303,16 +348,19 @@ function edited(namer: Namer, start: Doc, plan: Seed[][]): Doc {
   return doc
 }
 
-/** Where what lies on a long page lies: each thing placed on it, each line of its texts, each video's mark. */
-function spansOf(doc: Doc, lines: TextLines): { top: number; bottom: number }[] {
+/** How much of the long page a page takes from top to foot: more when the note prints smaller. */
+const tall = (page: CutPage): number => (page.fit === undefined ? page.h : Math.floor(page.h / page.fit))
+
+/** Where what lies on a long page lies: each thing placed on it (handwriting with its id), each line of its texts, each video's mark. */
+function spansOf(doc: Doc, lines: TextLines): { top: number; bottom: number; id?: string }[] {
   const page = doc.page[doc.pages[0]!] as SizedPage
-  const out: { top: number; bottom: number }[] = []
+  const out: { top: number; bottom: number; id?: string }[] = []
   for (const id of page.free) {
     const block = doc.block.get(id)!
     if (block.type === 'frame') for (const line of lines(block)) out.push({ top: block.y + line.top, bottom: block.y + line.bottom })
     else if (block.type !== 'break' && isPlacedBlock(block)) {
       const body = bodyOf(block)
-      out.push({ top: body.y, bottom: body.y + body.h })
+      out.push({ top: body.y, bottom: body.y + body.h, ...(block.type === 'ink' ? { id } : {}) })
     }
   }
   for (const clip of doc.clips ?? []) out.push({ top: clip.y, bottom: clip.y + 600 })
@@ -362,7 +410,10 @@ describe('the pages of long notes, at random', () => {
         pages.forEach((page, i) => {
           if (i > 0) expect(page).toMatchObject({ from: pages[i - 1]!.to, top: marginOf(page) })
           expect(page.to).toBeGreaterThanOrEqual(page.from)
-          expect(page.to - page.from).toBeLessThanOrEqual(page.h - marginOf(page) - page.top)
+          expect(page.to - page.from).toBeLessThanOrEqual(tall(page) - marginOf(page) - page.top)
+          // One size for the whole note, never larger.
+          expect([page.fit, page.left]).toEqual([pages[0]!.fit, pages[0]!.left])
+          if (page.fit !== undefined) expect(page.fit).toBeLessThan(1)
         })
         // Each break begins a page, from the top down; at one height, in the order they lie on the page.
         const long = doc.page[doc.pages[0]!] as SizedPage
@@ -383,14 +434,24 @@ describe('the pages of long notes, at random', () => {
         const pages = cutPages(doc, lines)
         fc.pre(pages.length < MOST_PAGES)
         const spans = spansOf(doc, lines)
+        pages.forEach((page) => {
+          // Handwriting printed whole on its page begins on it, and ends above the paper's foot.
+          for (const id of page.over ?? []) {
+            const span = spans.find((one) => one.id === id)!
+            expect(span.top).toBeLessThan(page.to)
+            expect(span.bottom).toBeLessThanOrEqual(page.from + tall(page) - page.top)
+          }
+        })
         pages.slice(0, -1).forEach((page, i) => {
           const next = pages[i + 1]!
-          const room = next.h - 2 * marginOf(next)
-          const limit = page.from + page.h - marginOf(page) - page.top
+          const room = tall(next) - 2 * marginOf(next)
+          const limit = page.from + tall(page) - marginOf(page) - page.top
           // The highest the page may end: where it begins when a break ends it; else below that, and below the foot of
           // what it begins with, where its writing area holds that.
           const floor = next.break !== undefined ? page.from : Math.max(page.from + 1, ...spans.filter((span) => span.top <= page.from && span.bottom > page.from && span.bottom <= limit).map((span) => span.bottom))
-          for (const span of spans) if (span.top < page.to && span.bottom > page.to) expect(span.bottom - span.top > room || span.top < floor).toBe(true)
+          // Handwriting goes a line at a time: what lies across where a page ends is printed whole above, or lies in a
+          // line that moved no higher (checked by the examples).
+          for (const span of spans) if (span.id === undefined && span.top < page.to && span.bottom > page.to) expect(span.bottom - span.top > room || span.top < floor).toBe(true)
         })
       }),
       { numRuns: 200 },
