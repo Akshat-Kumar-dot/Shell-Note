@@ -58,10 +58,12 @@ describe('file format version 8', () => {
     expectError(() => apply(MIXED, [{ op: 'add', block: pageBreak('k1', 9000) }]), 'wrong_type', /Add a page instead/u)
     expectError(() => apply(MIXED, [{ op: 'update', id: 'p1', set: { above: 500 } }]), 'wrong_type', /room above a block/u)
     expectError(() => apply(long, [{ op: 'update', id: 'fb', set: { above: 500 } }]), 'bad_field', /kept only for a block in a frame/u)
-    // Only the long page is endless across; a page becomes long only when a note's pages are joined, and stays long.
+    // Only the long page is endless across. A page becomes long as a note's only page, and a page again with no page
+    // break and no room above a block left on it.
     expectError(() => apply(MIXED, [{ op: 'update', id: 'w1', set: { wide: true } }]), 'bad_field', /endless across/u)
-    expectError(() => apply(MIXED, [{ op: 'update', id: 'w1', set: { long: true } }]), 'bad_field', /only when they are joined/u)
-    expectError(() => apply(long, [{ op: 'update', id: sheet, set: { long: null } }]), 'bad_field', /stays long/u)
+    expectError(() => apply(MIXED, [{ op: 'update', id: 'w1', set: { long: true } }]), 'bad_doc', /only page/u)
+    expectError(() => apply(long, [{ op: 'update', id: sheet, set: { long: null } }]), 'wrong_type', /is a page now/u)
+    expectError(() => apply(BOARD, [{ op: 'update', id: BOARD.pages[0]!, set: { long: true } }]), 'bad_field', /never a note's long page/u)
     // A break lies across the page at a height: at x 0, with no height, however it is put there.
     expect(() => apply(long, [{ op: 'add', block: pageBreak('k1', 9000, { x: 500 }) }])).toThrow(/x is 0, and h is 0/u)
     expect(() => apply(long, [{ op: 'add', block: pageBreak('k1', 9000, { h: 100 }) }])).toThrow(/x is 0, and h is 0/u)
@@ -93,6 +95,13 @@ describe('file format version 8', () => {
     }
     expect(doc.block.has('k1')).toBe(false)
     expect(doc.block.get('mc')).not.toHaveProperty('above')
+  })
+
+  it('pages become one long page in one change, undone exactly', () => {
+    // The sample's three pages joined in one change: each page after the first a break, of the page's id.
+    const joined = become(MIXED, long)
+    expect(sameContent(joined.doc, long)).toBe(true)
+    expect(sameContent(apply(joined.doc, joined.inverse).doc, MIXED)).toBe(true)
   })
 
   it('keeps the room above a block moved to another text, and leaves it behind when the block is put on the page', () => {

@@ -3,7 +3,7 @@
 // edit checkable and undoable with no extra code.
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
-import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock } from './schema/doc.js'
+import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock, type SizedPage } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
 import { has, isWellFormed, splitsCharacter } from './util.js'
 import { CONTENT_FIELDS, checkContent, type ContentField, type ContentValidators } from './validate/content.js'
@@ -215,11 +215,13 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   area: ['name'],
   break: ['paper', 'bg'],
 }
-const PAGE_FIELDS = ['w', 'h', 'bg']
+/**
+ * A page's paper, its size and style; and for a note's page, whether it is the note's one long page, and endless across
+ * too. A note's pages become one long page, and it becomes pages again, in one change (checkBoard).
+ */
+const PAGE_FIELDS = ['w', 'h', 'bg', 'long', 'wide']
 /** A board's endless page has no size to set. */
 const ENDLESS_FIELDS = ['bg']
-/** A note's long page: its paper's size and style, and whether it is endless across too. */
-const LONG_FIELDS = ['w', 'h', 'bg', 'wide']
 const DOC_FIELDS = ['title', 'kind', 'view', 'cover', 'rules', 'pen', 'media', 'clips', 'programs']
 
 const MOVED = 'Use move to change where a block is.'
@@ -238,8 +240,8 @@ const BLOCK_ELSEWHERE: Record<string, string> = {
 const PAGE_ELSEWHERE: Record<string, string> = {
   id: 'Ids never change.',
   endless: "A board's page is endless and every other page has a size: neither becomes the other.",
-  long: "A note's pages become one long page only when they are joined into one, and a long page stays long.",
-  wide: "Only a note's long page is endless across.",
+  long: "A board's page is endless every way: it is never a note's long page.",
+  wide: "A board's page is endless every way already.",
   w: "A board's page is endless: it has no width.",
   h: "A board's page is endless: it has no height.",
   free: 'Use add, remove and move to change what is on a page.',
@@ -291,8 +293,12 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
 
   const page = draft.page(op.id)
   if (page) {
-    checkFields(op.set, isEndless(page) ? ENDLESS_FIELDS : isLong(page) ? LONG_FIELDS : PAGE_FIELDS, PAGE_ELSEWHERE, `Page ${page.id}`)
-    const { next, undo } = patch(page, op.set)
+    checkFields(op.set, isEndless(page) ? ENDLESS_FIELDS : PAGE_FIELDS, PAGE_ELSEWHERE, `Page ${page.id}`)
+    const set = { ...op.set }
+    // A long page made pages again stops being endless across with it.
+    if (set.long === null && !has(set, 'wide') && isLong(page) && page.wide) set.wide = null
+    const { next, undo } = patch(page, set)
+    if (next.wide !== undefined && next.long === undefined) fail('bad_field', `Page ${page.id}: only a note's long page is endless across. Make it long too (long: true), in a note of one page.`)
     draft.putPage(checkPage(next))
     return [{ op: 'update', id: page.id, set: undo }]
   }
@@ -598,10 +604,13 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
  * The rules of a board and of a long page, on what a transaction changed, as it finally stands: a node and an area sit
  * on an endless page; a link names a node of the same page; ink written on a node names one of its page; a page break
  * sits on a long page, and room above a block is kept in a frame on one. (A node pointing to itself or to another twice
- * is refused by its shape.)
+ * is refused by its shape.) A page made the note's long page is its only page, with no text on it running on into
+ * another (`next`); a long page made a page again keeps no page break and no room above a block.
  */
 function checkBoard(draft: Draft): void {
   for (const id of draft.changed) {
+    const page = draft.page(id)
+    if (page && !isEndless(page) && isLong(page) !== isLong(has(draft.base.page, id) ? draft.base.page[id] : undefined)) checkLong(draft, page)
     const block = draft.block(id)
     if (block?.type === 'area') {
       const page = draft.page(block.page)
@@ -617,6 +626,26 @@ function checkBoard(draft: Draft): void {
     } else if (block && 'parent' in block && block.above !== undefined) {
       const frame = draft.block(block.parent)
       if (frame?.type !== 'frame' || !isLong(draft.page(frame.page))) fail('wrong_type', `Block ${id}: room above a block (above) is kept in a frame on a note's long page, where its pages are worked out. Take it off, or leave a blank line.`)
+    }
+  }
+}
+
+/** A page that became the note's long page, or stopped being it, in this transaction: all it holds, as it stands. */
+function checkLong(draft: Draft, page: SizedPage): void {
+  if (isLong(page) && draft.doc.pages.length > 1) {
+    fail('bad_doc', `Page ${page.id}: a long page is a note's only page. Move what lies on the others onto it and take them out, in the same change.`)
+  }
+  for (const id of page.free) {
+    const block = draft.block(id)
+    if (isLong(page)) {
+      if (block?.type === 'frame' && block.next !== undefined) fail('bad_field', `Frame ${id}: on a note's long page a text grows down as it fills; it never continues in another frame (next). Move its parts' blocks into it, or set next to null.`)
+    } else if (block?.type === 'break') {
+      fail('wrong_type', `Break ${id}: a page break sits on a note's long page, and page ${page.id} is a page now. Take the break out, or add a page where it was.`)
+    } else if (block?.type === 'frame') {
+      for (const kid of block.kids) {
+        const child = draft.block(kid)
+        if (child && 'parent' in child && child.above !== undefined) fail('wrong_type', `Block ${kid}: room above a block (above) is kept in a frame on a note's long page, and page ${page.id} is a page now. Take it off.`)
+      }
     }
   }
 }

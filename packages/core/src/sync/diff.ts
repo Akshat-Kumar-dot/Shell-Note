@@ -4,7 +4,7 @@
 // on each device by its own apply(), so two notes are the same when everything
 // else in them is.
 import { apply, type Applied } from '../apply.js'
-import { isEndless, isLong, type Block, type Doc, type Id } from '../schema/doc.js'
+import { isEndless, isLong, type Block, type Doc, type Id, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { has } from '../util.js'
 import { ValidationError } from '../validate/errors.js'
@@ -119,6 +119,15 @@ function reorder(current: Id[], target: readonly Id[], move: (id: Id, at: number
   })
 }
 
+/** A page as it is when it is not a note's long page: its paper, and what lies on it. */
+function unlong(page: Page): Page {
+  if (isEndless(page) || (page.long === undefined && page.wide === undefined)) return page
+  const rest: Record<string, unknown> = { ...page }
+  delete rest.long
+  delete rest.wide
+  return rest as Page
+}
+
 /**
  * The operations that turn `from` into `to`: apply(from, difference(from, to))
  * gives a note with the content of `to`. Both must be valid notes with the
@@ -166,9 +175,23 @@ export function difference(from: Doc, to: Doc): Op[] {
 
   // Pictures first: a block may show one as soon as it is added.
   for (const [hash, meta] of Object.entries(to.asset)) if (!same(from.asset[hash], meta)) ops.push({ op: 'asset', hash, meta })
+  // A long page made pages again stops being long first, so that pages can come beside it; a page made long becomes
+  // so last, once the others are gone (apply checks both as the change finally stands). `paper` holds each page's
+  // fields as the operations so far leave them, where they differ from `from`'s.
+  const paper = new Map<Id, Page>()
+  for (const id of from.pages) {
+    const before = from.page[id]!
+    if (!isLong(before) || (has(to.page, id) && isLong(to.page[id]!))) continue
+    ops.push({ op: 'update', id, set: { long: null, ...(before.wide ? { wide: null } : {}) } })
+    paper.set(id, unlong(before))
+  }
+  // A page that takes the id of a block that goes (a page break, made a page) comes once the block is gone.
+  for (const id of to.pages) if (!has(from.page, id) && here.has(id)) drop(id)
   for (const id of to.pages) {
     if (has(from.page, id)) continue
-    ops.push({ op: 'page', add: { ...to.page[id]!, free: [] } })
+    const added = unlong(to.page[id]!)
+    ops.push({ op: 'page', add: { ...added, free: [] } })
+    paper.set(id, added)
     pages.push(id)
     free.set(id, [])
   }
@@ -205,16 +228,24 @@ export function difference(from: Doc, to: Doc): Op[] {
     listOf(block).push(block.id)
     added.add(block.id)
   }
+  const addAll = (blocks: readonly Block[]): void => {
+    for (const block of blocks) if (block.type === 'frame') add(block)
+    for (const block of blocks) if (block.type !== 'frame' && 'page' in block) add(block)
+    for (const block of blocks) if ('parent' in block) add(block)
+  }
   const fresh = to.block.list().filter((block) => !here.has(block.id))
-  for (const block of fresh) if (block.type === 'frame') add(block)
-  for (const block of fresh) if (block.type !== 'frame' && 'page' in block) add(block)
-  for (const block of fresh) if ('parent' in block) add(block)
+  // A block that takes the id of a page that goes (a page made a page break) comes once the page is gone, and what
+  // sits in it with it.
+  const later = new Set<Id>()
+  for (const block of fresh) if (has(from.page, block.id) && !has(to.page, block.id)) later.add(block.id)
+  for (const block of fresh) if ('parent' in block && later.has(block.parent)) later.add(block.id)
+  addAll(fresh.filter((block) => !later.has(block.id)))
 
   // Blocks that are elsewhere now: in another frame, on another page, or at another spot.
   const sized = new Set<Id>()
   for (const after of to.block.list()) {
+    if (added.has(after.id) || later.has(after.id)) continue
     const before = here.get(after.id)!
-    if (added.has(after.id)) continue
     if ('parent' in after) {
       if ('parent' in before && before.parent === after.parent) continue
       take(before)
@@ -241,6 +272,7 @@ export function difference(from: Doc, to: Doc): Op[] {
     ops.push({ op: 'page', remove: id })
     pages.splice(pages.indexOf(id), 1)
   }
+  addAll(fresh.filter((block) => later.has(block.id)))
 
   // The order of the pages, of what lies on each, and of what sits in each frame.
   reorder(pages, to.pages, (id, at) => ops.push({ op: 'page', move: id, to: at }))
@@ -284,10 +316,9 @@ export function difference(from: Doc, to: Doc): Op[] {
     if (added.has(after.id) || before?.type !== 'frame' || before.next !== after.next) ops.push({ op: 'update', id: after.id, set: { next: after.next } })
   }
   for (const id of to.pages) {
-    const before = from.page[id]
-    if (!before) continue
-    // A board's endless page has no size; a note's long page may be endless across too.
-    const set = fieldsToSet(before, to.page[id]!, isEndless(before) ? ['bg'] : isLong(before) ? ['w', 'h', 'bg', 'wide'] : ['w', 'h', 'bg'])
+    const before = paper.get(id) ?? from.page[id]!
+    // A board's endless page has no size; a note's page may be its long page, and that endless across too.
+    const set = fieldsToSet(before, to.page[id]!, isEndless(before) ? ['bg'] : ['w', 'h', 'bg', 'long', 'wide'])
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id, set })
   }
   const set = fieldsToSet(from, to, DOC_FIELDS)
