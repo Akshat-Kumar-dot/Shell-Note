@@ -1,9 +1,10 @@
 // A note that is one endless sheet (?sample=endless: a note of two pages joined into one, as a note made before is when
 // it becomes Endless). It is written anywhere, its margins too, and nothing jumps: a line drawn across where page 1
 // would end stays where it is drawn. The sheet grows down as text is typed at its foot, and to the right as well when it
-// is endless across. A text that ran over the two pages is one text, in one editor, so ↓, Backspace and a selection
-// run on where the pages met. While the sheet is built, ?endless turns its switch on in the browser: new text notes are
-// one endless sheet, and new sketches endless across too, until ?endless=off.
+// is endless every way. A text that ran over the two pages is one text, in one editor, so ↓, Backspace and a selection
+// run on where the pages met. It is made pages as it prints, and pages one sheet again, each in one change. While the
+// sheet is built, ?endless turns its switch on in the browser: new text notes are one endless sheet, and new sketches
+// endless across too, until ?endless=off.
 import { expect, test, type Page } from './fixtures.js'
 import { chooseTool, toLibrary } from './shell.js'
 
@@ -109,16 +110,16 @@ test('the sheet grows as text is typed at its foot, in the one text, and the sta
   expect(await page.evaluate(() => window.__shellnote!.doc.pages.length)).toBe(1)
 })
 
-test('endless across: the sheet grows to the right as things are put near its edge; as wide as the paper, it keeps what is on it', async ({ page }) => {
+test('endless every way: the sheet grows to the right as things are put near its edge; endless down again, it keeps what is on it', async ({ page }) => {
   await open(page)
   // As wide as the paper: the text's column, 20 to 190 mm, fits it.
   expect((await sheetSize(page)).w).toBe(210)
   await page.getByRole('button', { name: 'This note', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: 'Endless across', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'Endless every way', exact: true }).click()
   // As far as what lies on it reaches, and a third of the paper's width more to go on.
   await expect.poll(async () => (await sheetSize(page)).w).toBeCloseTo(190 + 70, 0)
-  await expect(page.locator('.sh-status')).toContainText('endless across')
+  await expect(page.locator('.sh-status')).toContainText('endless every way')
   await chooseTool(page, 'pen')
   // A timeline written on to the right, a stroke at a time, each from the sheet as it then is to past its edge.
   for (const from of [150, 230, 300]) {
@@ -128,13 +129,98 @@ test('endless across: the sheet grows to the right as things are put near its ed
     await expect.poll(async () => (await sheetSize(page)).w - (await reach(page))).toBeCloseTo(70, 0)
   }
   expect(await reach(page)).toBeGreaterThan(369)
-  // As wide as the paper again: no room past what lies on it, and nothing on it hidden or moved.
+  // Endless down again, as wide as the paper: no room past what lies on it, and nothing on it hidden or moved.
   const drawn = await inks(page)
   await page.getByRole('button', { name: 'This note', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: 'As wide as the paper', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'Endless down', exact: true }).click()
   await expect.poll(async () => (await sheetSize(page)).w).toBeCloseTo(await reach(page), 0)
   expect(await inks(page)).toEqual(drawn)
+})
+
+/**
+ * The note as it is kept, to compare with itself: how it shows, its pages and their paper, and what lies on them. Each
+ * block's revision is left out: a change taken back by Undo is a change too, and counts.
+ */
+const kept = (page: Page): Promise<unknown> =>
+  page.evaluate(() => {
+    const doc = window.__shellnote!.doc
+    const blocks = doc.block.list().map((block) => Object.fromEntries(Object.entries(block).filter(([key]) => key !== 'r')))
+    return JSON.parse(JSON.stringify({ view: doc.view ?? null, pages: doc.pages, page: doc.page, blocks })) as unknown
+  })
+
+/** The note's texts as they lie: each text box's page, its paragraphs, which text it runs on to, and any room kept. */
+const texts = (page: Page): Promise<{ page: string; kids: string[]; next: string | null; above: number }[]> =>
+  page.evaluate(() => {
+    const doc = window.__shellnote!.doc
+    return doc.block
+      .list()
+      .filter((block) => block.type === 'frame')
+      .map((block) => {
+        const frame = block as unknown as { page: string; kids: string[]; next?: string }
+        const above = frame.kids.filter((id) => (doc.block.get(id) as unknown as { above?: number }).above !== undefined).length
+        return { page: frame.page, kids: frame.kids, next: frame.next ?? null, above }
+      })
+  })
+
+/** Show the note another way, from its menu's Page level. */
+async function shownAs(page: Page, choice: string): Promise<void> {
+  await page.getByRole('button', { name: 'This note', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: choice, exact: true }).click()
+}
+
+test('an endless sheet is made pages as it prints, and pages one endless sheet again: each one change, which Undo takes back exactly', async ({ page }) => {
+  await open(page)
+  const sheet = await kept(page)
+  const [text] = await texts(page)
+  // The paragraph that had gone whole onto page 2, below the room kept where page 1 ended: it begins page 2 in print.
+  const moved = await page.locator('.nw-page .nw-above').evaluate((el) => (el.nextElementSibling as HTMLElement).dataset.id!)
+  const split = text!.kids.indexOf(moved)
+  expect(split).toBeGreaterThan(10)
+
+  // Pages: two, cut as it prints, the text running on from page 1 to page 2 where the moved paragraph begins it.
+  await shownAs(page, 'Pages, one below another')
+  await expect(page.locator('.nw-pages[data-long]')).toHaveCount(0)
+  await expect(page.locator('.nw-page')).toHaveCount(2)
+  const pages = await page.evaluate(() => window.__shellnote!.doc.pages)
+  const parts = await texts(page)
+  expect(parts).toHaveLength(2)
+  expect(parts[0]).toMatchObject({ page: pages[0], kids: text!.kids.slice(0, split), next: expect.any(String), above: 0 })
+  expect(parts[1]).toMatchObject({ page: pages[1], kids: text!.kids.slice(split), next: null, above: 0 })
+  await expect(page.locator('.sh-status')).not.toContainText('endless')
+  const cut = await kept(page)
+  // One change: Undo gives the endless sheet back as it was.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() => kept(page)).toEqual(sheet)
+  await expect(page.locator('.nw-pages[data-long]')).toBeVisible()
+
+  // No page breaks: the same pages, shown as one sheet, in the one change.
+  await shownAs(page, 'No page breaks')
+  await expect(page.locator('.nw-pages[data-long]')).toHaveCount(0)
+  await expect(page.locator('.sh-status')).toContainText('no page breaks')
+  expect(await kept(page)).toEqual({ ...(cut as object), view: 'seamless' })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() => kept(page)).toEqual(sheet)
+
+  // Pages again, the same pages; then endless every way: one sheet again, the text whole, in one change.
+  await shownAs(page, 'Pages, one below another')
+  await expect.poll(() => kept(page)).toEqual(cut)
+  await shownAs(page, 'Endless every way')
+  await expect(page.locator('.nw-pages[data-long]')).toBeVisible()
+  await expect(page.locator('.sh-status')).toContainText('endless every way')
+  const joined = await texts(page)
+  expect(joined).toHaveLength(1)
+  expect(joined[0]!.kids).toEqual(text!.kids)
+  expect(await page.evaluate(() => window.__shellnote!.doc.pages.length)).toBe(1)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() => kept(page)).toEqual(cut)
+  // Endless down: one sheet as wide as its paper.
+  await shownAs(page, 'Endless down')
+  await expect(page.locator('.sh-status')).toContainText('endless down')
+  expect(await page.evaluate(() => (window.__shellnote!.doc.page[window.__shellnote!.doc.pages[0]!] as { wide?: true }).wide)).toBeUndefined()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() => kept(page)).toEqual(cut)
 })
 
 test('a text that ran over two pages is one text: ↓, Backspace and a selection run on where the pages met', async ({ page }) => {
@@ -396,11 +482,11 @@ test('a paragraph across where page 1 would end prints between two of its lines,
   expect(pages[1]!.from).toBeLessThanOrEqual(277)
 })
 
-test('endless across: the whole note prints on A4 at one size, its farthest left and right across the paper, printed and as a PDF', async ({ page }) => {
+test('endless every way: the whole note prints on A4 at one size, its farthest left and right across the paper, printed and as a PDF', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: 'This note', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: 'Endless across', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'Endless every way', exact: true }).click()
   await chooseTool(page, 'pen')
   // A timeline written on to the right, a stroke at a time, past where the paper ends.
   for (const from of [150, 230, 300]) {

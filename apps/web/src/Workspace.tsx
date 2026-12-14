@@ -769,7 +769,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
       <span className="sh-grow" />
       <span className="sh-kind" title="What this note is, and how its pages show (the note's menu, Kind and Page)">
         {KIND_WORDS[doc.kind ?? 'mixed']}
-        {long ? (long.wide ? ' · endless across' : ' · endless') : doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
+        {long ? (long.wide ? ' · endless every way' : ' · endless down') : doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
       </span>
       {doc.kind === 'sketch' ? <span title="The paper (the note's menu, Paper)">{PAPER_WORDS[doc.page[doc.pages[0]!]?.bg ?? 'blank']}</span> : null}
       {doc.kind === 'board' ? (
