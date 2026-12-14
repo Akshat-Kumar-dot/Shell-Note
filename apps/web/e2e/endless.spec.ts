@@ -29,8 +29,11 @@ const reach = (page: Page): Promise<number> =>
 /** A wavy line across, as handwriting goes: never straight. */
 const wave = (x: number, y: number, length: number): [number, number][] => Array.from({ length: 31 }, (_, i) => [x + (length * i) / 30, y + 3 * Math.sin(i / 2.5)])
 
-/** Write through points (millimetres on the sheet) with the mouse, as a hand does, the middle of them scrolled into view first. */
-async function write(page: Page, points: readonly [number, number][]): Promise<void> {
+/**
+ * Write through points (millimetres on the sheet) with the mouse, as a hand does, the middle of them scrolled into view
+ * first: where they were on the screen.
+ */
+async function write(page: Page, points: readonly [number, number][]): Promise<{ x: number; y: number }[]> {
   const [midX, midY] = points[Math.floor(points.length / 2)]!
   await page.locator('.nw-desk').evaluate(
     (desk, [x, y]) => {
@@ -50,6 +53,7 @@ async function write(page: Page, points: readonly [number, number][]): Promise<v
   await page.mouse.down()
   for (const pt of screen.slice(1)) await page.mouse.move(pt.x, pt.y)
   await page.mouse.up()
+  return screen
 }
 
 /**
@@ -220,6 +224,33 @@ test('an endless sheet is made pages as it prints, and pages one endless sheet a
   expect(await page.evaluate(() => (window.__shellnote!.doc.page[window.__shellnote!.doc.pages[0]!] as { wide?: true }).wide)).toBeUndefined()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(() => kept(page)).toEqual(cut)
+})
+
+test('endless every way: the sheet grows left as things are put near its left edge, and what was under the pen stays there', async ({ page }) => {
+  await open(page)
+  await shownAs(page, 'Endless every way')
+  // Room left of the paper's edge at once, a third of the paper's width left of the text's column, 20 mm in; shown
+  // from the paper's edge, as any sheet is.
+  const room = page.locator('.nw-page-left')
+  const roomWidth = (): Promise<number> => room.evaluate((el) => Number.parseFloat((el as HTMLElement).style.width))
+  await expect.poll(roomWidth).toBeCloseTo(70 - 20, 0)
+  const edge = async (): Promise<number> => (await page.locator('.nw-page').boundingBox())!.x - (await page.locator('.nw-desk').boundingBox())!.x
+  expect(Math.abs(await edge())).toBeLessThan(2)
+  await chooseTool(page, 'pen')
+  // A line written in that room, from 40 mm left of the paper's edge: kept whole, never cut at the edge.
+  const drawn = await write(page, wave(-40, 60, 30))
+  await expect.poll(async () => (await inks(page)).length).toBe(1)
+  const [ink] = await inks(page)
+  const xs = ink!.strokes.flatMap((stroke) => stroke.pts.filter((_, i) => i % 3 === 0).map((x) => (ink!.x + x) / 100))
+  expect(Math.min(...xs)).toBeLessThan(-38)
+  // The sheet grew left past it, with room beside it again; and where it was written on the screen, it still is.
+  await expect.poll(roomWidth).toBeCloseTo(-Math.min(...xs) + 70, 0)
+  const shown = await page.locator('.nw-page svg.nw-ink path').evaluateAll((paths) => Math.min(...paths.map((path) => path.getBoundingClientRect().left)))
+  expect(Math.abs(shown - Math.min(...drawn.map((at) => at.x)))).toBeLessThan(3)
+  // Endless down again: the line still shows, nothing on the sheet hidden or moved.
+  await shownAs(page, 'Endless down')
+  await expect.poll(roomWidth).toBeCloseTo(-Math.min(...xs), 0)
+  expect(await inks(page)).toEqual([ink])
 })
 
 test('a text that ran over two pages is one text: ↓, Backspace and a selection run on where the pages met', async ({ page }) => {

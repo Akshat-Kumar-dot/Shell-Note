@@ -385,22 +385,23 @@ export function FreeView({ block, doc, assets }: { block: FreeBlock; doc: Doc; a
 const A4 = { w: 21000, h: 29700 }
 
 /** The areas handwriting is drawn in on long pages, one for each size, so a drawing is given the same area again. */
-const inkAreas = new Map<string, { w: number; h: number }>()
+const inkAreas = new Map<string, { w: number; h: number; x?: number }>()
 
 /**
  * The area handwriting is drawn in: its page; on a note's long page, the page as it is drawn, in whole sheets of its
- * paper, so that the area changes only when the page grows past a whole sheet, and the handwriting is not drawn again
- * each time the page grows a little.
+ * paper, from left of its paper's edge when it has grown left, so that the area changes only when the page grows past
+ * a whole sheet, and the handwriting is not drawn again each time the page grows a little.
  */
-function inkArea(doc: Doc, page: SizedPage | undefined): { w: number; h: number } {
+function inkArea(doc: Doc, page: SizedPage | undefined): { w: number; h: number; x?: number } {
   if (!page) return A4
   if (!isLong(page)) return page
   const size = shownSize(doc, page)
-  const w = Math.ceil(size.w / page.w) * page.w
+  const x = size.left === undefined ? 0 : Math.floor(size.left / page.w) * page.w
+  const w = Math.ceil(size.w / page.w) * page.w - x
   const h = Math.ceil(size.h / page.h) * page.h
-  const key = `${w}x${h}`
+  const key = `${x},${w}x${h}`
   let area = inkAreas.get(key)
-  if (!area) inkAreas.set(key, (area = { w, h }))
+  if (!area) inkAreas.set(key, (area = { w, h, ...(x === 0 ? {} : { x }) }))
   return area
 }
 
@@ -425,10 +426,15 @@ export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, {
  * One page at its real size, with its free blocks drawn back to front, by
  * `render` when it is given; then `children`, such as a Select box, on top.
  * With `near`, only the blocks it takes are drawn: a long page's near the screen.
+ * With `left`, a sheet endless every way grown left of its paper's edge: the
+ * paper drawn on as far left, its lines and dots in step with the rest, while
+ * the page's own box still begins at the paper's edge, where 0 across is.
  */
-export function PageBox({ page, doc, assets, render, near, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; children?: ReactNode }) {
+export function PageBox({ page, doc, assets, render, near, left, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; left?: number | undefined; children?: ReactNode }) {
+  const grown = left !== undefined && left < 0
   return (
-    <div className="nw-page" data-page={page.id} data-bg={page.bg} style={{ width: mm(page.w), height: mm(page.h) }}>
+    <div className="nw-page" data-page={page.id} data-bg={page.bg} data-left={grown ? '' : undefined} style={{ width: mm(page.w), height: mm(page.h) }}>
+      {grown ? <div className="nw-page-left" style={{ left: mm(left), width: mm(-left) }} aria-hidden /> : null}
       {page.free.map((id) => {
         const block = doc.block.get(id) as FreeBlock | undefined
         if (!block || (near && !near(block))) return null

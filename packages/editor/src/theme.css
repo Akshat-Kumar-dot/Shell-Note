@@ -452,6 +452,21 @@ p.nw-board {
   font-size: 11pt;
   line-height: 1.45;
 }
+/*
+ * A sheet endless every way grown left of its paper's edge (PageBox's left): its box still begins at the paper's edge,
+ * so what lies left of it shows past the box, and its slot keeps the rest in. The paper is drawn on to the left, its
+ * lines, squares or dots in step with the sheet's from the paper's edge.
+ */
+.nw-page[data-left] {
+  overflow: visible;
+}
+.nw-page-left {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: inherit;
+  background-position: right top;
+}
 
 /* Page backgrounds: lines every 8 mm, a 5 mm grid, or 5 mm dots. */
 .nw-page[data-bg='ruled'] {

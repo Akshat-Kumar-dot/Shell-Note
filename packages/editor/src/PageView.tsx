@@ -100,7 +100,7 @@ function blockUnder(doc: Doc, target: Element): Id | undefined {
 function areaOf(doc: Doc, pageId: Id, sheet: Element, box: ScreenRect): Area {
   const rect = sheet.getBoundingClientRect()
   const page = shownSize(doc, sized(doc.page[pageId]!))
-  const x = (clientX: number): number => Math.round(Math.min(page.w, Math.max(0, ((clientX - rect.left) / rect.width) * page.w)))
+  const x = (clientX: number): number => Math.round(Math.min(page.w, Math.max(page.left ?? 0, ((clientX - rect.left) / rect.width) * page.w)))
   const y = (clientY: number): number => Math.round(Math.min(page.h, Math.max(0, ((clientY - rect.top) / rect.height) * page.h)))
   return { page: pageId, x: x(box.left), y: y(box.top), w: x(box.right) - x(box.left), h: y(box.bottom) - y(box.top) }
 }
@@ -142,6 +142,8 @@ interface Slot {
   height: number
   shown: boolean
   near?: ((block: FreeBlock) => boolean) | undefined
+  /** Where a sheet endless every way is drawn from, left of its paper's edge when it has grown left (less than 0). */
+  left?: number | undefined
 }
 
 /**
@@ -298,6 +300,17 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     el.scrollTop = (el.scrollTop + y) * ratio - y
     measure()
   }, [zoom, measure])
+
+  // A sheet endless every way that grows left moves all on it right by as much, and the desk scrolls as far, so what
+  // was under the pen stays under it; one that shrinks back, the other way. Opened grown left, it shows from the
+  // paper's edge, as any other sheet does.
+  const grownLeft = size?.left ?? 0
+  const shownLeft = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const before = shownLeft.current
+    shownLeft.current = grownLeft
+    if (before !== grownLeft) desk.current!.scrollLeft += px((before ?? 0) - grownLeft, zoom)
+  }, [grownLeft, zoom])
 
   // Fit width: one sheet as wide as the desk; a long page by its paper's width (a sheet endless across grows past it as
   // it is written on, and scrolls), the seamless view by its widest page. Whole pages show at their actual size.
@@ -596,7 +609,8 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
     event.preventDefault()
     const at = areaOf(store.doc, pageId, sheet, { left: event.clientX, top: event.clientY, right: event.clientX, bottom: event.clientY })
     const page = sized(store.doc.page[pageId]!)
-    setDraft({ key: ++drafts.current, page: pageId, ...frameSpotAt(page, at.x, at.y, shownSize(store.doc, page).w) })
+    const drawn = shownSize(store.doc, page)
+    setDraft({ key: ++drafts.current, page: pageId, ...frameSpotAt(page, at.x, at.y, drawn.w, drawn.left) })
   }
 
   // The box of a Select, kept on the page until something else is selected.
@@ -604,7 +618,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   // The slots: each page, or a long page's one sheet at its drawn size, its things drawn only near the screen.
   const slots: Slot[] =
     long && size
-      ? [{ id: long.id, page: { ...long, w: size.w, h: size.h }, height: px(size.h, zoom), shown: true, near: nearBand(long.h * band.first, long.h * (band.last + 1)) }]
+      ? [{ id: long.id, page: { ...long, w: size.w, h: size.h }, height: px(size.h, zoom), shown: true, near: nearBand(long.h * band.first, long.h * (band.last + 1)), left: size.left }]
       : doc.pages.map((id, i) => ({ id, page: sized(doc.page[id]!), height: heights[i]!, shown: i >= band.first && i <= band.last }))
 
   return (
@@ -624,17 +638,19 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
             gap,
             '--nw-page-gap': `${PAGE_GAP}px`,
             '--nw-top-space': `${lead}px`,
-            ...(seamless ? { '--nw-sheet-w': `${px((size ?? sized(doc.page[doc.pages[0]!]!)).w, zoom)}px` } : {}),
+            ...(seamless ? { '--nw-sheet-w': `${px(size ? size.w - (size.left ?? 0) : sized(doc.page[doc.pages[0]!]!).w, zoom)}px` } : {}),
           } as CSSProperties
         }
       >
-        {slots.map(({ id, page, height, shown, near }, i) => {
+        {slots.map(({ id, page, height, shown, near, left = 0 }, i) => {
           const folded = folds ? px(folds[i]!.top, zoom) : 0
+          // A sheet grown left of its paper's edge: the slot as much wider, the paper's edge as far in.
+          const inset = px(-left, zoom)
           return (
-            <div key={id} className="nw-page-slot" data-index={i} data-shown={shown ? '' : undefined} style={{ width: px(page.w, zoom), height }}>
+            <div key={id} className="nw-page-slot" data-index={i} data-shown={shown ? '' : undefined} style={{ width: px(page.w - left, zoom), height }}>
               {shown ? (
-                <div className="nw-page-zoom" style={{ transform: `${folded > 0 ? `translateY(${-folded}px) ` : ''}scale(${zoom})`, '--nw-zoom': zoom } as CSSProperties}>
-                  <PageBox page={page} doc={doc} assets={pictures} render={store ? render : undefined} near={near}>
+                <div className="nw-page-zoom" style={{ transform: `${inset > 0 ? `translateX(${inset}px) ` : ''}${folded > 0 ? `translateY(${-folded}px) ` : ''}scale(${zoom})`, '--nw-zoom': zoom } as CSSProperties}>
+                  <PageBox page={page} doc={doc} assets={pictures} render={store ? render : undefined} near={near} left={left < 0 ? left : undefined}>
                     {i === 0 && doc.kind === 'text' && heading !== undefined ? <TitleHead doc={doc} line={heading} editable={store !== undefined} /> : null}
                     {store && draft?.page === id ? (
                       <DraftFrame

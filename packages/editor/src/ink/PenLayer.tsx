@@ -201,12 +201,12 @@ const toPage = (sheet: Sheet, clientX: number, clientY: number): { x: number; y:
  * clipStroke). Shown as pages, each page is paper of its own with a gap between: the page holding most of the stroke
  * keeps it, cut at all four edges. One sheet with no page breaks, the page it began on, cut at its sides only (its
  * pages' lines are hidden, and the page rule keeps what crosses one clear of it). An endless sheet, cut at its top and
- * its sides.
+ * its sides; endless every way, at its top only.
  */
 function paperOf(doc: Doc, sheet: Sheet, stroke: Stroke, desk: HTMLElement | null): { sheet: Sheet; stroke: Stroke; edges: Edges } {
   const page = sizedPage(doc.page[sheet.id])
   if (!page) return { sheet, stroke, edges: {} }
-  if (isLong(page)) return { sheet, stroke, edges: { left: 0, top: 0, ...(page.wide ? {} : { right: page.w }) } }
+  if (isLong(page)) return { sheet, stroke, edges: page.wide ? { top: 0 } : { left: 0, top: 0, right: page.w } }
   if (doc.view === 'seamless') return { sheet, stroke, edges: { left: 0, right: page.w } }
   // The stroke's points on the screen, and the page under most of them; the page it began on, when as many.
   const points: { x: number; y: number }[] = []
