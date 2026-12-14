@@ -5,7 +5,7 @@
 // for one note; and palms, with pointer events as a touch screen sends them.
 import { readFileSync } from 'node:fs'
 import { expect, inApp, test, type Page } from './fixtures.js'
-import { chooseTool, eraserWay, openPenSettings, penKind, penWidth, zoom } from './shell.js'
+import { chooseTool, eraserWay, inkSwitchesOn, openPenSettings, penKind, penWidth, zoom } from './shell.js'
 
 type Ink = { id: string; strokes: { pts: number[]; tool?: string; straight?: true; shape?: { kind: string; key: number[] } }[] }
 
@@ -42,6 +42,9 @@ const wave = (x: number, y: number, length: number): [number, number][] => Array
 
 // Tall enough to show a whole A4 page at 100%.
 test.use({ viewport: { width: 1280, height: 1200 } })
+
+// What these tests try: the switches that change ink by themselves are on, as a person turns them on.
+test.beforeEach(async ({ page }) => inkSwitchesOn(page))
 
 test('the pen writes a stroke as one undo step, in a new ink block in front', async ({ page }) => {
   await start(page)

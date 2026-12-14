@@ -5,24 +5,48 @@
 // browser, as the recent colours are.
 import { ALL_TIDY_RULES, AnyColor, Learner, PenKind, PenOverrides, StrokeWidth, withUndone, type Doc, type PenExample, type PenProfile, type PenSettings, type Pt, type TidyRules } from '@shellnote/core'
 
-/** The plan's defaults: lines straightened on hold and on their own, shapes on hold, a little smoothing. */
+/**
+ * How the switches start: the pen keeps what is drawn as it is drawn, with a little smoothing. What changes ink by
+ * itself (lines and arrows, shapes, tidying as the pen lifts, symbols, scratch out) is each a switch to turn on; the
+ * Tidy button tidies whatever the switches say.
+ */
 export const PEN_DEFAULTS: PenSettings = {
   penOnly: 'auto',
-  lines: 'auto',
-  shapes: 'hold',
+  lines: 'off',
+  shapes: 'off',
   smoothing: 1,
-  neaten: 'line',
+  neaten: 'demand',
   anchor: 'first',
   wordGap: 'usual',
   toText: 'demand',
-  scratch: true,
+  scratch: false,
   circleLasso: false,
-  symbols: ['paren', 'bracket', 'brace', 'comma', 'at'],
+  symbols: [],
   pressure: 'normal',
 }
 
 const SETTINGS_KEY = 'shellnote:pen-settings'
 const CHOICE_KEY = 'shellnote:pen-choice'
+
+/**
+ * Until 14 December 2026 the switches that change ink by themselves started on. Every save keeps all the switches, so
+ * a kept switch still as it started then was most likely never chosen: once, it is taken as not chosen, and the new
+ * start stands in for it. Chosen again since, it stays.
+ */
+const OLD_STARTS: Partial<PenSettings> = { lines: 'auto', shapes: 'hold', neaten: 'line', scratch: true, symbols: ['paren', 'bracket', 'brace', 'comma', 'at'] }
+const STARTS_MOVED_KEY = 'shellnote:pen-starts-moved'
+
+/** Once in a browser: the kept switches still as they started before, taken out of what is kept. */
+function moveOldStarts(): void {
+  if (localStorage.getItem(STARTS_MOVED_KEY) !== null) return
+  const saved: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null')
+  if (saved !== null && typeof saved === 'object' && !Array.isArray(saved)) {
+    const kept: Record<string, unknown> = { ...saved }
+    for (const [name, value] of Object.entries(OLD_STARTS)) if (JSON.stringify(kept[name]) === JSON.stringify(value)) delete kept[name]
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(kept))
+  }
+  localStorage.setItem(STARTS_MOVED_KEY, '1')
+}
 
 /**
  * Set once a person chooses how handwriting is tidied. Before tidying was
@@ -35,6 +59,7 @@ const NEATEN_CHOSEN_KEY = 'shellnote:pen-neaten-chosen'
 /** This person's own pen switches: the defaults, with what they changed. */
 export function myPenSettings(): PenSettings {
   try {
+    moveOldStarts()
     const saved = PenOverrides.safeParse(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'))
     const mine = saved.success ? stripUndefined(saved.data) : {}
     if (mine.neaten !== undefined && localStorage.getItem(NEATEN_CHOSEN_KEY) === null) delete mine.neaten

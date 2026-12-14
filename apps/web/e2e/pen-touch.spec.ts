@@ -88,3 +88,35 @@ test("More's Diagram puts a flowchart under the caret's line; a text note has it
   await title.fill('Waves and forces')
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Waves and forces')
 })
+
+test('the pen keeps what is drawn as it is drawn: a straight line, a shape held still and a scribble over words stay ink', async ({ page }) => {
+  // Tall enough for the whole of the first page.
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await page.clock.install()
+  await page.goto('/?sample=mixed')
+  await chooseTool(page, 'pen')
+  const sheet = (await page.locator('.nw-page').first().boundingBox())!
+  const mm = sheet.width / 210
+  const strokes = () => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((b) => (b.type === 'ink' ? b.strokes : [])) as { pts: number[]; straight?: true; shape?: unknown }[])
+  const before = (await strokes()).length
+  const write = async (points: readonly [number, number][], hold?: () => Promise<void>): Promise<void> => {
+    await page.mouse.move(sheet.x + points[0]![0] * mm, sheet.y + points[0]![1] * mm)
+    await page.mouse.down()
+    for (const [x, y] of points.slice(1)) await page.mouse.move(sheet.x + x * mm, sheet.y + y * mm)
+    if (hold) await hold()
+    await page.mouse.up()
+  }
+  // A clearly straight line, then a circle held still past the hold: both as drawn.
+  await write(Array.from({ length: 12 }, (_, i): [number, number] => [40 + i * 6, 150 + (i % 2) * 0.2]))
+  await expect.poll(async () => (await strokes()).length).toBe(before + 1)
+  await write(Array.from({ length: 41 }, (_, i): [number, number] => [100 + 20 * Math.cos((i / 40) * 2.1 * Math.PI), 175 + 20 * Math.sin((i / 40) * 2.1 * Math.PI)]), () => page.clock.runFor(700))
+  await expect.poll(async () => (await strokes()).length).toBe(before + 2)
+  // Back and forth over the line, as a scratch out is drawn: kept as ink too, the line with it.
+  await write([37, 149, 68, 151, 38, 154, 67, 156, 37, 159].reduce<[number, number][]>((out, v, i, all) => (i % 2 === 0 ? [...out, [v, all[i + 1]!]] : out), []))
+  await expect.poll(async () => (await strokes()).length).toBe(before + 3)
+  for (const stroke of (await strokes()).slice(before)) {
+    expect(stroke.straight).toBeUndefined()
+    expect(stroke.shape).toBeUndefined()
+    expect(stroke.pts.length).toBeGreaterThan(6)
+  }
+})

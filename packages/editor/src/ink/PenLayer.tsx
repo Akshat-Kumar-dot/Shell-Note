@@ -973,7 +973,8 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       if (gesture !== d || d.snapped || d.points.length < 3) return
       const shape = heldShape(d.points, taughtOn(d.sheet))
       if (!shape) return
-      if (shape.kind === 'line' ? d.settings.lines === 'off' : d.settings.shapes === 'off') return
+      // On a board a shape held still is how a step is made, whatever the switches: they are for ink on a note.
+      if (!board && (shape.kind === 'line' ? d.settings.lines === 'off' : d.settings.shapes === 'off')) return
       // Lines and arrows grow from their start; other shapes from their middle.
       const open = shape.kind === 'line' || shape.kind === 'arrow'
       const xs = shape.points.map((pt) => pt.x)

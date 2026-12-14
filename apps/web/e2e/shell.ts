@@ -5,6 +5,20 @@ import { expect, type Locator, type Page } from './fixtures.js'
 
 export type Tool = 'type' | 'free' | 'select' | 'pen' | 'highlighter' | 'eraser'
 
+/**
+ * The pen's switches that change ink by themselves turned on, as a person turns them on in Pen settings (they start
+ * off): lines and arrows straightened, shapes on hold, handwriting tidied line by line, symbols and scratch out. Set
+ * before the first page opens; a page opened again keeps what the test changed since.
+ */
+export async function inkSwitchesOn(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('shellnote:pen-starts-moved') !== null) return
+    localStorage.setItem('shellnote:pen-settings', JSON.stringify({ lines: 'auto', shapes: 'hold', neaten: 'line', scratch: true, symbols: ['paren', 'bracket', 'brace', 'comma', 'at'] }))
+    localStorage.setItem('shellnote:pen-neaten-chosen', '1')
+    localStorage.setItem('shellnote:pen-starts-moved', '1')
+  })
+}
+
 /** The row for words, and the pen's row, while each shows. */
 export const textRow = (page: Page): Locator => page.getByRole('toolbar', { name: 'Formatting' })
 export const penRow = (page: Page): Locator => page.getByRole('toolbar', { name: /^(Pen|Highlighter|Eraser)$/u })

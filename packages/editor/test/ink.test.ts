@@ -195,7 +195,49 @@ describe('the pen switches', () => {
   it('are the plan\'s defaults, with a note\'s own on top', () => {
     const doc = createDoc()
     expect(penSettingsFor(doc)).toEqual(PEN_DEFAULTS)
-    expect(penSettingsFor({ ...doc, pen: { shapes: 'off', smoothing: 3 } })).toEqual({ ...PEN_DEFAULTS, shapes: 'off', smoothing: 3 })
+    expect(penSettingsFor({ ...doc, pen: { shapes: 'hold', smoothing: 3 } })).toEqual({ ...PEN_DEFAULTS, shapes: 'hold', smoothing: 3 })
+  })
+
+  it('start with nothing that changes ink by itself, smoothing a little', () => {
+    expect(PEN_DEFAULTS).toMatchObject({ lines: 'off', shapes: 'off', neaten: 'demand', scratch: false, symbols: [], smoothing: 1, pressure: 'normal', penOnly: 'auto' })
+  })
+
+  describe('kept in a browser from before they started off', () => {
+    const OLD = { penOnly: 'auto', lines: 'auto', shapes: 'hold', smoothing: 1, neaten: 'line', anchor: 'first', wordGap: 'usual', toText: 'demand', scratch: true, circleLasso: false, symbols: ['paren', 'bracket', 'brace', 'comma', 'at'], pressure: 'normal' }
+    const withStored = async (stored: Map<string, string>): Promise<typeof import('../src/ink/settings.js')> => {
+      vi.stubGlobal('localStorage', {
+        getItem: (name: string) => stored.get(name) ?? null,
+        setItem: (name: string, value: string) => void stored.set(name, value),
+        removeItem: (name: string) => void stored.delete(name),
+      })
+      vi.resetModules()
+      return import('../src/ink/settings.js')
+    }
+
+    it('take each switch still as it started then as never chosen, and keep every other', async () => {
+      const stored = new Map([['shellnote:pen-settings', JSON.stringify({ ...OLD, smoothing: 3, penOnly: 'always', shapes: 'off' })], ['shellnote:pen-neaten-chosen', '1']])
+      const settings = await withStored(stored)
+      expect(settings.myPenSettings()).toEqual({ ...settings.PEN_DEFAULTS, smoothing: 3, penOnly: 'always' })
+      vi.unstubAllGlobals()
+    })
+
+    it('do so once: a switch turned back on afterwards stays on', async () => {
+      const stored = new Map([['shellnote:pen-settings', JSON.stringify(OLD)]])
+      const settings = await withStored(stored)
+      expect(settings.myPenSettings().lines).toBe('off')
+      settings.saveMyPenSettings({ ...settings.myPenSettings(), lines: 'auto', scratch: true })
+      expect(settings.myPenSettings()).toMatchObject({ lines: 'auto', scratch: true, shapes: 'off' })
+      const again = await withStored(stored)
+      expect(again.myPenSettings()).toMatchObject({ lines: 'auto', scratch: true, shapes: 'off' })
+      vi.unstubAllGlobals()
+    })
+
+    it('keep a switch chosen away from where it started, as tidying word by word', async () => {
+      const stored = new Map([['shellnote:pen-settings', JSON.stringify({ ...OLD, neaten: 'word', symbols: ['comma'] })], ['shellnote:pen-neaten-chosen', '1']])
+      const settings = await withStored(stored)
+      expect(settings.myPenSettings()).toMatchObject({ neaten: 'word', symbols: ['comma'], lines: 'off', scratch: false })
+      vi.unstubAllGlobals()
+    })
   })
 })
 
