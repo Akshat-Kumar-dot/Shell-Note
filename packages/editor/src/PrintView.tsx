@@ -11,12 +11,9 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DrawnDiagrams, PageBox, type AssetUrls } from './blocks.js'
 import { BoardSheet } from './board/BoardPrint.js'
-import { drawDiagram } from './diagram.js'
-import { LongPages, pictures, sizeName, sizeRules } from './PrintLong.js'
+import { LongPages, sizeName, sizeRules } from './PrintLong.js'
+import { drawnFirst, pictures } from './printed.js'
 import { TitleHead } from './TitleHead.js'
-
-/** How long the diagrams may take to draw before the pages are drawn without the ones not drawn yet. */
-const DIAGRAMS_WAIT = 8000
 
 export interface PrintViewProps {
   doc: Doc
@@ -27,24 +24,6 @@ export interface PrintViewProps {
   heading?: string | undefined
   /** On a board, what is chosen: the areas chosen print, or every area when none of them is. */
   chosen?: readonly Id[] | undefined
-}
-
-/** The note's diagrams drawn, by their source (null for one that cannot be drawn), once its type has loaded too. */
-async function drawnFirst(doc: Doc): Promise<ReadonlyMap<string, string | null>> {
-  const drawn = new Map<string, string | null>()
-  const sources = new Set<string>()
-  for (const block of doc.block.list()) if (block.type === 'diagram') sources.add(block.src)
-  const all = Promise.all([
-    document.fonts.ready,
-    ...[...sources].map((src) =>
-      drawDiagram(src).then(
-        (svg) => void drawn.set(src, svg),
-        () => void drawn.set(src, null),
-      ),
-    ),
-  ])
-  await Promise.race([all, new Promise((done) => setTimeout(done, DIAGRAMS_WAIT))])
-  return new Map(drawn)
 }
 
 export function PrintView({ doc, assets, onDone, heading, chosen }: PrintViewProps) {

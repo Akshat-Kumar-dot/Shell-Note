@@ -1,6 +1,6 @@
 // A note that is one long page (version 8), printed as its pages: the pages are worked out by the page rule (core's
 // pages/cut.ts) from where its texts' lines lie as they will print, then each is printed at its paper's size. So the
-// texts are first drawn as they will print, out of sight, and measured (drawnLines.ts); then each page shows its part of
+// texts are first drawn as they will print, out of sight, and measured (printed.tsx); then each page shows its part of
 // the long page, from where it begins to where the next begins, below its top margin (on the first page, from the
 // paper's top: the long page begins with that margin), and nothing below where it ends. What lay in the side margins
 // prints there; what lay where one page meets the next begins the next. A text runs on from page to page between two
@@ -11,11 +11,12 @@
 // the paper's sides, the whole note prints at one smaller size (the cut's fit): each page shows its part of the long
 // page made smaller by that much, moved across as the cut says, on paper of its own size.
 import { bodyOf, cutPages, isPlacedBlock, listNumbering, type ChildBlock, type CutPage, type Doc, type FreeBlock, type Frame, type Id, type ListMark, type SizedPage } from '@shellnote/core'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChildView, FrameView, FreeView, type AssetUrls } from './blocks.js'
-import { drawnText, type DrawnText } from './drawnLines.js'
+import { ChildView, DrawnDiagrams, FreeView, type AssetUrls } from './blocks.js'
+import type { DrawnText } from './drawnLines.js'
 import { mm } from './geometry.js'
+import { measurePrinted } from './printed.js'
 import { TitleHead } from './TitleHead.js'
 
 /** A name for a page size in the print window's rules. */
@@ -49,45 +50,29 @@ export interface LongPagesProps {
 
 /** A note's long page, printed as its pages: measured out of sight first, then the pages drawn. */
 export function LongPages({ doc, long, assets, heading, onReady }: LongPagesProps) {
-  const measure = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  const diagrams = useContext(DrawnDiagrams)
   const [cut, setCut] = useState<{ doc: Doc; pages: CutPage[]; texts: ReadonlyMap<Id, DrawnText> }>()
   const done = cut?.doc === doc ? cut : undefined
 
   // The texts drawn as they will print, their pictures shown, measured; the pages worked out from their lines.
   useEffect(() => {
-    const layer = measure.current
-    if (done || !layer) return
+    if (done) return
     let live = true
-    void pictures(layer).then(() => {
-      if (!live) return
-      const texts = new Map<Id, DrawnText>()
-      for (const frame of layer.querySelectorAll<HTMLElement>('.nw-frame[data-id]')) texts.set(frame.dataset.id!, drawnText(frame))
-      setCut({ doc, pages: cutPages(doc, (frame) => texts.get(frame.id)?.lines ?? []), texts })
+    void measurePrinted(doc, long, assets, diagrams).then((texts) => {
+      if (live) setCut({ doc, pages: cutPages(doc, (frame) => texts.get(frame.id)?.lines ?? []), texts })
     })
     return () => {
       live = false
     }
-  }, [doc, done])
+  }, [doc, done, long, assets, diagrams])
 
   // Ready once drawn; not while the note, changed, is measured again.
   useEffect(() => {
     onReady(done ? (root.current ?? undefined) : undefined)
   }, [done, onReady])
 
-  if (!done) {
-    return createPortal(
-      <div className="nw-print-measure" ref={measure} aria-hidden>
-        <div className="nw-page" style={{ width: mm(long.w), height: mm(long.h) }}>
-          {long.free.map((id) => {
-            const block = doc.block.get(id)
-            return block?.type === 'frame' ? <FrameView key={id} frame={block} doc={doc} assets={assets} /> : null
-          })}
-        </div>
-      </div>,
-      document.body,
-    )
-  }
+  if (!done) return null
 
   // Handwriting printed whole on one page, drawn on no other.
   const overOn = new Map<Id, number>()
@@ -191,10 +176,4 @@ function TextPart({ frame, doc, assets, drawn, page, marks }: { frame: Frame; do
       {kids}
     </div>
   )
-}
-
-/** Once every picture in `root` is shown, or could not be; at most a few seconds, so that none holds the printing. */
-export function pictures(root: HTMLElement): Promise<void> {
-  const shown = Promise.all([...root.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined))).then(() => undefined)
-  return Promise.race([shown, new Promise<void>((done) => setTimeout(done, 5000))])
 }
