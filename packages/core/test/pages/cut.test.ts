@@ -435,12 +435,17 @@ describe('the pages of long notes, at random', () => {
         fc.pre(pages.length < MOST_PAGES)
         const spans = spansOf(doc, lines)
         pages.forEach((page) => {
-          // Handwriting printed whole on its page begins on it, and ends above the paper's foot.
-          for (const id of page.over ?? []) {
-            const span = spans.find((one) => one.id === id)!
-            expect(span.top).toBeLessThan(page.to)
+          // Handwriting printed whole on its page ends above the paper's foot, and goes with its line, which begins on
+          // the page: a piece level with the line may begin below where the page ends, never a run of pieces alone.
+          const whole = (page.over ?? []).map((id) => spans.find((one) => one.id === id)!).sort((a, b) => a.top - b.top)
+          const runs: { top: number; bottom: number }[] = []
+          for (const span of whole) {
             expect(span.bottom).toBeLessThanOrEqual(page.from + tall(page) - page.top)
+            const last = runs.at(-1)
+            if (last && span.top <= last.bottom) last.bottom = Math.max(last.bottom, span.bottom)
+            else runs.push({ top: span.top, bottom: span.bottom })
           }
+          for (const run of runs) expect(run.top).toBeLessThan(page.to)
         })
         pages.slice(0, -1).forEach((page, i) => {
           const next = pages[i + 1]!
