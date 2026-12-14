@@ -5,7 +5,7 @@
 // between two parts of the text. A note with none of these is written as version 6 or 7 still, so an older app opens
 // it. Nothing in an older note changes: its pages are joined only when asked.
 import { describe, expect, it } from 'vitest'
-import { apply, become, fromFiles, joinPages, merge, outline, parseDoc, readBlocks, sameContent, SCHEMA_VERSION, settle, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type Op } from '../src/index.js'
+import { apply, become, estimatedLines, fromFiles, joinPages, merge, outline, parseDoc, readBlocks, sameContent, SCHEMA_VERSION, settle, splitLong, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type Op } from '../src/index.js'
 import { BOARD, MIXED, PHYSICS } from './fixtures/index.js'
 import { asJson, expectError } from './helpers.js'
 
@@ -97,11 +97,23 @@ describe('file format version 8', () => {
     expect(doc.block.get('mc')).not.toHaveProperty('above')
   })
 
-  it('pages become one long page in one change, undone exactly', () => {
+  it('becomes pages again, and pages become one long page, each in one change that is undone exactly', () => {
+    // The long page cut as it prints: a page where each break was, the break's id the page's.
+    const made = become(long, splitLong(long, estimatedLines(long)))
+    validateDoc(made.doc)
+    expect(made.doc.pages.slice(0, 1)).toEqual([sheet])
+    expect(made.doc.pages).toEqual(expect.arrayContaining(['w2', 'w3']))
+    expect(made.doc.page[sheet]).not.toHaveProperty('long')
+    expect(sameContent(apply(made.doc, made.inverse).doc, long)).toBe(true)
     // The sample's three pages joined in one change: each page after the first a break, of the page's id.
     const joined = become(MIXED, long)
     expect(sameContent(joined.doc, long)).toBe(true)
     expect(sameContent(apply(joined.doc, joined.inverse).doc, MIXED)).toBe(true)
+    // Endless across goes with being long; Undo gives both back.
+    const wide = apply(long, [{ op: 'update', id: sheet, set: { wide: true } }]).doc
+    const again = become(wide, splitLong(wide, estimatedLines(wide)))
+    expect(again.doc.page[sheet]).not.toHaveProperty('wide')
+    expect(apply(again.doc, again.inverse).doc.page[sheet]).toMatchObject({ long: true, wide: true })
   })
 
   it('keeps the room above a block moved to another text, and leaves it behind when the block is put on the page', () => {

@@ -44,7 +44,7 @@ function along(from: number, to: number, fromMargin: number, toMargin: number): 
 }
 
 /** A stroke scaled by `s` about its block's corner. */
-function scaledStroke(stroke: Stroke, s: number): Stroke {
+export function scaledStroke(stroke: Stroke, s: number): Stroke {
   const pts = stroke.pts.slice()
   for (let i = 0; i + 2 < pts.length; i += 3) {
     pts[i] = Math.round(pts[i]! * s)

@@ -172,7 +172,7 @@ function lineEnd(text: Text, cut: number, floor: number, room: number): number {
 }
 
 /** The index of the page that `y` lies on: the last page beginning at or above it, the first for what lies above all. */
-function pageIndexAt(pages: readonly CutPage[], y: number): number {
+export function pageIndexAt(pages: readonly CutPage[], y: number): number {
   let lo = 0
   let hi = pages.length - 1
   while (lo < hi) {

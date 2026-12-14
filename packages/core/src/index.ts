@@ -109,6 +109,7 @@ export { cutPages, MOST_PAGES, pageNumbers, type CutPage, type TextLine, type Te
 export { drawnSize, ROOM_SHARE, type DrawnSize } from './pages/drawn.js'
 export { estimatedLines } from './pages/estimate.js'
 export { joinPages } from './pages/join.js'
+export { splitLong } from './pages/split.js'
 export { resizeOps, sheetOf, SHEETS, sheetSize, type Sheet, type Turn } from './pages/resize.js'
 export { startAs } from './pages/start.js'
 export { cutOps, cutStroke, eraseOps, hull, isScratch, scratchTargets } from './ink/erase.js'
