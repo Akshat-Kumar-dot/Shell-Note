@@ -1,8 +1,33 @@
-import { joinPages } from '@shellnote/core'
+import { apply, createDoc, joinPages, sized } from '@shellnote/core'
 import { describe, expect, it } from 'vitest'
 import { BOARD, PHYSICS } from '../../core/test/fixtures/index.js'
+import { frameSpotAt, keepTextFoot, shownSize } from '../src/geometry.js'
 import { FIT_MAX_ZOOM, fitZoom, MIN_ZOOM, mm, oneSheet, PAGE_GAP, pageAt, pagesInView, px, stepZoom } from '../src/index.js'
 import { listMarker } from '../src/markers.js'
+
+describe('a sheet endless every way, grown left of its paper', () => {
+  // One endless sheet growing every way, its text's column 20 mm in: drawn from a third of the paper's width left of it.
+  const long = joinPages(createDoc({ title: 'Every way' }))
+  const wide = apply(long, [{ op: 'update', id: long.pages[0]!, set: { wide: true } }]).doc
+  const page = sized(wide.page[wide.pages[0]!]!)
+
+  it('is drawn from as far left, however tall its texts make it', () => {
+    expect(shownSize(wide, page)).toMatchObject({ left: 2000 - 7000 })
+    keepTextFoot(page.id, 90000)
+    expect(shownSize(wide, page)).toMatchObject({ left: 2000 - 7000, h: 90000 + 9900 })
+  })
+
+  it('has a frame made on it left of the paper where it is clicked, as wide as from the paper to its right margin', () => {
+    const paper = { ...page, free: [] }
+    // On the paper, as on any page: to its right margin.
+    expect(frameSpotAt(paper, 5000, 4000)).toEqual({ x: 5000, y: 3700, w: 14000 })
+    // Left of the paper's edge on the sheet grown left, as far as it is drawn.
+    expect(frameSpotAt(paper, -4000, 4000, 26000, -5000)).toEqual({ x: -4000, y: 3700, w: 19000 })
+    expect(frameSpotAt(paper, -9000, 4000, 26000, -5000)).toEqual({ x: -5000, y: 3700, w: 19000 })
+    // A sheet not grown left keeps it on the paper.
+    expect(frameSpotAt(paper, -4000, 4000)).toEqual({ x: 0, y: 3700, w: 19000 })
+  })
+})
 
 describe('units on screen', () => {
   it('turn document units into CSS millimetres and pixels', () => {

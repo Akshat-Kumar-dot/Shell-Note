@@ -102,6 +102,14 @@ describe('dragging a picture', () => {
     // The north-west corner can go no further than the page's edge.
     expect(resizeBox(box, 'nw', -99999, 0, A4)).toEqual({ x: 0, y: 2000, w: 6000, h: 3000 })
   })
+
+  it('takes it left of the paper on a sheet endless every way grown left, as far as the sheet is drawn', () => {
+    const grown = { ...A4, left: -5000 }
+    expect(moveBox(box, -3000, 0, grown)).toEqual({ x: -1000, y: 3000, w: 4000, h: 2000 })
+    expect(moveBox(box, -99999, 0, grown)).toEqual({ x: -5000, y: 3000, w: 4000, h: 2000 })
+    // The north-west corner of one lower down, as far as the sheet's drawn left: from (6000, 22000), 11000 across.
+    expect(resizeBox({ ...box, y: 20000 }, 'nw', -99999, 0, grown)).toEqual({ x: -5000, y: 16500, w: 11000, h: 5500 })
+  })
 })
 
 describe('the page in view', () => {

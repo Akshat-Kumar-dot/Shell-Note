@@ -29,7 +29,7 @@ export function shownSize(doc: Doc, page: SizedPage): DrawnSize {
   const foot = isLong(page) ? textFeet.get(page.id) : undefined
   if (foot === undefined) return size
   const h = Math.max(size.h, foot + Math.round(page.h / ROOM_SHARE))
-  return h === size.h ? size : { w: size.w, h }
+  return h === size.h ? size : { ...size, h }
 }
 
 /**
@@ -141,11 +141,13 @@ const HALF_LINE = 300
 /**
  * Where a frame made at a point of bare paper goes, in document units: its
  * first line on the point, reaching to the paper's right margin, at least 50 mm
- * wide and on the page as it is drawn (`width`: a long page endless across is
+ * wide and on the page as it is drawn (`width`: a long page endless every way is
  * drawn wider than its paper, and a frame made past the paper's edge stays
- * where it was made).
+ * where it was made; `from`: where it is drawn from, left of the paper's edge
+ * when it has grown left, where a frame made is as wide as from the paper's
+ * edge to its right margin).
  */
-export function frameSpotAt(page: SizedPage, x: number, y: number, width = page.w): { x: number; y: number; w: number } {
-  const w = Math.max(MIN_FRAME_WIDTH, page.w - MARGIN - x)
-  return { x: Math.max(0, Math.min(x, width - w)), y: Math.max(0, y - HALF_LINE), w }
+export function frameSpotAt(page: SizedPage, x: number, y: number, width = page.w, from = 0): { x: number; y: number; w: number } {
+  const w = Math.max(MIN_FRAME_WIDTH, page.w - MARGIN - Math.max(0, x))
+  return { x: Math.max(from, Math.min(x, width - w)), y: Math.max(0, y - HALF_LINE), w }
 }

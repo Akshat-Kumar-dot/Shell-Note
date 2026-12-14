@@ -17,11 +17,12 @@ export const CORNERS: readonly Corner[] = ['nw', 'ne', 'sw', 'se']
 /** The smallest a resize makes a block: 5 mm on its shorter side. */
 export const MIN_SIDE = 500
 
-type Sheet = Pick<SizedPage, 'w' | 'h'>
+/** The page as it is drawn: `left`, where a sheet endless every way is drawn from when it has grown left of its paper. */
+type Sheet = Pick<SizedPage, 'w' | 'h'> & { left?: number }
 
 /** The box moved by (dx, dy), kept on the page. */
 export function moveBox(box: Box, dx: number, dy: number, page: Sheet): Box {
-  return { ...box, x: Math.round(within(box.x + dx, 0, page.w - box.w)), y: Math.round(within(box.y + dy, 0, page.h - box.h)) }
+  return { ...box, x: Math.round(within(box.x + dx, page.left ?? 0, page.w - box.w)), y: Math.round(within(box.y + dy, 0, page.h - box.h)) }
 }
 
 /**
@@ -41,7 +42,7 @@ export function resizeBox(box: Box, corner: Corner, dx: number, dy: number, page
   const down = box.h + (south ? dy : -dy)
   const pull = (across * box.w + down * box.h) / (box.w * box.w + box.h * box.h)
   const smallest = MIN_SIDE / Math.min(box.w, box.h)
-  const largest = Math.min((east ? page.w - fixedX : fixedX) / box.w, (south ? page.h - fixedY : fixedY) / box.h)
+  const largest = Math.min((east ? page.w - fixedX : fixedX - (page.left ?? 0)) / box.w, (south ? page.h - fixedY : fixedY) / box.h)
   const scale = Math.max(smallest, Math.min(pull, largest))
   const w = Math.max(1, Math.round(box.w * scale))
   const h = Math.max(1, Math.round(box.h * scale))
