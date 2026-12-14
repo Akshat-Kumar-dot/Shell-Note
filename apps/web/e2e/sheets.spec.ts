@@ -35,7 +35,8 @@ test("the note's menu shows what the note is, its pages and its paper, and opens
   await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeVisible()
   await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
   await expect(page.getByRole('menuitemradio', { name: 'Pages A4', exact: true })).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('menuitemradio', { name: 'Pages upright', exact: true })).toHaveAttribute('aria-checked', 'true')
+  // Pages are always upright: there is no way up to choose.
+  await expect(page.getByRole('menuitemradio', { name: 'Pages across', exact: true })).toHaveCount(0)
   await page.getByRole('menuitem', { name: 'Back to This note', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Kind', exact: true })).toBeVisible()
 })
@@ -152,15 +153,25 @@ test('a line drawn across a hidden page line moves whole to the top of the next 
   expect(Number.parseFloat(await ink.evaluate((el) => (el as HTMLElement).style.top))).toBeCloseTo(20, 0)
 })
 
-test('a page size and a way up for every page, the column fitted to it', async ({ page }) => {
+test('a page size for every page, upright, the column fitted to it; pages made across before are turned upright by a size', async ({ page }) => {
   await page.goto('/?sample=physics')
   const slot = page.locator('.nw-page-slot').first()
   await choose(page, 'Page', 'Pages A5')
   await expect.poll(async () => (await slot.boundingBox())!.width).toBeCloseTo((148 / 25.4) * 96, 0)
-  await choose(page, 'Page', 'Pages across')
+  // A note made when pages could lie across: its menu says so, no size is ticked, and choosing one turns them upright.
+  await page.evaluate(() => {
+    const store = window.__shellnote!.store
+    store.apply(store.doc.pages.map((id) => ({ op: 'update' as const, id, set: { w: 21000, h: 14800 } })), { origin: 'toolbar' })
+  })
   await expect.poll(async () => (await slot.boundingBox())!.width).toBeCloseTo((210 / 25.4) * 96, 0)
   await page.getByRole('button', { name: 'This note', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Page', exact: true })).toContainText('A5 across')
+  await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'Pages A5', exact: true })).not.toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('menuitemradio', { name: 'Pages A5', exact: true }).click()
+  await expect.poll(async () => (await slot.boundingBox())!.width).toBeCloseTo((148 / 25.4) * 96, 0)
+  await page.getByRole('button', { name: 'This note', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Page', exact: true })).toContainText('A5 · pages')
 })
 
 test('a text note shown seamless has no paper; dark paper is a choice in the dark theme, and printing stays white', async ({ page }) => {

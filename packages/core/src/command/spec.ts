@@ -130,7 +130,6 @@ export const FIELDS = {
   accent: z.enum(['graphite', 'blue', 'teal', 'green', 'amber', 'rose', 'red']).describe("The app's own colour, on its buttons and what is chosen; graphite is no colour"),
   type: z.enum(['text', 'sketch', 'mixed', 'board']).describe('What a note is for: text (typing), sketch (the pen), mixed (both), or board (flowcharts on an endless page: made as one, never made into one)'),
   sheet: z.enum(['a4', 'a5', 'a6', 'letter']).describe('A page size: a4, a5, a6 or letter'),
-  turn: z.enum(['upright', 'across']).describe('Which way up the pages are: upright (portrait) or across (landscape)'),
   link: name.describe('A YouTube link, or a video id'),
   video: name.describe("One of the note's videos: its id, or its title. Left out: the first"),
   seconds: z.number().min(0).describe('A time in the video, in seconds'),

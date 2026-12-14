@@ -50,17 +50,15 @@ export function defineSheets(commands: Commands): void {
     if ((page.wide === true) !== across) note.store.apply([{ op: 'update', id: page.id, set: { wide: across ? true : null } }], { origin: 'toolbar' })
     return across ? 'endless across: the sheet grows to the right as things are put near its edge' : 'as wide as its paper'
   })
-  commands.define('page.size', ['note'], ({ sheet, turn }, { note }) => {
-    if (sheet === undefined && turn === undefined) throw new Error('Give a size (a4, a5, a6 or letter), or a way up (upright or across).')
+  commands.define('page.size', ['note'], ({ sheet }, { note }) => {
     const doc = note.store.doc
     const first = sized(doc.page[doc.pages[0]!]!)
-    const now = sheetOf(first)
-    const named = sheet === undefined ? now.sheet : SHEET_NAMES[sheet as string]
-    const way = (turn as Turn | undefined) ?? now.turn
-    // A size of its own keeps its size, turned when asked.
-    const size = named ? sheetSize(named, way) : way === now.turn ? { w: first.w, h: first.h } : { w: first.h, h: first.w }
+    const named = sheet === undefined ? sheetOf(first).sheet : SHEET_NAMES[sheet as string]
+    // Pages are upright. Pages made before that lie across are turned upright by any size chosen, or by none, keeping
+    // their size; a size of their own keeps it too.
+    const size = named ? sheetSize(named, 'upright') : { w: Math.min(first.w, first.h), h: Math.max(first.w, first.h) }
     const ops = resizeOps(doc, size)
     if (ops.length > 0) note.store.apply(ops, { origin: 'toolbar' })
-    return `pages ${named ?? 'of their own size'}, ${way}`
+    return `pages ${named ?? 'of their own size'}, upright`
   })
 }

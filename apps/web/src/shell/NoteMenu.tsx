@@ -1,5 +1,5 @@
-// The note's own menu, at the end of the tabs, as the sketch has it: what the note is (Kind), its pages (size, which
-// way up, shown as pages or as one sheet), its paper and its cover; then saving, printing, and what the AI changed.
+// The note's own menu, at the end of the tabs, as the sketch has it: what the note is (Kind), its pages (size, upright
+// always, shown as pages or as one sheet), its paper and its cover; then saving, printing, and what the AI changed.
 // Kind, Page and Paper open their choices in the menu itself, with a way back. Each choice is a command, one undo step.
 import type { EditorStore } from '@shellnote/editor'
 import { commands, MenuItem, pagesOf, paperOps, PAPERS, type Paper } from '@shellnote/editor'
@@ -86,8 +86,8 @@ export function NoteMenu({ store, close, editing, children, after }: NoteMenuPro
           <MenuItem
             key={value}
             label={`Pages ${name}`}
-            title={`Every page ${name}: what each holds is fitted to it`}
-            checked={sheet === name}
+            title={`Every page ${name}, upright: what each holds is fitted to it`}
+            checked={sheet === name && turn === 'upright'}
             command="page.size"
             disabled={!editing}
             onChoose={() => {
@@ -96,29 +96,6 @@ export function NoteMenu({ store, close, editing, children, after }: NoteMenuPro
             }}
           >
             {name}
-          </MenuItem>
-        ))}
-        <div className="sh-menu-head">Which way up</div>
-        {(
-          [
-            ['upright', 'Upright', 'taller than wide, as a book'],
-            ['across', 'Across', 'wider than tall, as a slide'],
-          ] as const
-        ).map(([value, name, what]) => (
-          <MenuItem
-            key={value}
-            label={`Pages ${name.toLowerCase()}`}
-            title={`Every page ${what}`}
-            checked={turn === value}
-            command="page.size"
-            disabled={!editing}
-            onChoose={() => {
-              close()
-              commands.tap('page.size', { turn: value })
-            }}
-          >
-            {name}
-            <em>{what}</em>
           </MenuItem>
         ))}
         {long ? (

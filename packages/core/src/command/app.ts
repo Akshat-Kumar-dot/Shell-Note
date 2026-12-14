@@ -149,10 +149,10 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'page.size',
-    does: 'Change the size of every page of the open note (A4, A5, A6 or Letter), or which way up they are (upright or across); what each page holds is fitted to it',
-    says: ['change the page size to {sheet}', 'page size {sheet}', 'turn the pages {turn}', 'landscape pages', 'portrait pages'],
-    input: inputs([], ['sheet', 'turn']),
-    example: { sheet: 'a5', turn: 'across' },
+    does: 'Change the size of every page of the open note (A4, A5, A6 or Letter), always upright; what each page holds is fitted to it. With no size, pages made before that lie across are turned upright, keeping their size',
+    says: ['change the page size to {sheet}', 'page size {sheet}', 'portrait pages', 'upright pages'],
+    input: inputs([], ['sheet']),
+    example: { sheet: 'a5' },
   },
   {
     name: 'note.cover',
