@@ -3,7 +3,7 @@
 // so the editable frames produce the same attributes and look the same.
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
-import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
+import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
 import { createContext, Fragment, memo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
@@ -253,27 +253,29 @@ export const inkColour = (color: AnyColor, highlighter = false): string => (isCo
  * strokes join it: a new letter adds its own lines, and the letters before it
  * are never drawn again (they would land a hair off and flicker). A board has
  * no page size: it gives an area of its own round the block (`page.x`, `page.y`).
+ *
+ * The strokes are drawn in parts of a few each (InkPart), and a part is drawn again only when one of its strokes
+ * changed: a stroke added draws the last part, never all the block holds, so a page scribbled on and on keeps the pen
+ * as quick as on an empty one.
  */
 export const InkView = memo(function InkView({ block, page }: { block: InkBlock; page: { w: number; h: number; x?: number; y?: number } }) {
-  const under: ReactNode[] = []
-  const over: ReactNode[] = []
+  const under: DrawnStroke[] = []
+  const over: DrawnStroke[] = []
   // Each stroke's drawing keyed by what it is on the page, not its place in the block, so erasing one draws no other again.
   const seen = new Map<string, number>()
   block.strokes.forEach((stroke) => {
     const look = lookOf(stroke.tool)
-    const colour = inkColour(stroke.color, look.under)
     const signature = strokeSignature(stroke, block.x, block.y)
     const twin = seen.get(signature) ?? 0
     seen.set(signature, twin + 1)
-    const group = (
-      <g key={twin === 0 ? signature : `${signature}#${twin}`} stroke={colour} opacity={look.opacity === 1 ? undefined : look.opacity}>
-        {strokeRuns(stroke, block.x, block.y).map((run) => (
-          <path key={run.width} d={run.d} strokeWidth={run.width} />
-        ))}
-      </g>
-    )
-    ;(look.under ? under : over).push(group)
+    const drawn: DrawnStroke = { key: twin === 0 ? signature : `${signature}#${twin}`, stroke, colour: inkColour(stroke.color, look.under), opacity: look.opacity === 1 ? undefined : look.opacity }
+    ;(look.under ? under : over).push(drawn)
   })
+  const parts = (drawn: readonly DrawnStroke[]): ReactNode[] => {
+    const out: ReactNode[] = []
+    for (let i = 0; i < drawn.length; i += STROKES_A_PART) out.push(<InkPart key={i} strokes={drawn.slice(i, i + STROKES_A_PART)} dx={block.x} dy={block.y} />)
+    return out
+  }
   const [x0, y0] = [page.x ?? 0, page.y ?? 0]
   const box = `${x0} ${y0} ${page.w} ${page.h}`
   // The page's corner, from the block's: where the page-sized drawing sits inside the block's box.
@@ -283,17 +285,49 @@ export const InkView = memo(function InkView({ block, page }: { block: InkBlock;
     <>
       {under.length > 0 ? (
         <svg className="nw-ink nw-ink-under" data-id={block.id} viewBox={box} style={place} aria-hidden {...lines}>
-          {under}
+          {parts(under)}
         </svg>
       ) : null}
       {over.length > 0 ? (
         <svg className="nw-ink" data-id={block.id} viewBox={box} style={place} aria-label={block.text ?? 'Handwriting'} {...lines}>
-          {over}
+          {parts(over)}
         </svg>
       ) : null}
     </>
   )
 })
+
+/** How many strokes a part of a block's ink holds (InkView). */
+const STROKES_A_PART = 32
+
+/** One stroke as it is drawn: its key among the block's strokes, its colour and how see-through it is. */
+interface DrawnStroke {
+  key: string
+  stroke: Stroke
+  colour: string
+  opacity: number | undefined
+}
+
+const sameDrawn = (a: readonly DrawnStroke[], b: readonly DrawnStroke[]): boolean =>
+  a.length === b.length &&
+  a.every((one, i) => {
+    const other = b[i]!
+    return one.stroke === other.stroke && one.key === other.key && one.colour === other.colour && one.opacity === other.opacity
+  })
+
+/** A part of a block's ink: a few of its strokes, each one group of lines, drawn again only when one of them changed. */
+const InkPart = memo(
+  function InkPart({ strokes, dx, dy }: { strokes: readonly DrawnStroke[]; dx: number; dy: number }) {
+    return strokes.map(({ key, stroke, colour, opacity }) => (
+      <g key={key} stroke={colour} opacity={opacity}>
+        {strokeRuns(stroke, dx, dy).map((run) => (
+          <path key={run.width} d={run.d} strokeWidth={run.width} />
+        ))}
+      </g>
+    ))
+  },
+  (a, b) => a.dx === b.dx && a.dy === b.dy && sameDrawn(a.strokes, b.strokes),
+)
 
 /** One block of a column of text, numbered within its list by `mark`. */
 export function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc: Doc; assets: AssetUrls; mark: ListMark }) {

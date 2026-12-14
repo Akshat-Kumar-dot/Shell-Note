@@ -124,6 +124,11 @@ const LIFT_SWEEP = 60
  * again as one line, on the same first word.
  */
 const REST = 1500
+/**
+ * The most strokes of handwriting remembered for tidying: more than a line of writing ever holds, so more is a drawing
+ * or shading, of which only the newest are kept. Finding the lines then costs the same however long the pen goes on.
+ */
+const MOST_REMEMBERED = 200
 
 /** Work done when the browser is next idle, so the pen is never kept waiting, and within `most` ms at the latest. */
 function later(work: () => void, most = 100): void {
@@ -691,6 +696,11 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
      * browser is idle, so the pen is never kept waiting.
      */
     const wrote = (d: Drawing, block: Id, index: number): void => {
+      // Remembered only for tidying as it is written: with the Tidy button only, or off, nothing looks at it.
+      if (d.settings.neaten !== 'word' && d.settings.neaten !== 'line') {
+        writing = undefined
+        return
+      }
       const b = store.doc.block.get(block)
       const stroke = b?.type === 'ink' ? b.strokes[index] : undefined
       if (b?.type !== 'ink' || !stroke || !isWriting(stroke)) return
@@ -698,6 +708,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       if (!writing || writing.sheet !== whose) writing = { sheet: whose, refs: [] }
       const w = writing
       w.refs.push({ block, index, page: pagePoints(b, stroke) })
+      if (w.refs.length > MOST_REMEMBERED) w.refs.splice(0, w.refs.length - MOST_REMEMBERED)
       const level = d.settings.neaten === 'line'
       later(() => {
         // Only if it is still this page's writing: the idle moment may come after the pen has gone to another page.
