@@ -357,8 +357,10 @@ a.tree-row {
   align-items: center;
   gap: 8px;
   box-sizing: border-box;
-  min-width: 0;
-  max-width: 200px;
+  /* A few tabs are wide; more of them share the row, each as narrow as the rest, down to its sign alone. */
+  container-type: inline-size;
+  width: 200px;
+  min-width: 34px;
   margin-top: 6px;
   padding: 0 6px 0 12px;
   border: 0;
@@ -370,11 +372,37 @@ a.tree-row {
   cursor: pointer;
 }
 button.sh-tab {
+  width: 132px;
   padding-right: 12px;
 }
 .sh-tab svg {
   flex: none;
   color: var(--sh-text-3);
+}
+.sh-tab > svg,
+.sh-tab-open > svg {
+  width: 17px;
+  height: 17px;
+}
+/* Narrow: a smaller sign, and closing left to the tab on screen. Narrower still, the sign alone. */
+@container (max-width: 120px) {
+  .sh-tab > svg,
+  .sh-tab-open > svg {
+    width: 15px;
+    height: 15px;
+  }
+  .sh-tab:not([aria-selected='true']) > .sh-tab-x {
+    display: none;
+  }
+}
+.sh-tab[aria-selected='true']:not(button) {
+  min-width: 124px;
+}
+@container (max-width: 64px) {
+  .sh-tab > :is(span, .sh-tab-title),
+  .sh-tab-open > span {
+    display: none;
+  }
 }
 .sh-tab span {
   overflow: hidden;
