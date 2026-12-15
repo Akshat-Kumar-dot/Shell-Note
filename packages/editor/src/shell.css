@@ -7,9 +7,9 @@
 /* ----- colours ----- */
 :root {
   --sh-n-0: #ffffff;
-  --sh-n-1: #fafaf9;
-  --sh-n-2: #f3f3f1;
-  --sh-n-3: #e9e9e6;
+  --sh-n-1: #f4f4f4;
+  --sh-n-2: #ededed;
+  --sh-n-3: #e6e6e6;
   --sh-text: #1b1b1c;
   --sh-text-2: #5d5d61;
   --sh-text-3: #8f8f94;
@@ -25,34 +25,34 @@
   --sh-size: 32px;
 }
 :root[data-theme='dark'] {
-  --sh-n-0: #1d1d1f;
-  --sh-n-1: #171718;
-  --sh-n-2: #111112;
-  --sh-n-3: #0b0b0c;
-  --sh-text: #ececee;
-  --sh-text-2: #a3a3a9;
-  --sh-text-3: #6f6f76;
+  --sh-n-0: #272727;
+  --sh-n-1: #222222;
+  --sh-n-2: #202020;
+  --sh-n-3: #1b1b1b;
+  --sh-text: #d8d8d8;
+  --sh-text-2: #aaaaaa;
+  --sh-text-3: #858585;
   --sh-line: rgb(255 255 255 / 0.08);
   --sh-line-2: rgb(255 255 255 / 0.16);
   --sh-hover: rgb(255 255 255 / 0.06);
-  --sh-press: rgb(255 255 255 / 0.11);
+  --sh-press: rgb(255 255 255 / 0.12);
   --sh-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
   --sh-shadow-big: 0 2px 6px rgb(0 0 0 / 0.5), 0 24px 60px rgb(0 0 0 / 0.65);
   --sh-ok: #5cc27a;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --sh-n-0: #1d1d1f;
-    --sh-n-1: #171718;
-    --sh-n-2: #111112;
-    --sh-n-3: #0b0b0c;
-    --sh-text: #ececee;
-    --sh-text-2: #a3a3a9;
-    --sh-text-3: #6f6f76;
+    --sh-n-0: #272727;
+    --sh-n-1: #222222;
+    --sh-n-2: #202020;
+    --sh-n-3: #1b1b1b;
+    --sh-text: #d8d8d8;
+    --sh-text-2: #aaaaaa;
+    --sh-text-3: #858585;
     --sh-line: rgb(255 255 255 / 0.08);
     --sh-line-2: rgb(255 255 255 / 0.16);
     --sh-hover: rgb(255 255 255 / 0.06);
-    --sh-press: rgb(255 255 255 / 0.11);
+    --sh-press: rgb(255 255 255 / 0.12);
     --sh-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
     --sh-shadow-big: 0 2px 6px rgb(0 0 0 / 0.5), 0 24px 60px rgb(0 0 0 / 0.65);
     --sh-ok: #5cc27a;

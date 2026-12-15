@@ -188,7 +188,7 @@ test('a text note shown seamless has no paper; dark paper is a choice in the dar
   // another screen, Settings' tab too, so it is asked for here (Appearance's buttons are the library tests').
   await terminal(page, 'settings.theme look=dark', 'settings.paper on=true')
   await expect(page.locator('html')).toHaveAttribute('data-paper', 'dark')
-  expect(await page.locator('.nw-page').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(26, 26, 27)')
+  expect(await page.locator('.nw-page').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(39, 39, 39)')
   // The print window's pages, all of them, are white whatever the screen shows; they go when it closes.
   await page.evaluate(() => {
     window.print = () => undefined

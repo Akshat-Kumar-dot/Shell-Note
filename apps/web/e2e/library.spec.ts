@@ -509,7 +509,7 @@ test('the settings show the storage used and change between light and dark, the 
   await dialog.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(dialog.getByRole('radiogroup', { name: 'Paper in dark' }).getByRole('radio', { name: 'White' })).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(21, 21, 22)')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
   // The app's own colour: graphite until another is chosen.
   await expect(dialog.getByRole('radio', { name: 'Graphite' })).toHaveAttribute('aria-checked', 'true')
   await dialog.getByRole('radio', { name: 'Blue' }).click()
