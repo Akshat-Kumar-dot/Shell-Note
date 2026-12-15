@@ -38,6 +38,7 @@ import {
   finish,
   heldBack,
   heldShape,
+  heldStep,
   idTaken,
   isLong,
   isWriting,
@@ -973,8 +974,11 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       if (gesture !== d || d.snapped || d.points.length < 3) return
       const shape = heldShape(d.points, taughtOn(d.sheet))
       if (!shape) return
-      // On a board a shape held still is how a step is made, whatever the switches: they are for ink on a note.
-      if (!board && (shape.kind === 'line' ? d.settings.lines === 'off' : d.settings.shapes === 'off')) return
+      // On a board a shape held still is how a step is made, whatever the switches, but only a shape that makes one (core's
+      // heldStep): a line, an arc or a curve written with a rest at its end stays as it was written, unless a switch asks
+      // for it, as on a note.
+      const asked = (shape.kind === 'line' ? d.settings.lines : d.settings.shapes) !== 'off'
+      if (!asked && !(board && heldStep(shape))) return
       // Lines and arrows grow from their start; other shapes from their middle.
       const open = shape.kind === 'line' || shape.kind === 'arrow'
       const xs = shape.points.map((pt) => pt.x)

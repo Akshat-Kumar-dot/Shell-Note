@@ -701,6 +701,35 @@ test("a board's row is set in Customise, and the board's part goes back as it st
   await expect(row.getByRole('button').nth(1)).toHaveAccessibleName('Move the board')
 })
 
+test('writing on a board with a rest at its end stays as written: a line or a curve held still is no step, and is not straightened', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, 'note.new type=board name="Written on"')
+  const board = page.locator('div.nw-board')
+  await page.getByRole('toolbar', { name: 'Board' }).getByRole('button', { name: 'Pen', exact: true }).click()
+  await expect(board).toHaveAttribute('data-tool', 'pen')
+  const area = (await board.boundingBox())!
+  const hold = (): Promise<void> => page.clock.runFor(700)
+  // The l and the c of a word, each with the pen resting before it lifts.
+  await penStroke(page, lineOf({ x: area.x + 200, y: area.y + 100 }, { x: area.x + 204, y: area.y + 190 }), hold)
+  await penStroke(page, Array.from({ length: 33 }, (_, i) => ({ x: area.x + 300 - 30 * Math.sin((i / 32) * Math.PI), y: area.y + 100 + (90 * i) / 32 })), hold)
+  const strokes = (): Promise<{ shape: string | null; straight: boolean; points: number }[]> =>
+    page.evaluate(() =>
+      window.__shellnote!.doc.block
+        .list()
+        .filter((block) => block.type === 'ink')
+        .flatMap((block) => (block as unknown as { strokes: { pts: number[]; shape?: { kind: string }; straight?: true }[] }).strokes.map((stroke) => ({ shape: stroke.shape?.kind ?? null, straight: stroke.straight === true, points: stroke.pts.length / 3 }))),
+    )
+  await expect.poll(async () => (await strokes()).length).toBe(2)
+  for (const stroke of await strokes()) {
+    expect(stroke).toMatchObject({ shape: null, straight: false })
+    // As it was drawn, not two ends of a line.
+    expect(stroke.points).toBeGreaterThan(2)
+  }
+  await expect(board.locator('.nw-step')).toHaveCount(0)
+})
+
 test('the pen on a board: a shape held still becomes a step, a line from a step to another a link, writing on a step moves with it, each undone', async ({ page }) => {
   await page.clock.install()
   await page.goto('/')
