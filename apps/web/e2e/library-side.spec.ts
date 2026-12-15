@@ -87,6 +87,18 @@ test('the library column opens a note in one click, makes and names a folder, fi
   await expect(side).toBeVisible()
 })
 
+test('the library button, pressed while the column searches, shows the library in the column too', async ({ page }) => {
+  await page.goto('/#/new')
+  await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  const places = page.getByRole('navigation', { name: 'Places' })
+  await places.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Search in every note' })).toBeVisible()
+  await places.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Library', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible()
+  await expect(places.getByRole('button', { name: 'Search', exact: true })).toHaveAttribute('aria-pressed', 'false')
+})
+
 test("the rail's search opens search in every note in the column, the caret in its box, the column shown for it if it was hidden", async ({ page }) => {
   await page.goto('/#/new')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()

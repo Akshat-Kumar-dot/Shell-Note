@@ -39,6 +39,12 @@ export function Rail({ store, screen }: RailProps) {
   // Search in every note: in the left column, on any screen.
   const column = useSyncExternalStore(columnMode.subscribe, columnMode.snapshot)
 
+  /** The library, on the screen and in its column: a search showing there gives way to the folders and notes. */
+  const openLibrary = (): void => {
+    closeSearch()
+    commands.press('library.open')
+  }
+
   const folder = store.place?.()
   const kept = folder !== undefined ? `Your notes are kept in the folder ${folder}` : inDesktopApp() ? 'Your notes are kept by the app, on this computer' : 'Your notes are kept in this browser'
   const Kept = folder !== undefined ? CloudCheck : HardDrive
@@ -51,7 +57,7 @@ export function Rail({ store, screen }: RailProps) {
           <span className="rail-open-sign">{treeSide === 'right' ? <PanelRightOpen {...ICON} /> : <PanelLeftOpen {...ICON} />}</span>
         </button>
       )}
-      <button type="button" className="sh-b" aria-label="Library" aria-pressed={screen === 'library' || screen === 'bin'} title="Library: your folders and notes" data-command="library.open" onClick={() => commands.press('library.open')}>
+      <button type="button" className="sh-b" aria-label="Library" aria-pressed={(screen === 'library' || screen === 'bin') && column !== 'search'} title="Library: your folders and notes" data-command="library.open" onClick={openLibrary}>
         <Library {...ICON} />
       </button>
       <button type="button" className="sh-b rail-find" aria-label="Search" aria-pressed={column === 'search' && screen !== 'settings'} title="Search in every note (Ctrl+Shift+F)" onClick={() => (column === 'search' && screen !== 'settings' ? closeSearch() : openSearch())}>
