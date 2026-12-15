@@ -844,6 +844,87 @@
   color: var(--ui-on-hue);
 }
 
+/* The chat, calm in a narrow panel: before the first question, a small mark and a short greeting at the foot of the
+   panel, read from the left; what to do as one switch of even parts that never wraps, the part chosen lifted on it;
+   the box a field of the screen's shade, set apart by its shade, with an edge only while typing in it. */
+.sh-panel .nw-chat-hero {
+  align-items: flex-start;
+  padding: 0 4px 14px;
+  text-align: left;
+}
+.sh-panel .nw-chat-mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--sh-hover);
+  color: var(--ui-text-2);
+}
+.sh-panel .nw-chat-hero h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-panel .nw-chat-hero p {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.sh-panel .nw-chat-foot {
+  padding: 4px 12px 12px;
+}
+.sh-panel .nw-chat-pills {
+  display: grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  justify-content: stretch;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sh-hover);
+}
+.sh-panel .nw-chat-pills-small {
+  margin-top: -2px;
+}
+.sh-panel .nw-chat-pills button,
+.sh-panel .nw-chat-pills-small button {
+  overflow: hidden;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ui-text-2);
+  font: 500 12px/28px var(--ui-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-panel .nw-chat-pills button:hover {
+  background: none;
+  color: var(--ui-text);
+}
+.sh-panel .nw-chat-pills button[aria-checked='true'] {
+  background: var(--sh-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  color: var(--ui-text);
+}
+.sh-panel .nw-chat-composer {
+  border-color: transparent;
+  border-radius: 14px;
+  background: var(--sh-surface);
+  transition: box-shadow 0.15s;
+}
+.sh-panel .nw-chat-composer:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px var(--sh-line-2);
+}
+.sh-panel .nw-chat-line .nw-chat-send:disabled {
+  opacity: 0.3;
+}
+
 /* ----- under More: a button taken out of the bar for typing, with its choices in the menu ----- */
 /* Colour: the note's colours, one round swatch each. */
 .sh-swatches {

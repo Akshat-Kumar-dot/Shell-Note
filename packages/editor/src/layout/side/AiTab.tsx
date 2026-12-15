@@ -6,7 +6,7 @@
 // YouTube's player (its policies, III.E.1). A thing made goes into what is chosen in the note, or the empty part of the
 // page in view, as one undo step, in the AI log. Later: RAG, finding in one's notes.
 import { logLine, NO_VISION, parsePipeTable, type Id, type Model } from '@shellnote/core'
-import { ArrowUp, Film, ImagePlus, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, Film, ImagePlus, Paperclip, Sparkles, Square, X } from 'lucide-react'
 import { ThinkingOrb, type OrbState } from 'thinking-orbs'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent } from 'react'
 import { PICTURE_TYPES } from '../../assets.js'
@@ -436,6 +436,9 @@ export function AiTab({ store, host }: { store: EditorStore; host: AiHost | unde
       <div className="nw-chat-scroll">
         {chat.length === 0 ? (
           <div className="nw-chat-hero">
+            <span className="nw-chat-mark" aria-hidden="true">
+              <Sparkles size={16} />
+            </span>
             <h2>What would you like to know?</h2>
             <p>{media?.kind === 'youtube' ? 'About the video: paste a screenshot of it (Win+Shift+S, then Ctrl+V here), or just ask.' : media?.kind === 'file' ? 'About the video: + takes the frame showing, or just ask.' : 'Ask, or make a table, a flowchart or a summary into the note.'}</p>
           </div>
