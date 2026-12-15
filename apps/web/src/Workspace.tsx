@@ -66,6 +66,8 @@ export interface Session {
   note: string | undefined
   folder: string | null
   file: FileState | undefined
+  /** Known already to be open in no other tab: it is edited from the first moment, and the other tabs are asked after. */
+  free?: boolean
 }
 
 /** Each session's number: a new one makes the page view and the AI start afresh (their React `key`). */
@@ -76,7 +78,7 @@ let sessions = 0
 const KIND_WORDS = { text: 'Text', sketch: 'Sketch', mixed: 'Mixed', board: 'Board' } as const
 const PAPER_WORDS = { blank: 'Blank', ruled: 'Lines', grid: 'Squares', dots: 'Dots' } as const
 
-export async function sessionFor(doc: Doc, assets: ReadonlyMap<string, Blob>, place: { note: string | undefined; folder: string | null; file: FileState | undefined }): Promise<Session> {
+export async function sessionFor(doc: Doc, assets: ReadonlyMap<string, Blob>, place: Omit<Session, 'key' | 'store'>): Promise<Session> {
   const store = new AssetStore()
   for (const [hash, blob] of assets) {
     const asset = doc.asset[hash]
@@ -117,6 +119,9 @@ const THUMB_AFTER = 2000
 
 /** How a note open on screen is now: being checked against other tabs, edited here, or shown read-only. */
 export type SideMode = 'checking' | 'edit' | 'view'
+
+/** How a note is as it opens. */
+export const openingMode = ({ note, free }: Session): SideMode => (note === undefined || free ? 'edit' : 'checking')
 
 /** What a note on screen tells the screen round it, which draws the tool bar and the panel beside the notes for it. */
 export interface SideState {
@@ -172,8 +177,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   fileRef.current = file
   const [keptRev, setKeptRev] = useState<number>()
   const kept = useRef<number | undefined>(undefined)
-  // A library note is checked against other tabs before it can be edited; a sample is edited at once, and never kept.
-  const [mode, setMode] = useState<'checking' | 'edit' | 'view'>(note === undefined ? 'edit' : 'checking')
+  // A library note is checked against other tabs before it can be edited, unless it is known to be free; a sample is
+  // edited at once, and never kept.
+  const [mode, setMode] = useState<SideMode>(openingMode(first))
   const modeRef = useRef(mode)
   modeRef.current = mode
   const [notice, setNotice] = useState<string>()
@@ -350,9 +356,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   /** Keep the note and its thumbnail now, before leaving it or handing it to another tab. */
   const flush = useCallback(async (): Promise<void> => {
     if (modeRef.current !== 'edit') return
-    await keepNow.current()
+    if (kept.current !== store.doc.rev) await keepNow.current()
     await drawNow.current()
-  }, [])
+  }, [store])
 
   /** The note as the library has it now, in a fresh session: after another tab saved it. */
   const reload = useCallback(async (): Promise<void> => {
@@ -386,10 +392,16 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   useEffect(() => {
     if (note === undefined) return
     let live = true
-    // Asks the other tabs which notes they edit: until they answer (or do not), the note stays `checking`.
+    if (modeRef.current === 'edit') tabs.editing(note)
+    // Asks the other tabs which notes they edit: until they answer (or do not), the note stays `checking`, unless they
+    // had said already that none has it.
     void tabs.survey(150).then((others) => {
       if (!live) return
       if (others.has(note)) {
+        if (modeRef.current === 'edit') {
+          steppingBack.current = true
+          tabs.editing(note, false)
+        }
         setMode('view')
         setNotice(`This note is open in another ${tabWord()}, so it is read-only here and the ${tabWord()}s never overwrite each other.`)
       } else {

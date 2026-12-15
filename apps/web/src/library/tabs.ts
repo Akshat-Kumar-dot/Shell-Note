@@ -26,11 +26,21 @@ export class Tabs {
   /** The notes each other tab edits, by tab. */
   readonly #others = new Map<string, Set<string>>()
   readonly #listeners = new Set<(message: TabMessage) => void>()
+  /** The other tabs have been asked once and had their moment to answer: from then on each says what it edits as it does. */
+  #asked = false
 
   constructor() {
     if (typeof BroadcastChannel === 'undefined') return
     this.#channel = new BroadcastChannel(CHANNEL)
     this.#channel.onmessage = (event: MessageEvent<TabMessage>) => this.#receive(event.data)
+    void this.survey(150).then(() => {
+      this.#asked = true
+    })
+  }
+
+  /** No other tab edits this note, as far as they have said: false too until they have been asked. */
+  free(note: string): boolean {
+    return this.#asked && !this.editedElsewhere().has(note)
   }
 
   /** The notes other tabs edit now. */

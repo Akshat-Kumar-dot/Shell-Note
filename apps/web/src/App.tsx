@@ -12,7 +12,7 @@
 // shows on the screens as it arrives.
 import { SETTINGS_SECTIONS, type Layout, type NoteKind, type SettingsSection } from '@shellnote/core'
 import { appLook, commands } from '@shellnote/editor'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Home } from './library/Home.js'
 import { library } from './library/chosen.js'
@@ -120,15 +120,19 @@ export function App() {
     setPaperFor(undefined)
     answer?.(layout)
   }
-  // The notes on screen stay open while one of them stays: a note opened beside, or one side closed, leaves the other
-  // as it was (its scroll, its zoom, its caret); another note alone opens afresh.
-  const kept = useRef<{ key: string; ids: readonly string[] } | undefined>(undefined)
-  const notesKey = (ids: readonly string[]): string => {
-    const was = kept.current
-    const key = was !== undefined && ids.some((id) => was.ids.includes(id)) ? was.key : ids.join('+')
-    kept.current = { key, ids }
-    return key
-  }
+  // The screen shown: the one the address names, but a note is first made ready, the screen before it staying as it is
+  // until then, so that nothing is taken down only to be drawn again; a slow one, after a moment, says it is opening.
+  const ids = useMemo(() => (where.to === 'note' && ready && !sample ? idsOf(where) : []), [where, ready, sample])
+  const [screen, setScreen] = useState(where)
+  const onScreen = useMemo(() => (screen.to === 'note' ? idsOf(screen) : []), [screen])
+  const opened = useOpenNotes(ids, onScreen)
+  const waiting = where.to === 'note' && ready && !ids.some((id) => opened.has(id))
+  if (screen !== where && !waiting) setScreen(where)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setScreen(where), SLOW)
+    return () => clearTimeout(timer)
+  }, [waiting, where])
 
   useEffect(() => {
     const onHash = (): void => setWhere(route())
@@ -190,19 +194,17 @@ export function App() {
   const shown = (): ReactNode => {
     if (sample) return <SampleNote key="sample" doc={sample} />
     // Settings needs no library: it shows at once.
-    if (where.to === 'settings') return <SettingsScreen section={where.section} />
+    if (screen.to === 'settings') return <SettingsScreen section={screen.section} />
     if (!ready) return <div className="opening">Opening your library…</div>
-    switch (where.to) {
+    switch (screen.to) {
       case 'home':
-        return <Home key={`folder:${where.folder}`} store={library} tabs={tabs} place={{ folder: where.folder }} {...(problem ? { problem } : {})} onOpen={(id) => go(`#/note/${id}`)} />
+        return <Home key={`folder:${screen.folder}`} store={library} tabs={tabs} place={{ folder: screen.folder }} {...(problem ? { problem } : {})} onOpen={(id) => go(`#/note/${id}`)} />
       case 'bin':
         return <Home key="bin" store={library} tabs={tabs} place="bin" {...(problem ? { problem } : {})} onOpen={(id) => go(`#/note/${id}`)} />
       case 'new':
-        return <NewNote folder={where.folder} />
-      case 'note': {
-        const ids = where.beside === undefined ? [where.id] : [where.id, where.beside]
-        return <OpenNotes key={notesKey(ids)} ids={ids} />
-      }
+        return <NewNote folder={screen.folder} />
+      case 'note':
+        return <NotesScreen ids={onScreen} opened={opened} />
       default:
         return null
     }
@@ -210,15 +212,22 @@ export function App() {
   // Where the tab row goes: over the note alone while one is on screen (its column's top), else over the whole screen.
   const place = useSyncExternalStore(tabsPlace.subscribe, tabsPlace.snapshot)
   // The shell: the rail of the app's places, the library's tree, then the tabs over the screen the address names.
-  const at = sample ? 'other' : where.to === 'settings' ? 'settings' : !ready ? 'other' : where.to === 'home' ? 'library' : where.to === 'bin' ? 'bin' : 'other'
-  const row = <TabRow library={at === 'library' || at === 'bin'} settings={at === 'settings'} />
+  const at = sample ? 'other' : screen.to === 'settings' ? 'settings' : !ready ? 'other' : screen.to === 'home' ? 'library' : screen.to === 'bin' ? 'bin' : 'other'
+  // The row is drawn once, in an element of its own that moves from one place to the other: its tabs are never made anew.
+  const [rowHost] = useState(() => Object.assign(document.createElement('div'), { className: 'sh-tabs-host' }))
+  const rowOver = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const to = place ?? rowOver.current
+    if (to && rowHost.parentElement !== to) to.append(rowHost)
+  })
   return (
     <div className="shell" data-look={look}>
       <Rail store={library} screen={at} />
       {/* Drawn from the start, so nothing beside it moves when the library has started (a sample note shows first). In Settings, its sections take the column's place. */}
-      {at === 'settings' && where.to === 'settings' ? <SettingsNav section={where.section} /> : column === 'search' ? <SearchColumn /> : <Tree store={library} tabs={tabs} bin={at === 'bin'} ready={ready} />}
+      {at === 'settings' && screen.to === 'settings' ? <SettingsNav section={screen.section} /> : column === 'search' ? <SearchColumn /> : <Tree store={library} tabs={tabs} bin={at === 'bin'} ready={ready} />}
       <section className="shell-main">
-        {place ? createPortal(row, place) : row}
+        <div className="sh-tabs-over" ref={rowOver} />
+        {createPortal(<TabRow library={at === 'library' || at === 'bin'} settings={at === 'settings'} />, rowHost)}
         <div className="shell-screen">{shown()}</div>
       </section>
       {boxOpen ? <CommandBox store={library} /> : null}
@@ -246,16 +255,20 @@ function NewNote({ folder }: { folder: string | null }) {
   return <div className="opening">{problem ? `A new note could not be made: ${problem}` : 'Making a new note…'}</div>
 }
 
-/** Open the notes of the library on screen, one or two side by side, then show them; each opened once, as it comes. */
-function OpenNotes({ ids }: { ids: readonly string[] }) {
+/** How long a note may take to open before the screen says so, in milliseconds. */
+const SLOW = 600
+
+/** The notes an address names, left then right. */
+const idsOf = (at: Extract<Route, { to: 'note' }>): readonly string[] => (at.beside === undefined ? [at.id] : [at.id, at.beside])
+
+/** The notes wanted on screen, each opened once, as it comes; those still on screen are kept until they leave it. */
+function useOpenNotes(ids: readonly string[], onScreen: readonly string[]): ReadonlyMap<string, Session | string> {
   const [opened, setOpened] = useState<ReadonlyMap<string, Session | string>>(() => new Map())
   const asked = useRef(new Set<string>())
-  const words = ids.join(' ')
   useEffect(() => {
-    const wanted = words.split(' ')
-    // A note no longer on screen is let go: opened beside again later, it is read afresh.
+    // A note no longer on screen is let go: opened again later, it is read afresh.
     for (const id of [...asked.current]) {
-      if (wanted.includes(id)) continue
+      if (ids.includes(id) || onScreen.includes(id)) continue
       asked.current.delete(id)
       setOpened((now) => {
         const next = new Map(now)
@@ -263,18 +276,23 @@ function OpenNotes({ ids }: { ids: readonly string[] }) {
         return next
       })
     }
-    for (const id of wanted) {
+    for (const id of ids) {
       if (asked.current.has(id)) continue
       asked.current.add(id)
       library
         .open(id)
-        .then((found) => sessionFor(found.doc, found.assets, { note: id, folder: found.entry.folder, file: found.file }))
+        .then((found) => sessionFor(found.doc, found.assets, { note: id, folder: found.entry.folder, file: found.file, free: tabs.free(id) }))
         .then(
           (made) => asked.current.has(id) && setOpened((now) => new Map(now).set(id, made)),
           (error: unknown) => asked.current.has(id) && setOpened((now) => new Map(now).set(id, (error as Error).message)),
         )
     }
-  }, [words])
+  }, [ids, onScreen])
+  return opened
+}
+
+/** The notes on screen, one or two side by side. */
+function NotesScreen({ ids, opened }: { ids: readonly string[]; opened: ReadonlyMap<string, Session | string> }) {
   const first = opened.get(ids[0]!)
   if (typeof first === 'string' && ids.length === 1) {
     return (
@@ -286,7 +304,7 @@ function OpenNotes({ ids }: { ids: readonly string[] }) {
     )
   }
   // Until the notes first asked for are open, the screen waits; a note opened beside later opens in its own side.
-  if (opened.size === 0) return <div className="opening">Opening the note…</div>
+  if (!ids.some((id) => opened.has(id))) return <div className="opening">Opening the note…</div>
   const sides = ids.map((id): SideOpen => {
     const one = opened.get(id)
     return typeof one === 'string' ? { id, problem: one } : { id, session: one }

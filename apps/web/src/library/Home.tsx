@@ -180,10 +180,17 @@ interface Toast {
   command?: string
 }
 
+/**
+ * The library as last read and its pictures, shown at once when its screen comes back, while it is read again. The
+ * pictures' addresses are let go once the next screen has its own.
+ */
+const last: { library?: Library; thumbs: Record<string, string>; covers: Record<string, string>; urls: readonly string[] } = { thumbs: {}, covers: {}, urls: [] }
+
 export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
   const bin = place === 'bin'
   const folder = place === 'bin' ? null : place.folder
-  const [library, setLibrary] = useState<Library>()
+  const [library, setLibrary] = useState(last.library)
+  const [loaded, setLoaded] = useState(false)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState(savedSort)
   const [show, setShow] = useState<Show>(() => shownLast)
@@ -201,8 +208,8 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: string; run: () => Promise<void> } | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [elsewhere, setElsewhere] = useState<Set<string>>(() => tabs.editedElsewhere())
-  const [thumbs, setThumbs] = useState<Record<string, string>>({})
-  const [covers, setCovers] = useState<Record<string, string>>({})
+  const [thumbs, setThumbs] = useState(last.thumbs)
+  const [covers, setCovers] = useState(last.covers)
   // Counts the covers changed here: each change draws the folders' covers again.
   const [coverRound, setCoverRound] = useState(0)
   const urls = useRef(new Map<string, string>())
@@ -218,7 +225,9 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
     try {
       const listed = await store.list()
       now.current.library = listed
+      last.library = listed
       setLibrary(listed)
+      setLoaded(true)
     } catch (error) {
       setToast({ text: `The library could not be read: ${(error as Error).message}`, tone: 'error' })
     }
@@ -278,10 +287,16 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  // Thumbnails' and covers' picture addresses are let go when the page closes.
+  // Thumbnails' and covers' picture addresses, kept for the next time this screen shows, the ones before them let go.
+  const pictures = useRef({ thumbs, covers })
+  pictures.current = { thumbs, covers }
   useEffect(() => {
     const made = urls.current
-    return () => made.forEach((url) => URL.revokeObjectURL(url))
+    return () => {
+      const shown = new Set([...Object.values(pictures.current.thumbs), ...Object.values(pictures.current.covers)])
+      for (const url of [...last.urls, ...made.values()]) if (!shown.has(url)) URL.revokeObjectURL(url)
+      Object.assign(last, pictures.current, { urls: [...shown] })
+    }
   }, [])
 
   // Ctrl+O opens a file into this folder, as on a note's screen; ⌘ on a Mac.
@@ -528,7 +543,6 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
   // This screen at the commands' disposal while it shows (app control): its buttons and the agent reach it alike.
   const own = useRef({ newNote, newFolder, openFile, renameItem, move, remove, folderCover, restore, deleteForever, emptyBin, searchFor, sortBy, filterBy })
   own.current = { newNote, newFolder, openFile, renameItem, move, remove, folderCover, restore, deleteForever, emptyBin, searchFor, sortBy, filterBy }
-  const loaded = library !== undefined
   useEffect(() => {
     const at: LibraryAt = bin ? { bin: true } : { bin: false, folder }
     const place: HomePlace = {

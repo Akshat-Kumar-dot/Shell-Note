@@ -12,7 +12,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { KIND_ICON } from './library/kinds.js'
 import type { Tabs } from './library/tabs.js'
 import { NOTE_DRAG, pairScreen, tabsAt } from './shell/state.js'
-import { Workspace, type Session, type SidePlaces, type SideState } from './Workspace.js'
+import { openingMode, Workspace, type Session, type SidePlaces, type SideState } from './Workspace.js'
 
 /** A note asked for on screen: its session once it is open, or why it could not be opened. */
 export interface SideOpen {
@@ -209,8 +209,8 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
     const told = states[side.id]
     // What a note said in an earlier opening is not taken for this one's.
     if (told && told.key >= side.session.key) return told
-    const { store, note, key } = side.session
-    return { mode: note === undefined ? 'edit' : 'checking', store, key, title: store.doc.title, kind: store.doc.kind ?? 'mixed' }
+    const { store, key } = side.session
+    return { mode: openingMode(side.session), store, key, title: store.doc.title, kind: store.doc.kind ?? 'mixed' }
   }
   const sideOf = (id: string | undefined): SideOpen | undefined => sides.find((side) => side.id === id)
   const other = ids.find((id) => id !== active)

@@ -99,6 +99,40 @@ test('the library button, pressed while the column searches, shows the library i
   await expect(places.getByRole('button', { name: 'Search', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
 
+// From one tab to another only the note changes: what is round it is never taken down, so nothing blinks or moves.
+test('from one tab to another, the tabs, the library, the tool bar and the panel stay as they are', async ({ page }) => {
+  await page.goto('/#/new')
+  await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  const title = page.getByRole('textbox', { name: 'Title', exact: true })
+  await title.fill('One')
+  const first = page.url()
+  await page.evaluate(() => (location.hash = '#/new'))
+  await expect(page).not.toHaveURL(first)
+  await expect(title).toHaveValue(/^Untitled/u)
+  await title.fill('Two')
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'AI panel' }).click()
+  await expect(page.locator('.sh-panel')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Library' }).getByRole('button', { name: 'Two', exact: true })).toBeVisible()
+  // Each part marked, and watched on every frame while the tabs change.
+  await page.evaluate(() => {
+    const parts = ['.sh-tabs', '.tree', '.nw-bar', '.sh-panel'].map((name) => [name, document.querySelector(name)] as const)
+    const gone = new Set<string>()
+    Object.assign(window, { __gone: gone })
+    const look = (): void => {
+      for (const [name, part] of parts) if (document.querySelector(name) !== part) gone.add(name)
+      if (document.querySelector('.opening')) gone.add('.opening')
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  for (const to of ['One', 'Two', 'One']) {
+    await page.locator('.sh-tab-open', { hasText: to }).click()
+    await expect(title).toHaveValue(to)
+    await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  }
+  expect(await page.evaluate(() => [...(window as unknown as { __gone: Set<string> }).__gone])).toEqual([])
+})
+
 test("the rail's search opens search in every note in the column, the caret in its box, the column shown for it if it was hidden", async ({ page }) => {
   await page.goto('/#/new')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()

@@ -500,7 +500,7 @@ button.sh-tab {
 /* The desktop app's own minimise, maximise and close lie over the window's top right: whatever is there keeps clear of
    them. The tab row over a whole screen; while a note is on screen, the head of the panel at the top right (the tab
    row over the note, the panel beside it, or the library column moved to the right). */
-html[data-own-titlebar] .shell-main > .sh-tabs .sh-tabs-end,
+html[data-own-titlebar] .sh-tabs-over .sh-tabs-end,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] .sh-tabs-end,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] > * > .nw-dock-bar,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] .nw-video-bar,
@@ -518,8 +518,12 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-b
   flex: none;
 }
 /* The tab row over the note alone: the panel beside the note runs from the window's top. */
-.nw-notes-panel > .sh-tabs-place > .sh-tabs {
+.nw-notes-panel > .sh-tabs-place .sh-tabs {
   background: var(--sh-panel);
+}
+/* The row's own element, moved from the one place to the other: no box of its own. */
+.sh-tabs-host {
+  display: contents;
 }
 
 /* ----- the status line, under a screen ----- */
