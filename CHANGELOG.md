@@ -161,3 +161,7 @@ All notable changes to ShellNote are listed here. The format follows
   being drawn.
 - The pen no longer slows down on a page scribbled on and on: a new stroke is drawn without drawing again all the
   handwriting already there.
+- Writing on a board with a rest at the end of a stroke stays as you wrote it: only a shape that makes a step, such as a
+  box, a diamond or a circle, snaps there. A line, an arc or a curve was straightened or rounded before.
+- An arc or a curve held into shape keeps its start, and its end stays with the pen as you pull it. Before, it grew
+  and shrank from its middle, away from the pen.
