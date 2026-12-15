@@ -843,6 +843,7 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-b
 /* Islands: the library's column and the screen are rounded panels on a deeper ground; the bar for typing, under the
    tabs, is a pill over the note. */
 .shell[data-look='islands'] {
+  box-sizing: border-box;
   gap: 8px;
   padding: 8px 8px 8px 0;
   background: var(--sh-deep);
