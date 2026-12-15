@@ -9,7 +9,7 @@
 import { boardSheets, docOf, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
-import { Check, CircleAlert, CloudCheck, CornerDownLeft, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { assistantLog, withAssistants } from './ai/assistants.js'
@@ -711,9 +711,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   const kind = doc.kind ?? 'mixed'
   useEffect(() => told.current({ mode, store, key: session.key, parts, title: doc.title, kind }), [mode, store, session.key, parts, doc.title, kind])
   // The note's pages, made once a note, zoom and look: the page view follows the note itself, key by key (with a store,
-  // PageView shows the store's own note), so nothing round it is drawn again for each key. A sketch shown seamless says,
-  // at the foot of the window, that its sheet grows as you write.
-  const growing = doc.kind === 'sketch' && doc.view === 'seamless'
+  // PageView shows the store's own note), so nothing round it is drawn again for each key.
   // A text note's title line, at the top of its first page: its folder, and when it was last edited.
   const heading = doc.kind === 'text' ? `${placeName ?? 'Library'} · edited ${ago(editedAt.current, now)}` : undefined
   const edited = useMemo(
@@ -723,12 +721,6 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   const shownPages = (
     <>
       {edited ?? <PageView doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} assets={store.assets.snapshot()} heading={heading} />}
-      {growing && editing ? (
-        <span className="sh-grows" role="note">
-          The sheet grows as you write near its edge
-          <CornerDownLeft size={14} aria-hidden />
-        </span>
-      ) : null}
     </>
   )
 
@@ -740,6 +732,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   // Kept in a folder, the note is a file as it stands; Save then puts a copy elsewhere.
   const place = note === undefined ? undefined : library.place?.()
   const keptWords = place !== undefined ? IN_FOLDER : status.kept
+  const keptWhere = note === undefined ? 'Not kept' : place !== undefined ? 'Kept in your folder' : inDesktopApp() ? 'Kept on this computer' : 'Kept in this browser'
   // The words of the note, shown a moment after the typing, never with each key; each change counted by the blocks it
   // changed (counts.ts), so that the status line does not walk every block of a big note again.
   useEffect(() => {
@@ -775,16 +768,15 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
         {status.changed ? <CircleAlert size={13} aria-hidden /> : <Check size={13} aria-hidden />}
         {status.text}
       </span>
-      <button type="button" title={`${keptWords} (opens Settings)`} data-command="settings.open" onClick={() => commands.tap('settings.open')}>
+      <button type="button" aria-label={keptWhere} title={`${keptWhere}. ${keptWords}`} data-command="settings.open" onClick={() => commands.tap('settings.open')}>
         {place !== undefined ? <CloudCheck size={14} aria-hidden /> : <HardDrive size={14} aria-hidden />}
-        {note === undefined ? 'Not kept' : place !== undefined ? 'Kept in your folder' : inDesktopApp() ? 'Kept on this computer' : 'Kept in this browser'}
       </button>
       <span className="sh-grow" />
-      <span className="sh-kind" title="What this note is, and how its pages show (the note's menu, Kind and Page)">
+      <span className="sh-kind" title="Kind and pages">
         {KIND_WORDS[doc.kind ?? 'mixed']}
         {long ? (long.wide ? ' · endless every way' : ' · endless down') : doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
       </span>
-      {doc.kind === 'sketch' ? <span title="The paper (the note's menu, Paper)">{PAPER_WORDS[doc.page[doc.pages[0]!]?.bg ?? 'blank']}</span> : null}
+      {doc.kind === 'sketch' ? <span title="Paper">{PAPER_WORDS[doc.page[doc.pages[0]!]?.bg ?? 'blank']}</span> : null}
       {doc.kind === 'board' ? (
         <span>
           {steps} {steps === 1 ? 'step' : 'steps'}
@@ -835,7 +827,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
       {active && end
         ? createPortal(
             <>
-              <BarMenu label="This note" title="This note: what it is, its pages and paper, its cover; save, print, what the AI changed" button={<Ellipsis size={18} aria-hidden />}>
+              <BarMenu label="This note" title="This note" button={<Ellipsis size={18} aria-hidden />}>
                 {(close) => (
                   <NoteMenu
                     store={store}
@@ -929,10 +921,10 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
 /** After this long with changes not in a file, the status line asks for a save. */
 const LATE = 10 * 60_000
 const KEPT = inDesktopApp()
-  ? 'The app keeps the note in your library on this computer as you work. The file you save is the copy that lasts.'
-  : 'This browser keeps the note in your library as you work, but a browser can clear what it keeps. The file you save is the copy that lasts.'
-const NOT_KEPT = 'A sample note is not kept. Save it to a file to keep it.'
-const IN_FOLDER = "The app keeps the note as a file in your library's folder as you work. Save puts a copy of it wherever you choose."
+  ? 'Save puts a copy in a file.'
+  : 'A browser can clear what it keeps: save a file for a copy that lasts.'
+const NOT_KEPT = 'Save it to a file to keep it.'
+const IN_FOLDER = 'Save puts a copy wherever you choose.'
 
 
 /** How safe the note is: whether its changes are in a file, and since when. */

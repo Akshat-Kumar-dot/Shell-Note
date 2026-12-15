@@ -9,9 +9,9 @@ import { Dialog } from '../library/Dialog.js'
 const NAMES: Readonly<Record<Layout, string>> = { pages: 'A4 pages', 'endless down': 'A4, endless down', 'endless every way': 'Endless every way' }
 
 const WORDS: Readonly<Record<Layout, string>> = {
-  pages: 'Pages one below another, as they print',
-  'endless down': 'One sheet as wide as A4 that grows down as you write',
-  'endless every way': 'One sheet that grows left, right and down; it prints fitted to A4',
+  pages: 'As they print',
+  'endless down': 'Grows down as you write',
+  'endless every way': 'Grows left, right and down',
 }
 
 const TITLES: Readonly<Record<string, string>> = { text: 'A new text note', sketch: 'A new sketch', mixed: 'A new mixed note' }
@@ -60,7 +60,6 @@ export function PaperChoice({ kind, onChoose }: { kind: NoteKind | undefined; on
           </button>
         ))}
       </div>
-      <p className="paper-later">The note&apos;s menu, Page, changes it later.</p>
     </Dialog>
   )
 }

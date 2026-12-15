@@ -30,13 +30,13 @@ function body(section: SettingsSection): ReactNode {
       return <Customise />
     case 'pen':
       return (
-        <SettingsPage title="Pen" lead="Your own pen settings, for every note. A note can keep its own as well: in the note, the pen's menu, Pen settings…, This note.">
+        <SettingsPage title="Pen" lead="For every note. A note can keep its own, from the pen's menu.">
           <PenSettingsPart />
         </SettingsPage>
       )
     case 'ai':
       return (
-        <SettingsPage title="AI" lead="The model the AI uses, and where it runs: on this computer, or through OpenRouter.">
+        <SettingsPage title="AI">
           <AiSettingsPart />
         </SettingsPage>
       )

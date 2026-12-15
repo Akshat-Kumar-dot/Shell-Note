@@ -7,7 +7,7 @@ const VERSION = typeof __SHELLNOTE_VERSION__ === 'string' && __SHELLNOTE_VERSION
 
 export function About() {
   return (
-    <SettingsPage title="About" lead="ShellNote: notes that hold typing and handwriting together, kept as files that are yours.">
+    <SettingsPage title="About">
       <SettingsPart title="This ShellNote">
         <dl className="set-facts">
           <div>

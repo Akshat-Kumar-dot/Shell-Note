@@ -213,11 +213,9 @@ test("a sketch takes the pen in hand, and says in the status line that its sheet
   await choose(page, 'Page', 'One growing sheet')
   await expect(status.locator('.sh-kind')).toHaveText('Sketch · growing sheet')
   await expect(status).toContainText('Blank')
-  await expect(page.getByRole('note').filter({ hasText: 'The sheet grows as you write near its edge' })).toBeVisible()
   await choose(page, 'Kind', 'Text note')
   await expect(page.locator('.nw-desk')).toHaveAttribute('data-tool', 'type')
   await expect(status.locator('.sh-kind')).toHaveText('Text · no page breaks')
-  await expect(page.getByText('The sheet grows as you write near its edge')).toHaveCount(0)
 })
 
 test("a line drawn in a page's top margin, down into the writing area, stays where it is drawn", async ({ page }) => {

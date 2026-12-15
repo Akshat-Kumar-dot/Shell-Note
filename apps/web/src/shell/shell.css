@@ -828,19 +828,6 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-b
   }
 }
 
-/* A sketch shown seamless: at the foot of the window, that its sheet grows as you write near its edge. */
-.sh-grows {
-  position: absolute;
-  /* Clear of the round button in the corner. */
-  right: 72px;
-  bottom: 22px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ui-text-3);
-  pointer-events: none;
-}
 
 /* ----- the looks (Customise): flat is all of the above; islands and dock change only how the frame is drawn ----- */
 
@@ -1178,11 +1165,6 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-b
 }
 
 /* ----- search in every note, in the left column (Ctrl+Shift+F) ----- */
-.sx-every {
-  margin-left: 6px;
-  color: var(--sh-text-3);
-  font-size: 12px;
-}
 .sx-notes {
   margin: 0;
   padding: 0 0 8px;

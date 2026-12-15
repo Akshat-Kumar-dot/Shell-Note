@@ -34,7 +34,7 @@ export function Rail({ store, screen }: RailProps) {
   const editing = note?.mode === 'edit'
   const ai = editing && side && AI_TABS.includes(tab)
   const beside = editing && side && !AI_TABS.includes(tab)
-  const needsNote = editing ? '' : ' (open a note to edit first)'
+  const needsNote = editing ? '' : ' (open a note first)'
 
   // Search in every note: in the left column, on any screen.
   const column = useSyncExternalStore(columnMode.subscribe, columnMode.snapshot)
@@ -57,7 +57,7 @@ export function Rail({ store, screen }: RailProps) {
           <span className="rail-open-sign">{treeSide === 'right' ? <PanelRightOpen {...ICON} /> : <PanelLeftOpen {...ICON} />}</span>
         </button>
       )}
-      <button type="button" className="sh-b" aria-label="Library" aria-pressed={(screen === 'library' || screen === 'bin') && column !== 'search'} title="Library: your folders and notes" data-command="library.open" onClick={openLibrary}>
+      <button type="button" className="sh-b" aria-label="Library" aria-pressed={(screen === 'library' || screen === 'bin') && column !== 'search'} title="Library" data-command="library.open" onClick={openLibrary}>
         <Library {...ICON} />
       </button>
       <button type="button" className="sh-b rail-find" aria-label="Search" aria-pressed={column === 'search' && screen !== 'settings'} title="Search in every note (Ctrl+Shift+F)" onClick={() => (column === 'search' && screen !== 'settings' ? closeSearch() : openSearch())}>
@@ -69,7 +69,7 @@ export function Rail({ store, screen }: RailProps) {
         aria-label="AI panel"
         aria-pressed={ai}
         disabled={!editing}
-        title={`AI: ask about the note, and see what it changed${needsNote}`}
+        title={`AI${needsNote}`}
         data-command={ai ? 'panel.hide' : 'panel.show'}
         onMouseDown={keepFocus}
         onClick={() => (ai ? commands.tap('panel.hide') : commands.tap('panel.show', { panel: 'ai' }))}
@@ -82,7 +82,7 @@ export function Rail({ store, screen }: RailProps) {
         aria-label="Beside the note"
         aria-pressed={beside}
         disabled={!editing}
-        title={`Beside the note: a video's description and transcript, a web page, a timer${needsNote}`}
+        title={`Beside the note${needsNote}`}
         data-command={beside ? 'panel.hide' : 'panel.show'}
         onMouseDown={keepFocus}
         onClick={() => {
@@ -95,11 +95,11 @@ export function Rail({ store, screen }: RailProps) {
       >
         <MonitorPlay {...ICON} />
       </button>
-      <button type="button" className="sh-b rail-terminal" aria-label="Terminal" aria-pressed={terminal} title="Terminal: type a command, or ask the model (Ctrl+Shift+P)" onClick={() => openTerminal(!terminal)}>
+      <button type="button" className="sh-b rail-terminal" aria-label="Terminal" aria-pressed={terminal} title="Terminal (Ctrl+Shift+P)" onClick={() => openTerminal(!terminal)}>
         <SquareTerminal {...ICON} />
       </button>
       <span className="rail-grow" data-tauri-drag-region />
-      <button type="button" className="sh-b" aria-label="Where your notes are kept" title={`${kept} (opens Settings, Sync and storage)`} data-kept={folder !== undefined ? 'folder' : 'app'} data-command="settings.open" onClick={() => commands.tap('settings.open', { section: 'storage' })}>
+      <button type="button" className="sh-b" aria-label="Where your notes are kept" title={kept} data-kept={folder !== undefined ? 'folder' : 'app'} data-command="settings.open" onClick={() => commands.tap('settings.open', { section: 'storage' })}>
         <Kept {...ICON} />
       </button>
       <button type="button" className="sh-b" aria-label="Settings" aria-pressed={screen === 'settings'} title="Settings" data-command="settings.open" onClick={() => commands.tap('settings.open')}>

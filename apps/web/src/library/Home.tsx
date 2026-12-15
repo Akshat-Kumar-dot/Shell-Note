@@ -727,7 +727,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
   const filtersRow = (
     <div className="lib-filters">
       {bin ? (
-        <p className="lib-hint">Deleted notes and folders stay here for 30 days, then go for good.</p>
+        <p className="lib-hint">Kept for 30 days, then gone for good.</p>
       ) : (
         <>
           <div className="lib-kinds" role="group" aria-label="Which notes show">
@@ -834,7 +834,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
             </button>
           </p>
         ) : (
-          <p className="lib-none">{parts.goOn.length === 0 ? 'No notes yet: start one above, or open a .shellnote file from New.' : 'Every note is above, in Go on with.'}</p>
+          <p className="lib-none">{parts.goOn.length === 0 ? 'No notes yet.' : 'Every note is above, in Go on with.'}</p>
         )}
       </section>
     </div>
@@ -1006,7 +1006,6 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                 <NotebookPen size={34} strokeWidth={1.4} />
               </span>
               <h2>Your library is empty</h2>
-              <p>Start a note of the kind you need, or open a .shellnote file.</p>
               <div className="lib-starts" role="group" aria-label="Start a note">
                 {start('text', FileText, 'Text note', 'Writing, no page breaks')}
                 {start('sketch', PenLine, 'Sketch', 'A sheet for the pen')}
@@ -1018,7 +1017,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
             <div className="empty">
               <Trash2 size={34} strokeWidth={1.25} aria-hidden />
               <h2>Recently deleted is empty</h2>
-              <p>Notes and folders you delete wait here for 30 days.</p>
+              <p>Deleted notes wait here for 30 days.</p>
             </div>
           ) : searching && items.length === 0 && !pending ? (
             <div className="empty">
@@ -1030,7 +1029,6 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
             <div className="empty">
               <FolderOpen size={34} strokeWidth={1.25} aria-hidden />
               <h2>This folder is empty</h2>
-              <p>Add a note or a folder with New, above.</p>
             </div>
           ) : (
             <div ref={list} className="lib-items">
@@ -1085,7 +1083,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
       <footer className="sh-status">
         <span>{bin ? `${items.length} ${items.length === 1 ? 'item' : 'items'} in Recently deleted` : totals ? `${totals.notes} ${totals.notes === 1 ? 'note' : 'notes'} · ${totals.folders} ${totals.folders === 1 ? 'folder' : 'folders'}` : ''}</span>
         <span className="sh-grow" />
-        <span title={`${kept}${keptMore}. A dot by a note means changes not yet in a .shellnote file: open the note and choose Save to keep a copy that lasts.`}>
+        <span title={`${kept}${keptMore}. A dot by a note: changes not saved to a file.`}>
           <Info size={13} aria-hidden />
           {kept}
         </span>

@@ -67,7 +67,7 @@ export function Assistants() {
   }
 
   return (
-    <SettingsPage title="Assistants" lead="Other AI apps on this computer can read and change your notes through ShellNote's MCP server, if you let them. Each change shows in its note's AI log, with Undo.">
+    <SettingsPage title="Assistants" lead="Lets other AI apps on this computer work on your notes. Each change can be undone.">
       <SettingsPart title="Let assistants reach my notes">
         {usable ? (
           <>
@@ -85,11 +85,11 @@ export function Assistants() {
             </div>
             <p className="settings-line">
               {on === false ? <ShieldOff size={16} aria-hidden className="warn" /> : <ShieldCheck size={16} aria-hidden className="ok" />}
-              <span>{on === undefined ? 'Checking…' : on ? 'On: an assistant you connect can read your notes and change their blocks. It cannot reach any other file, or the internet.' : 'Off: the server reads and changes nothing, and tells the AI app that you switched assistants off.'}</span>
+              <span>{on === undefined ? 'Checking…' : on ? 'On: it can read and change your notes, and reach nothing else.' : 'Off: nothing is read or changed.'}</span>
             </p>
           </>
         ) : (
-          <p className="settings-hint">Assistants work in the desktop app, with your notes kept in a folder: choose one in Sync and storage. The server works on that folder, and nothing else.</p>
+          <p className="settings-hint">Needs the desktop app, with your notes in a folder (Sync and storage).</p>
         )}
       </SettingsPart>
 
@@ -109,7 +109,7 @@ export function Assistants() {
           </li>
         </ol>
         <p className="settings-hint">
-          The folder must be written as it is here. Every step, and what an assistant can and cannot do, is in{' '}
+          Every step is in{' '}
           <a href={GUIDE} target="_blank" rel="noreferrer">
             the guide to the MCP server
           </a>
@@ -118,7 +118,7 @@ export function Assistants() {
       </SettingsPart>
 
       {usable ? (
-        <SettingsPart title="What assistants changed" hint="the latest, newest first">
+        <SettingsPart title="What assistants changed">
           {edits === undefined ? (
             <p className="set-quiet">Reading the notes' logs…</p>
           ) : edits.length === 0 ? (

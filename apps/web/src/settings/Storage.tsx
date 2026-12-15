@@ -57,7 +57,7 @@ export function Storage() {
   }
 
   return (
-    <SettingsPage title="Sync and storage" lead="Where your notes are kept, and how safe that place is.">
+    <SettingsPage title="Sync and storage">
       {inWindowsApp() ? <LibraryPlace /> : null}
       <SettingsPart title={app ? 'Storage in the app' : 'Storage in this browser'}>
         <p className="settings-line">
@@ -76,14 +76,14 @@ export function Storage() {
         <p className="settings-answer" role="status">
           {asking === 'refused'
             ? app
-              ? 'WebView2 said no, for now: it decides by itself, as Edge does, and never asks you. You can ask again later.'
-              : 'The browser said no, for now. Edge and Chrome never ask you: they decide by themselves, and say yes to a site they count as important, such as one you have bookmarked, installed as an app or use often. You can ask again later.'
+              ? 'WebView2 said no, for now. Ask again later.'
+              : 'The browser said no, for now. It says yes to a site you bookmark, install or use often.'
             : ''}
         </p>
         <p className="settings-hint">
           {library.place() !== undefined
-            ? 'Your notes are files in the folder above; this is the copy of each the app keeps on this computer beside them.'
-            : `${app ? 'What the app keeps is on this computer only, in its own folder.' : 'A browser can still clear what it keeps, for example when you clear its history.'} The copy that lasts is a .shellnote file: open a note and choose Save.`}
+            ? 'Your notes are the files in the folder above; this is the app’s own copy.'
+            : `${app ? 'Kept on this computer only.' : 'Clearing the browser’s history can clear them.'} A copy that lasts is a file: choose Save in a note.`}
         </p>
       </SettingsPart>
     </SettingsPage>

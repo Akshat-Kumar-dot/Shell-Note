@@ -91,7 +91,6 @@ export function SearchColumn() {
       <ColumnTop at={at} />
       <div className="tree-head">
         <b>Search</b>
-        <small className="sx-every">every note</small>
         <span className="sh-grow" />
         <button type="button" className="sh-b" aria-label="Close the search" title="Back to the library's folders and notes (Escape)" onClick={closeSearch}>
           <X size={16} strokeWidth={1.75} aria-hidden />
@@ -103,7 +102,8 @@ export function SearchColumn() {
           ref={box}
           type="search"
           aria-label="Search in every note"
-          placeholder="Words, or “words side by side”"
+          placeholder="Search every note"
+          title="Every word, in any order; words in quotes, side by side"
           spellCheck={false}
           data-command="library.findWords"
           value={words}
@@ -116,9 +116,7 @@ export function SearchColumn() {
         />
       </label>
       <div className="tree-list sx-list">
-        {words.trim() === '' ? (
-          <p className="tree-quiet">Every word, in any order, anywhere in a word: “photo” finds photosynthesis. Words in quotes, side by side.</p>
-        ) : !shown || (shown.busy && count === 0) ? (
+        {words.trim() === '' ? null : !shown || (shown.busy && count === 0) ? (
           <p className="tree-quiet">Looking in every note…</p>
         ) : count === 0 ? (
           <p className="tree-quiet">No note holds “{shown.words}”.</p>

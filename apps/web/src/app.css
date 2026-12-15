@@ -927,11 +927,6 @@ a {
   font-style: normal;
   font-weight: 600;
 }
-.dialog-body > .paper-later {
-  margin: 12px 0 0;
-  color: var(--ui-text-3);
-  font-size: 12px;
-}
 
 .menu {
   position: fixed;

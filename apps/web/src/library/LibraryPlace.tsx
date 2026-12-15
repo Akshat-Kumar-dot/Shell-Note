@@ -84,8 +84,8 @@ export function LibraryPlace({ beforeChange }: { beforeChange?: (() => Promise<v
       </p>
       <p className="settings-hint">
         {place === undefined
-          ? 'Choose a folder inside OneDrive, Dropbox, Google Drive or iCloud Drive, and choose the same folder on your other devices: your notes are then the same on all of them, and what two devices wrote apart is merged, never lost. Your notes are copied into the folder; nothing is removed from the app.'
-          : 'A cloud service that copies this folder keeps your notes the same on every device that uses it. What two devices wrote apart is merged, never lost. The app keeps its own copy of each note on this computer too. Going back to the app brings in what the folder holds, and leaves the folder as it is.'}
+          ? 'Pick a OneDrive, Dropbox, Google Drive or iCloud folder, and the same one on your other devices, to have your notes on all of them. They are copied; nothing is removed.'
+          : 'Changes from your other devices are merged, never lost. Going back to the app leaves the folder as it is.'}
       </p>
     </section>
   )

@@ -17,7 +17,7 @@ export function Appearance() {
   const accent = useSyncExternalStore(onAppearance, accentNow)
   const darkPaper = useSyncExternalStore(onAppearance, darkPaperNow)
   return (
-    <SettingsPage title="Appearance" lead="Light or dark, the app's own colour, and the paper in the dark.">
+    <SettingsPage title="Appearance">
       <SettingsPart title="Theme">
         <div className="segmented" role="radiogroup" aria-label="Appearance">
           {LOOKS.map(([value, label, Icon]) => (
@@ -28,7 +28,7 @@ export function Appearance() {
           ))}
         </div>
       </SettingsPart>
-      <SettingsPart title="Colour" hint="on the buttons, and what is chosen">
+      <SettingsPart title="Colour">
         <div className="accents" role="radiogroup" aria-label="Colour">
           {ACCENTS.map((name) => (
             <button key={name} type="button" role="radio" className="accent-choice" aria-checked={accent === name} aria-label={ACCENT_NAMES[name]} title={ACCENT_NAMES[name]} data-accent={name} data-command="settings.accent" onClick={() => commands.tap('settings.accent', { accent: name })}>
@@ -51,7 +51,7 @@ export function Appearance() {
             </button>
           ))}
         </div>
-        <p className="settings-hint">In the dark theme, the paper can be dark too, its ink in colours that read on it. Printing is always on white.</p>
+        <p className="settings-hint">Prints on white either way.</p>
       </SettingsPart>
     </SettingsPage>
   )

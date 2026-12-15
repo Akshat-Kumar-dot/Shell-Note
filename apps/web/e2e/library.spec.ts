@@ -542,7 +542,7 @@ test('asking the browser to keep the notes always shows its answer, a silent no 
 
   await dialog.getByRole('button', { name: inApp ? 'Ask WebView2 to keep them' : 'Ask the browser to keep them' }).click()
   await expect(dialog.getByRole('status')).toContainText(inApp ? 'WebView2 said no, for now' : 'The browser said no, for now.')
-  await expect(dialog.getByRole('status')).toContainText(inApp ? 'it decides by itself, as Edge does' : 'bookmarked, installed as an app or use often')
+  await expect(dialog.getByRole('status')).toContainText(inApp ? 'Ask again later' : 'a site you bookmark, install or use often')
 
   await page.evaluate(() => {
     ;(window as unknown as { __keepAnswer: { keep: boolean } }).__keepAnswer.keep = true

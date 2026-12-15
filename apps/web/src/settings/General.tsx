@@ -21,7 +21,7 @@ function Keys({ keys }: { keys: string }) {
 
 export function General() {
   return (
-    <SettingsPage title="General" lead="The keys, everywhere in ShellNote. On a Mac, ⌘ stands for Ctrl.">
+    <SettingsPage title="General" lead="On a Mac, ⌘ stands for Ctrl.">
       {KEYS.map((group) => (
         <SettingsPart key={group.name} title={group.name}>
           <dl className="set-keys">

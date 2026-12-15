@@ -41,7 +41,7 @@ function Mini({ look }: { look: AppLook }) {
 }
 
 const LOOKS: [AppLook, string, string][] = [
-  ['flat', 'Flat', 'One row of tools, thin lines'],
+  ['flat', 'Flat', 'One row of tools, soft greys'],
   ['islands', 'Islands', 'Rounded panels, floating tools'],
   ['dock', 'Dock', 'Tools at the bottom, no rail'],
 ]
@@ -141,7 +141,6 @@ function ToolLists<T extends string>({ tools, row, more, lookOf }: { tools: Tool
         <div>
           <h3>
             {words.heading}
-            <small>drag to put in order</small>
           </h3>
           <ol className="set-tools" aria-label={words.inIt}>
             {row.map((button, index) => {
@@ -197,7 +196,7 @@ function ToolLists<T extends string>({ tools, row, more, lookOf }: { tools: Tool
         </div>
         <div>
           <h3>
-            Under “More”<small>still one click away</small>
+            Under “More”
           </h3>
           {more.length === 0 ? (
             <p className="set-quiet">Every button is in {name}.</p>
@@ -249,7 +248,6 @@ export function Customise() {
   return (
     <SettingsPage
       title="Customise"
-      lead="Make ShellNote sit the way you work. Every change shows at once, and nothing here can lose a note."
       action={
         <button type="button" className="set-pill" data-command="layout.reset" onClick={() => commands.tap('layout.reset', { part: 'all' })}>
           <Undo2 size={14} aria-hidden />
@@ -269,15 +267,15 @@ export function Customise() {
         </div>
       </SettingsPart>
 
-      <SettingsPart title="Tool bar" hint="for typing" reset={<Reset part="tools" what="The bar for typing" />}>
+      <SettingsPart title="Tool bar" reset={<Reset part="tools" what="The bar for typing" />}>
         <ToolLists tools="typing" row={bar} more={underMore(bar)} lookOf={(button) => TYPING_LOOK[button]} />
       </SettingsPart>
 
-      <SettingsPart title="Pen's row" hint="while the pen, the highlighter or the eraser is in hand" reset={<Reset part="pen" what="The pen's row" />}>
+      <SettingsPart title="Pen's row" reset={<Reset part="pen" what="The pen's row" />}>
         <ToolLists tools="pen" row={pens} more={underPenMore(pens)} lookOf={(button) => PEN_LOOK[button]} />
       </SettingsPart>
 
-      <SettingsPart title="Board's row" hint="on a board, in place of the bar for typing" reset={<Reset part="board" what="A board's row, and its points" />}>
+      <SettingsPart title="Board's row" reset={<Reset part="board" what="A board's row, and its points" />}>
         <ToolLists tools="board" row={boards} more={underBoardMore(boards)} lookOf={(button) => BOARD_LOOK[button]} />
         <div className="set-advanced" role="group" aria-label="Advanced">
           <h3>Advanced</h3>
@@ -285,13 +283,12 @@ export function Customise() {
             <input type="checkbox" role="switch" checked={points} data-command="settings.points" onChange={(event) => commands.tap('settings.points', { on: event.target.checked })} />
             <span>
               Show the points where links join
-              <small>On the chosen step, on every step while the Step tool is in hand, on the step a link being drawn would join, and at the two ends of a chosen link. Off, a link is still drawn with the Step tool, from a step to a step.</small>
             </span>
           </label>
         </div>
       </SettingsPart>
 
-      <SettingsPart title="Where things sit" hint="or drag any bar or panel by its grip" reset={<Reset part="places" what="Where things sit" />}>
+      <SettingsPart title="Where things sit" reset={<Reset part="places" what="Where things sit" />}>
         <div className="set-places">
           <span>The tool bar</span>
           <Choices<BarAt>

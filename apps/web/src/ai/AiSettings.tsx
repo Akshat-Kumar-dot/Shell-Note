@@ -214,14 +214,14 @@ export function AiSettingsPart() {
       {settings.provider === 'lmstudio' ? (
         <>
           <p className="settings-hint">
-            LM Studio must let this page call it: in LM Studio, <strong>Developer tab → Server Settings → Enable CORS</strong>; or, from a terminal, <code>lms server start --cors</code>.
+            In LM Studio, turn on <strong>Developer → Server Settings → Enable CORS</strong>, or run <code>lms server start --cors</code>.
           </p>
           <p className="settings-hint">
-            Stop LM Studio's server when you are not using the app (switch <strong>Status: Running</strong> off in the Developer tab, or run <code>lms server stop</code>), because with CORS on, other websites open in Edge could also call your local models.
+            Stop its server when you are done (<code>lms server stop</code>): with CORS on, other websites could call your models too.
           </p>
         </>
       ) : (
-        <p className="settings-hint">The key stays on this device and goes only to openrouter.ai. It is never put in a note, the library or the AI log. Hosted models cost money: the AI log shows what each request cost.</p>
+        <p className="settings-hint">The key stays on this device and goes only to openrouter.ai. Hosted models cost money; the AI log shows each request’s cost.</p>
       )}
     </section>
   )

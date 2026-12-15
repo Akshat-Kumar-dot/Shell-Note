@@ -65,7 +65,7 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
   return (
     <header className="sh-tabs" data-tauri-drag-region="deep">
       <div className="sh-tablist" role="tablist" aria-label="Open notes">
-        <button type="button" role="tab" className="sh-tab" aria-selected={library} title="Library: your folders and notes" data-command="library.open" onClick={() => commands.press('library.open', now?.folder ? { folder: now.folder } : {})}>
+        <button type="button" role="tab" className="sh-tab" aria-selected={library} title="Library" data-command="library.open" onClick={() => commands.press('library.open', now?.folder ? { folder: now.folder } : {})}>
           <House {...ICON} />
           <span>Library</span>
         </button>
