@@ -43,9 +43,10 @@ test('starts as designed, and a panel dragged by its bar docks where it is let g
   const side = await box(page, '.nw-side-panel')
   const notes = await box(page, '.nw-notes-panel')
   const video = await box(page, '.nw-video')
-  // The notes on the left; the panel beside them on their right, from the window's top, its head level with the tabs.
+  // The notes on the left; the panel beside them on their right, near the window's top, its head by the tabs: a rounded
+  // column a gap of the frame's grey below the top, as the tree is (the flat look).
   expect(side.left).toBeGreaterThanOrEqual(notes.right - 1)
-  expect(side.top).toBe((await box(page, '.sh-tabs')).top)
+  expect(side.top).toBe((await box(page, '.sh-tabs')).top + 8)
   expect((await box(page, '.sh-tabs')).right).toBeLessThanOrEqual(side.left + 1)
   // The video inside it, under its head.
   expect(video.left).toBeGreaterThanOrEqual(side.left)
@@ -125,9 +126,12 @@ test('the tool bar moves: down a side from the grip’s menu, floating as a pill
   const tools = await box(page, '.nw-bar[data-bar="tools"]')
   expect(tools.left).toBeGreaterThanOrEqual(strip.left)
   expect(tools.height).toBeGreaterThan(tools.width)
-  // The pages start on a whole screen pixel beside it: a multiple of 4.
+  // The pages start on a whole screen pixel beside it, a gap between them: a multiple of 4.
   expect(strip.width % 4).toBe(0)
-  expect((await box(page, '.sh-notes-row .pages-area')).left).toBe(strip.right)
+  expect((await box(page, '.sh-notes-row .pages-area')).left).toBe(strip.right + 8)
+  // A column of its own, as tall as the library's beside it.
+  const library = await box(page, '.tree')
+  expect([strip.top, strip.bottom]).toEqual([library.top, library.bottom])
   await chooseTool(page, 'pen')
   await expect(page.locator('.nw-desk[data-tool="pen"]')).toBeVisible()
 

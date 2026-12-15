@@ -36,7 +36,7 @@
   gap: 2px;
   width: 48px;
   padding: 8px 0;
-  border-right: 1px solid var(--sh-line);
+  border-right: 1px solid transparent;
 }
 .rail-mark {
   display: block;
@@ -102,7 +102,7 @@
   flex-direction: column;
   width: 256px;
   min-height: 0;
-  border-right: 1px solid var(--sh-line);
+  border-right: 1px solid transparent;
   font: 13px/1.45 var(--ui-font);
 }
 .tree[data-at='right'] {
@@ -330,7 +330,6 @@ a.tree-row {
 .tree-foot {
   flex: none;
   padding: 8px;
-  border-top: 1px solid var(--sh-line);
 }
 
 /* ----- the tabs ----- */
@@ -341,7 +340,6 @@ a.tree-row {
   box-sizing: border-box;
   height: 40px;
   padding-left: 6px;
-  border-bottom: 1px solid var(--sh-line);
   background: var(--sh-panel);
   font: 13px/1.45 var(--ui-font);
 }
@@ -387,16 +385,12 @@ button.sh-tab {
 }
 .sh-tab[aria-selected='true'] {
   background: var(--sh-surface);
-  box-shadow: 0 0 0 1px var(--sh-line);
-  clip-path: inset(-1px -1px 0 -1px);
   color: var(--sh-text);
   font-weight: 500;
 }
 /* The other note of two side by side: on screen too, its tab drawn as one, its title not bold. */
 .sh-tab[data-beside] {
   background: var(--sh-surface);
-  box-shadow: 0 0 0 1px var(--sh-line);
-  clip-path: inset(-1px -1px 0 -1px);
   color: var(--sh-text);
 }
 .sh-tab-open {
@@ -485,6 +479,12 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] .nw-video-bar,
 html[data-own-titlebar] .tree[data-at='right'] .tree-top {
   padding-right: 142px;
 }
+/* The tools down the window's right edge, past every panel or with none there: under those buttons. */
+html[data-own-titlebar] .main > .nw-bar-strip[data-side='right'],
+html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-bar-strip[data-side='right'] {
+  margin-top: 40px;
+}
+.sh-tabs-over,
 .sh-tabs-place,
 .sh-notice-place {
   flex: none;
@@ -503,7 +503,7 @@ html[data-own-titlebar] .tree[data-at='right'] .tree-top {
   box-sizing: border-box;
   height: 28px;
   padding: 0 14px;
-  border-top: 1px solid var(--sh-line);
+  border-top: 1px solid transparent;
   background: var(--sh-panel);
   color: var(--sh-text-3);
   font: 12px/1.45 var(--ui-font);
@@ -541,6 +541,233 @@ html[data-own-titlebar] .tree[data-at='right'] .tree-top {
   text-overflow: ellipsis;
 }
 
+/* Flat: the parts are told apart by their greys and the gaps between them, never by lines. The rail, the tabs and the
+   status line are the frame's deepest grey; the tree is a rounded column of its own grey; what is under the tabs (the
+   tools and the note, or the library) is one rounded card of the screen's grey; between them a gap of the frame's grey.
+   The tools are a row of their own, a shade off the note, and the chosen tab is of their shade, so it runs into them.
+   Gaps are 8 pixels, a multiple of 4, so the pages keep to whole screen pixels at 125 % scaling. */
+.shell[data-look='flat'] {
+  --sh-toolrow: color-mix(in srgb, var(--sh-text) 4%, var(--sh-surface));
+  background: var(--sh-deep);
+}
+.shell[data-look='flat'] > .shell-main,
+.shell[data-look='flat'] .home,
+.shell[data-look='flat'] .sh-tabs,
+.shell[data-look='flat'] .nw-notes-panel > .sh-tabs-place .sh-tabs,
+.shell[data-look='flat'] .sh-status {
+  background: transparent;
+}
+.shell[data-look='flat'] > .tree {
+  margin: 8px 8px 8px 0;
+  border-radius: 10px;
+  background: var(--sh-panel);
+}
+.shell[data-look='flat'] > .tree[data-at='right'] {
+  margin: 8px 8px 8px 0;
+}
+.shell[data-look='flat'] .tree-add {
+  background: var(--sh-panel);
+}
+/* The column's top as tall as a tab not open and at its height (8 to 36 pixels from the top), so the app's name and its
+   button sit level with the tabs beside it. */
+.shell[data-look='flat'] > .tree .tree-top {
+  height: 28px;
+  padding: 0 4px 0 12px;
+}
+.shell[data-look='flat'] > .tree .tree-head {
+  height: 28px;
+  margin: 0 0 4px;
+  padding: 0 4px 0 12px;
+}
+.shell[data-look='flat'] > .tree .tree-top + .tree-head {
+  margin-top: 6px;
+}
+.shell[data-look='flat'] > .tree .tree-find {
+  width: auto;
+  margin: 6px 8px 8px;
+}
+/* One line across the window's top: the rail's first sign, the app's name, the tabs and what is at their end, and the
+   head of the panel beside the note, all centred 22 pixels down. */
+.shell[data-look='flat'] > .rail {
+  padding-top: 5px;
+}
+.shell[data-look='flat'] .sh-tabs > .sh-b,
+.shell[data-look='flat'] .sh-tabs-end {
+  margin-top: 4px;
+}
+.shell[data-look='flat'] .sh-panel > .nw-dock-bar {
+  height: 28px;
+}
+.shell[data-look='flat'] > .tree .tree-list {
+  padding: 0 6px;
+}
+.shell[data-look='flat'] > .tree .tree-foot {
+  padding: 6px;
+}
+/* The panel beside the note (the AI, Beside) a rounded column too, as the tree is; the gap by which it is resized
+   runs between it and the note. */
+.shell[data-look='flat'] .nw-dock-panel > .sh-panel {
+  box-sizing: border-box;
+  height: calc(100% - 16px);
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+/* The tabs: each a shade of its own, rounded all round, with a gap between and a gap under it; the chosen one alone
+   runs down into the card, of its shade. */
+.shell[data-look='flat'] .sh-tab {
+  margin-top: 8px;
+  margin-right: 4px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sh-text) 5%, transparent);
+}
+.shell[data-look='flat'] .sh-tab:is([aria-selected='true'], [data-beside]) {
+  margin-bottom: 0;
+  padding-bottom: 4px;
+  border-radius: 8px 8px 0 0;
+}
+.shell[data-look='flat'] .sh-tab:hover {
+  background: color-mix(in srgb, var(--sh-text) 9%, transparent);
+}
+.shell[data-look='flat'] .sh-tab[aria-selected='true'],
+.shell[data-look='flat'] .sh-tab[data-beside] {
+  background: var(--sh-surface);
+}
+.shell[data-look='flat'] .nw-notes-panel:has(> .sh-tabs-place + .nw-bar[data-at='top']) .sh-tab:is([aria-selected='true'], [data-beside]) {
+  background: var(--sh-toolrow);
+}
+.shell[data-look='flat'] .home > .lib {
+  margin-right: 8px;
+  border-radius: 10px;
+  background: var(--sh-surface);
+}
+/* Settings has no status line under it: its card stops a gap above the window's foot. */
+.shell[data-look='flat'] .shell-screen > .set {
+  height: calc(100% - 8px);
+  margin-right: 8px;
+  border-radius: 10px;
+}
+.shell[data-look='flat'] .nw-notes-panel > :is(.nw-bar, .sh-notice-place, .sh-notes-row) {
+  margin-right: 8px;
+  background: var(--sh-surface);
+}
+.shell[data-look='flat'] .nw-notes-panel > .nw-bar[data-at='top'] {
+  width: auto;
+}
+.shell[data-look='flat'] .nw-notes-panel > .nw-bar[data-at='top'],
+.shell[data-look='flat'] .nw-notes-panel > .nw-bar[data-at='top'] .sh-tools {
+  background: var(--sh-toolrow);
+}
+.shell[data-look='flat'] .nw-notes-panel > .sh-tabs-place + :is(.nw-bar, .sh-notice-place, .sh-notes-row),
+.shell[data-look='flat'] .nw-notes-panel > .sh-tabs-place + .nw-bar > .sh-tools:first-child {
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+.shell[data-look='flat'] .nw-notes-panel > :is(.nw-bar, .sh-notice-place, .sh-notes-row):has(+ .sh-status-place) {
+  overflow: hidden;
+  border-bottom-right-radius: 10px;
+  border-bottom-left-radius: 10px;
+}
+/* One left edge: the first tab starts where the card does, its tools and its note; the Library's tab, open, runs
+   straight down the library's card, so that corner is square while it is open. */
+.shell[data-look='flat'] .sh-tabs {
+  padding-left: 0;
+}
+.shell[data-look='flat'] .shell-main:has(.sh-tablist > .sh-tab:first-child[aria-selected='true']) .home > .lib {
+  border-top-left-radius: 0;
+}
+/* With the tools down a side or at the foot, and no notice, the pages' row is the card's top: rounded there too. */
+.shell[data-look='flat'] .nw-notes-panel:not(:has(> .nw-bar[data-at='top'])):not(:has(> .sh-notice-place > *)) > .sh-notes-row {
+  overflow: hidden;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+/* The tools down a side or along the foot: a strip of the tools' own shade, nothing drawn beside it. Down a side it is
+   a rounded column of its own, from the tabs' top to the window's foot, as the library and the panel beside the notes
+   are, whether by the note or past that panel; the tabs and the note stay together beside it. */
+.shell[data-look='flat'] .nw-bar-strip,
+.shell[data-look='flat'] .nw-bar-strip .nw-bar,
+.shell[data-look='flat'] .nw-bar-strip .sh-tools {
+  background: var(--sh-toolrow);
+}
+.shell[data-look='flat'] .nw-bar-strip[data-side] {
+  border-color: transparent;
+}
+/* Along the foot it is the card's last row, its corners the card's. */
+.shell[data-look='flat'] .nw-notes-panel > .nw-bar-strip[data-side='bottom'] {
+  margin-right: 8px;
+  border-bottom-right-radius: 10px;
+  border-bottom-left-radius: 10px;
+}
+.shell[data-look='flat'] .nw-bar-strip:is([data-side='left'], [data-side='right']) {
+  margin: 8px 8px 8px 0;
+  border: 0;
+  border-radius: 10px;
+}
+.shell[data-look='flat'] .nw-notes-panel > .nw-bar-strip:is([data-side='left'], [data-side='right']) {
+  grid-row: 1 / -1;
+}
+.shell[data-look='flat'] .nw-notes-panel:has(> .nw-bar-strip[data-side='left']) > :is(.sh-tabs-place, .sh-notice-place, .sh-status-place) {
+  grid-column: 2;
+}
+.shell[data-look='flat'] .nw-notes-panel:has(> .nw-bar-strip[data-side='right']) > :is(.sh-tabs-place, .sh-notice-place, .sh-status-place) {
+  grid-column: 1;
+}
+/* The gap between two panels is what divides them: the line by which they are resized shows only under the pointer. */
+.shell[data-look='flat'] .nw-dock-splitter:not(:hover, :active)::after {
+  background: transparent;
+}
+/* The terminal under it all, a rounded card on the frame's grey too, a gap from the window's edges. */
+#root:has(> .nw-terminal):has(.shell[data-look='flat']) {
+  background: var(--sh-deep);
+}
+#root:has(.shell[data-look='flat']) > .nw-terminal {
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+/* One scale of rounding in the flat look, so that nothing is much rounder than what is next to it: 10 pixels for a
+   panel, a card, a menu or a box to type in; 8 for a tab, a field, a switch's track or a button with words; 6 for an
+   icon's button, a row, a menu's line or a switch's part. Menus and the terminal are outside the frame, so the scale
+   is set from the window's root while the flat look shows. */
+:root:has(.shell[data-look='flat']) :is(.card, .lib-list, .lib-start, .home .notice, .menu, .sh-menu, .toast, .set-look, .set-cols > div, .paper-choice, .dialog, .sh-panel .nw-chat-composer) {
+  border-radius: 10px;
+}
+:root:has(.shell[data-look='flat']) :is(.button, .icon-button, .lib-find, .lib-f, .lib-look, .segmented, .move-place, .settings-field select, .sh-seg, .sh-panel .nw-chat-pills, .set-bar, .set-code, .set-seg, .tree-find, .nw-terminal-input, .nw-terminal-ask, .nw-chat-chip, .sh-panel .nw-chat-mark, .lib-start-icon) {
+  border-radius: 8px;
+}
+:root:has(.shell[data-look='flat']) :is(.sh-b, .tree-row, .tree-naming, .menu-item, .sh-item, .sh-panel-tabs button, .lib-sort select, .card-rename, .segmented button, .sh-seg button, .set-seg button, .set-tool, .set-keys > div, .set-edits li, .set-pill, .toast-action, .sh-panel .nw-chat-pills button, .sh-panel .nw-chat-small, .sh-dot, .nw-terminal .button, .nw-terminal-close, .sh-panel > .nw-dock-bar .icon-button) {
+  border-radius: 6px;
+}
+:root:has(.shell[data-look='flat']) .sh-tools .nw-ibtn:not(:is(.nw-popover, .nw-table-grid, .nw-font-library, .nw-dropdown, .sh-menu) *) {
+  border-radius: 6px;
+}
+:root:has(.shell[data-look='flat']) .sh-panel .nw-turn-q {
+  border-radius: 10px 10px 4px 10px;
+}
+
+/* A phone's width has none to spare for the gaps round the card. */
+@media (max-width: 779px) {
+  .shell[data-look='flat'] .home > .lib,
+  .shell[data-look='flat'] .shell-screen > .set,
+  .shell[data-look='flat'] .nw-notes-panel > :is(.nw-bar, .sh-notice-place, .sh-notes-row),
+  .shell[data-look='flat'] .nw-notes-panel > .nw-bar > .sh-tools {
+    margin-right: 0;
+    border-radius: 0;
+  }
+  .shell[data-look='flat'] .shell-screen > .set {
+    height: 100%;
+  }
+  .shell[data-look='flat'] .nw-bar-strip:is([data-side='left'], [data-side='right']) {
+    margin: 0;
+    border-radius: 0;
+  }
+  .shell[data-look='flat'] > .rail {
+    padding-top: 0;
+  }
+}
+
 /* An upright tablet or a phone has no width to spare: the rail lies along the bottom, as a phone's own apps have
    theirs, its buttons a finger's size, and the tree gives its room to the screen (the Library tab holds the notes). */
 @media (max-width: 779px) {
@@ -553,7 +780,7 @@ html[data-own-titlebar] .tree[data-at='right'] .tree-top {
     width: auto;
     height: 48px;
     padding: 0 6px;
-    border-top: 1px solid var(--sh-line);
+    border-top: 1px solid transparent;
     border-right: 0;
   }
   .rail-mark {

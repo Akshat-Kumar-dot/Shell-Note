@@ -170,7 +170,7 @@
   box-sizing: border-box;
   min-height: 44px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--sh-line);
+  border-bottom: 1px solid transparent;
   background: var(--sh-surface);
   color: var(--sh-text);
   /* Narrower than its tools, the row scrolls sideways; its menus are placed against the window, so none is cut off. */
@@ -346,7 +346,7 @@
   box-sizing: border-box;
   height: 40px;
   padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--sh-line);
+  border-bottom: 1px solid transparent;
   background: none;
 }
 .sh-panel > .nw-dock-bar > .nw-dock-title {
@@ -426,7 +426,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: none;
-  border-bottom: 1px solid var(--sh-line);
+  border-bottom: 1px solid transparent;
   background: var(--sh-surface);
 }
 .nw-bar[data-bar='tools'][data-at='top'] .sh-tools {
@@ -434,7 +434,7 @@
 }
 .nw-bar[data-bar='tools'][data-at='top'] .sh-tools + .sh-tools {
   min-height: 44px;
-  border-top: 1px solid var(--sh-line);
+  border-top: 1px solid transparent;
 }
 /* Floating: a pill over the note. */
 .nw-bar[data-bar='tools'][data-at='float'] {
@@ -472,6 +472,24 @@
   width: 18px;
   height: 1px;
   margin: 5px 0;
+}
+/* Down a side, a button with a menu is as wide as any other, its sign in the middle on the same line as the rest, and
+   its little arrow a mark in the corner, so that no sign stands off to the left. */
+.nw-bar[data-dir='column'] .sh-tools :is(.sh-b, .nw-ibtn):has(> .lucide-chevron-down):not(:is(.nw-popover, .sh-menu) *) {
+  position: relative;
+  width: var(--sh-size);
+  min-width: var(--sh-size);
+  padding: 0;
+  justify-content: center;
+}
+.nw-bar[data-dir='column'] .sh-tools :is(.sh-b, .nw-ibtn) > .lucide-chevron-down:not(:is(.nw-popover, .sh-menu) *) {
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  width: 9px;
+  height: 9px;
+  margin: 0;
+  color: var(--sh-text-3);
 }
 /* The Style button: its name along a row, its sign down a side. */
 .sh-word-sign {
