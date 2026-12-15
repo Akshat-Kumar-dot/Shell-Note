@@ -219,7 +219,10 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
   // The tool bar and the panel beside the notes are for the note that has the keys, while it is edited here; while it
   // is still being checked, or read-only, they stay with the other, so that nothing round the notes jumps.
   const chrome = mine?.mode === 'edit' ? mine : theirs?.mode === 'edit' ? theirs : undefined
-  const at = useSyncExternalStore(workspace.subscribe, workspace.snapshot).bars.tools.at
+  const tools = useSyncExternalStore(workspace.subscribe, workspace.snapshot).bars.tools
+  const at = tools.at
+  // Past the panel beside the notes, at the window's edge.
+  const edge = 'edge' in tools && tools.edge === true
   const barStore = chrome?.store
   const barKey = chrome?.key
   // The tool bar, where its person keeps it: under the tabs, down a side, along the bottom, or floating. A key typed
@@ -309,9 +312,7 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
   })
   const notesRow = (
     <div className="sh-notes-row" ref={setRow} data-paired={paired ? '' : undefined}>
-      {chrome && at === 'left' ? <BarStrip side="left">{[toolsBar]}</BarStrip> : null}
       {sideViews}
-      {chrome && at === 'right' ? <BarStrip side="right">{[toolsBar]}</BarStrip> : null}
     </div>
   )
 
@@ -319,16 +320,23 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
     <>
       <div className="app">
         <main className="main">
+          {chrome && at === 'left' && edge ? (
+            <BarStrip key="left" side="left" edge>
+              {[toolsBar]}
+            </BarStrip>
+          ) : null}
           {chrome ? (
             <div className="main-middle">
               <EditorArea store={chrome.store} {...(chrome.parts ? { parts: chrome.parts } : {})}>
                 <>
+                  {at === 'left' && !edge ? <BarStrip side="left">{[toolsBar]}</BarStrip> : null}
                   <div className="sh-tabs-place" ref={tabsAt} />
                   {at === 'top' ? toolsBar : null}
                   <div className="sh-notice-place" ref={setNoticePlace} />
                   {notesRow}
                   {at === 'bottom' ? <BarStrip side="bottom">{[toolsBar]}</BarStrip> : null}
                   <div className="sh-status-place" ref={setStatusPlace} />
+                  {at === 'right' && !edge ? <BarStrip side="right">{[toolsBar]}</BarStrip> : null}
                 </>
               </EditorArea>
             </div>
@@ -340,6 +348,11 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
               <div className="sh-status-place" ref={setStatusPlace} />
             </div>
           )}
+          {chrome && at === 'right' && edge ? (
+            <BarStrip key="right" side="right" edge>
+              {[toolsBar]}
+            </BarStrip>
+          ) : null}
           {chrome && at === 'float' ? toolsBar : null}
         </main>
       </div>

@@ -65,9 +65,11 @@ export function defineView(commands: Commands): void {
     return 'side panel closed'
   })
   // The bars' places are the person's, kept for every note: Customise in Settings sets them with no note open.
-  commands.define('bar.place', [], ({ bar, place }) => {
-    setBar(bar as BarId, { at: place as 'top' | 'bottom' | 'left' | 'right' })
-    return `${String(bar)} bar at the ${String(place)}`
+  commands.define('bar.place', [], ({ bar, place, edge }) => {
+    const at = place as 'top' | 'bottom' | 'left' | 'right'
+    const past = edge === 'outer' && (at === 'left' || at === 'right')
+    setBar(bar as BarId, past ? { at, edge: true } : { at })
+    return `${String(bar)} bar at the ${at}${past ? ", at the window's edge" : ''}`
   })
   commands.define('bar.float', [], ({ bar }) => {
     const id = bar as BarId
@@ -194,6 +196,6 @@ export function drawnBoxes(doc: Doc): Map<string, Box & { page: string }> {
 export function viewLine(zoom: number | undefined, fitting = false): string | undefined {
   if (zoom === undefined) return undefined
   const saved = layout.value
-  const bars = Object.entries(saved.bars).map(([bar, place]) => `${bar} ${place.at}`).join(', ')
+  const bars = Object.entries(saved.bars).map(([bar, place]) => `${bar} ${place.at}${'edge' in place ? ' past the panel' : ''}`).join(', ')
   return `zoom ${pct(zoom)}${fitting ? ', fit width' : ''} · side panel ${saved.side ? `open on ${sideTab.value === 'program' ? 'a program' : sideTab.value}` : 'closed'} · video ${saved.beside.video ? 'inside the Beside panel' : 'in its own panel'} · bars ${bars} · full view ${saved.layout.full ?? 'off'} · full screen ${typeof document !== 'undefined' && document.fullscreenElement ? 'on' : 'off'}`
 }

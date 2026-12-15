@@ -4,8 +4,11 @@
 import { Shared } from '../video/state.js'
 import { DEFAULT_LAYOUT, dock, float, giveBack, layoutFrom, panelTo, sideOfPanel, type Layout, type PanelId } from './tree.js'
 
-/** A bar along a side of the workspace, or floating as a box at a place, across or down. */
-export type BarPlace = { at: 'top' | 'bottom' | 'left' | 'right' } | { at: 'float'; x: number; y: number; dir: 'row' | 'column' }
+/**
+ * A bar along a side of the workspace, or floating as a box at a place, across or down. Down a side where a panel is
+ * beside the notes, it is between the notes and that panel, or (`edge`) past the panel, at the window's edge.
+ */
+export type BarPlace = { at: 'top' | 'bottom' } | { at: 'left' | 'right'; edge?: true } | { at: 'float'; x: number; y: number; dir: 'row' | 'column' }
 export type BarId = 'tools' | 'format'
 
 /** What the Beside panel can hold inside it: the video, and another program's window. */
@@ -28,7 +31,8 @@ const DEFAULT: Workspace = { layout: DEFAULT_LAYOUT, side: false, bars: { tools:
 function barFrom(value: unknown, fallback: BarPlace): BarPlace {
   if (typeof value !== 'object' || value === null) return fallback
   const o = value as Record<string, unknown>
-  if (o.at === 'top' || o.at === 'bottom' || o.at === 'left' || o.at === 'right') return { at: o.at }
+  if (o.at === 'left' || o.at === 'right') return o.edge === true ? { at: o.at, edge: true } : { at: o.at }
+  if (o.at === 'top' || o.at === 'bottom') return { at: o.at }
   if (o.at === 'float' && typeof o.x === 'number' && typeof o.y === 'number') return { at: 'float', x: o.x, y: o.y, dir: o.dir === 'column' ? 'column' : 'row' }
   return fallback
 }

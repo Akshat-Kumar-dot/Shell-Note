@@ -237,6 +237,52 @@ test('a transcript pasted beside the video is kept with it; a tap on a line play
   await expect(page.getByLabel('Transcript to paste')).toBeVisible()
 })
 
+test('with a panel on its side, the tool bar goes by the note or past the panel, from its menu or dragged there; kept, and with no panel there is one place', async ({ page }) => {
+  await page.goto('/#/new')
+  await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  const grip = page.getByRole('button', { name: 'Move the tool bar' })
+  const strip = (): ReturnType<typeof box> => box(page, '.nw-bar-strip[data-side="right"]')
+  const panel = (): ReturnType<typeof box> => box(page, '.sh-panel')
+  const kept = (): Promise<unknown> => page.evaluate(() => JSON.parse(localStorage.getItem('shellnote:workspace-2')!).bars.tools)
+
+  // No panel: one place on each side.
+  await grip.click()
+  await expect(page.getByRole('menuitemradio')).toHaveText(['Under the tabs', 'Down the left side', 'Down the right side', 'Along the bottom', 'Floating'])
+  await page.keyboard.press('Escape')
+  await openPart(page, 'Chat')
+  await grip.click()
+  await expect(page.getByRole('menuitemradio')).toHaveText(['Under the tabs', 'Down the left side', 'Down the right side, by the note', 'Past the panel, at the right edge', 'Along the bottom', 'Floating'])
+  await page.getByRole('menuitemradio', { name: 'Down the right side, by the note' }).click()
+  expect((await strip()).right).toBeLessThanOrEqual((await panel()).left)
+
+  await grip.click()
+  await page.getByRole('menuitemradio', { name: 'Past the panel, at the right edge' }).click()
+  await expect.poll(async () => (await strip()).left >= (await panel()).right).toBe(true)
+  expect(await kept()).toEqual({ at: 'right', edge: true })
+  await page.reload()
+  await expect.poll(async () => (await strip()).left >= (await panel()).right).toBe(true)
+
+  // Dragged to where the note ends, it goes between; dragged to the window's edge, past the panel again.
+  const drag = async (to: number): Promise<void> => {
+    const at = (await grip.boundingBox())!
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to - 60, 400, { steps: 6 })
+    await page.mouse.move(to, 400, { steps: 4 })
+    await page.mouse.up()
+  }
+  await drag((await panel()).left)
+  await expect.poll(kept).toEqual({ at: 'right' })
+  expect((await strip()).right).toBeLessThanOrEqual((await panel()).left)
+  await drag((await box(page, '.main')).right - 10)
+  await expect.poll(kept).toEqual({ at: 'right', edge: true })
+
+  // The panel in full view has the window to itself; closed, the bar stays down the side.
+  await page.locator('.sh-panel').getByRole('button', { name: 'Full view' }).click()
+  await expect(page.locator('.nw-bar-strip')).toBeHidden()
+  await page.keyboard.press('Escape')
+})
+
 test('down a side, the Style button shows its sign, the strip slim; pressed, it still chooses', async ({ page }) => {
   await page.goto('/#/new')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()

@@ -177,6 +177,10 @@ describe('the view and choosing blocks as commands', () => {
       expect(commands.do('panel.hide')).toBe('side panel closed')
       expect(commands.do('bar.place', { bar: 'tools', place: 'left' })).toBe('tools bar at the left')
       expect(commands.state()).toContain('bars tools left, format top')
+      // Past the panel beside the notes is a place of a side alone.
+      expect(commands.do('bar.place', { bar: 'tools', place: 'right', edge: 'outer' })).toBe("tools bar at the right, at the window's edge")
+      expect(commands.state()).toContain('bars tools right past the panel, format top')
+      expect(commands.do('bar.place', { bar: 'tools', place: 'bottom', edge: 'outer' })).toBe('tools bar at the bottom')
       expect(commands.do('layout.reset')).toBe('panels and bars where they start')
       expect(commands.state()).toContain('bars tools top, format top')
     } finally {

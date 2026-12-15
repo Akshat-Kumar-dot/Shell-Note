@@ -301,6 +301,21 @@ export function Customise() {
             command={(id) => (id === 'float' ? 'bar.float' : 'bar.place')}
             onChoose={(id) => (id === 'float' ? commands.tap('bar.float', { bar: 'tools' }) : commands.tap('bar.place', { bar: 'tools', place: id }))}
           />
+          {space.bars.tools.at === 'left' || space.bars.tools.at === 'right' ? (
+            <>
+              <span>Beside an open panel</span>
+              <Choices<'inner' | 'outer'>
+                label="The tool bar, with a panel on its side"
+                value={'edge' in space.bars.tools ? 'outer' : 'inner'}
+                choices={[
+                  ['inner', 'By the note'],
+                  ['outer', 'Past the panel'],
+                ]}
+                command="bar.place"
+                onChoose={(id) => commands.tap('bar.place', { bar: 'tools', place: space.bars.tools.at, edge: id })}
+              />
+            </>
+          ) : null}
           <span>The library column</span>
           <Choices<'left' | 'right' | 'hidden'>
             label="The library column"

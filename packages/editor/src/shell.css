@@ -523,6 +523,43 @@
 }
 
 /* ----- the notes' panel: the tool bar, the pages between the side strips, the status line ----- */
+/* With the tools down a side, the panel is two columns: the strip beside the pages, the tabs and the status line over
+   and under both. */
+.nw-notes-panel:has(> .nw-bar-strip[data-side='left']) {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / auto minmax(0, 1fr);
+}
+.nw-notes-panel:has(> .nw-bar-strip[data-side='right']) {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+}
+.nw-notes-panel:has(> .nw-bar-strip:is([data-side='left'], [data-side='right'])) > :is(.sh-tabs-place, .sh-notice-place, .sh-status-place) {
+  grid-column: 1 / -1;
+}
+.nw-notes-panel:has(> .nw-bar-strip:is([data-side='left'], [data-side='right'])) > .sh-tabs-place {
+  grid-row: 1;
+}
+.nw-notes-panel:has(> .nw-bar-strip:is([data-side='left'], [data-side='right'])) > .sh-notice-place {
+  grid-row: 2;
+}
+.nw-notes-panel:has(> .nw-bar-strip:is([data-side='left'], [data-side='right'])) > :is(.sh-notes-row, .nw-bar-strip) {
+  grid-row: 3;
+}
+.nw-notes-panel:has(> .nw-bar-strip:is([data-side='left'], [data-side='right'])) > .sh-status-place {
+  grid-row: 4;
+}
+.nw-notes-panel > .nw-bar-strip[data-side='left'],
+.nw-notes-panel:has(> .nw-bar-strip[data-side='right']) > .sh-notes-row {
+  grid-column: 1;
+}
+.nw-notes-panel > .nw-bar-strip[data-side='right'],
+.nw-notes-panel:has(> .nw-bar-strip[data-side='left']) > .sh-notes-row {
+  grid-column: 2;
+}
+/* Past the panel at the window's edge: gone while that panel has the whole window, as the tools over the notes are. */
+.main:has(.nw-dock-panel[data-panel='notes'][data-hidden]) > .nw-bar-strip {
+  display: none;
+}
 .sh-notes-row {
   display: flex;
   flex: 1 1 auto;
@@ -638,6 +675,21 @@
 /* Full screen, clear of the status line. */
 .nw-notes-panel > .nw-full-screen {
   bottom: 44px;
+}
+/* And of the tools along the foot. */
+.nw-notes-panel:has(> .nw-bar-strip[data-side='bottom']) > .nw-full-screen {
+  bottom: 88px;
+}
+/* And of the tools down the right, by the note: over the pages, wherever the strip ends. */
+.nw-notes-panel:has(> .nw-bar-strip[data-side='right']) > .nw-full-screen {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  grid-row: 3;
+  grid-column: 1;
+  align-self: end;
+  justify-self: end;
+  margin: 0 24px 16px 0;
 }
 
 /* ----- inside the panel beside the notes ----- */
