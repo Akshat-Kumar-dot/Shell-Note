@@ -4243,126 +4243,238 @@ button.nw-ai-instant:hover {
  * Docked along the bottom of the window, the app above it made shorter (app.css, .app-area): never over the app,
  * so the person and the agent see all of it, and a YouTube video, which must have nothing of ours over it, plays on.
  */
+/* It looks as a terminal does, in both themes: one fixed-width font for everything, at Windows Terminal's own size
+   (12 pt), on the grey of a note in the dark theme, the usual terminal colours, a mark in a column before each entry, the line typed in a rounded box after a prompt, and the keys
+   in grey under it. */
 .nw-terminal {
+  --t-bg: #272727;
+  --t-head: #303030;
+  --t-fg: #cccccc;
+  --t-bright: #f2f2f2;
+  --t-dim: #8a8a8a;
+  --t-box: #4a4a4a;
+  --t-green: #16c60c;
+  --t-red: #e74856;
+  --t-blue: #3b78ff;
+  --t-yellow: #f9f1a5;
   position: relative;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   height: clamp(180px, 36vh, 420px);
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font: 13px/1.45 var(--ui-font);
+  background: var(--t-bg);
+  color: var(--t-fg);
+  color-scheme: dark;
+  font: 16px/1.4 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  caret-color: var(--t-bright);
+}
+.nw-terminal ::selection {
+  background: #264f78;
+  color: var(--t-bright);
 }
 .nw-terminal-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
-  padding: 8px 8px 8px 14px;
-  border-bottom: 1px solid var(--ui-border);
+  height: 32px;
+  padding: 0 4px 0 14px;
+  background: var(--t-head);
 }
 .nw-terminal-title {
-  font-weight: 600;
-}
-.nw-terminal-hint {
   flex: 1;
-  color: var(--ui-text-2);
-  font-size: 12px;
+  color: var(--t-fg);
+  font-size: 13px;
 }
 .nw-terminal-close {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
-  color: var(--ui-text-2);
-  font-size: 18px;
+  color: var(--t-dim);
+  font-size: 16px;
+  line-height: 1;
   cursor: pointer;
 }
 .nw-terminal-close:hover {
-  background: var(--ui-hover);
+  background: #2a2a2a;
+  color: var(--t-bright);
 }
 .nw-terminal-log {
   flex: 1;
-  min-height: 120px;
+  min-height: 80px;
   overflow: auto;
-  padding: 10px 14px;
+  padding: 10px 16px 4px;
+  scrollbar-color: #3a3a3a transparent;
 }
-.nw-terminal-empty {
-  margin: 0;
-  color: var(--ui-text-2);
-}
+/* An entry: its mark, then its lines, which wrap under their own start, never under the mark. */
 .nw-terminal-entry {
-  margin: 0 0 6px;
-  font: 12.5px/1.5 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  margin: 0 0 2px;
+  font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.nw-terminal-mark {
+  color: var(--t-dim);
+}
 .nw-terminal-you {
-  font-weight: 600;
+  margin-top: 10px;
+  color: var(--t-dim);
+}
+.nw-terminal-you:first-child {
+  margin-top: 0;
+}
+.nw-terminal-you .nw-terminal-text {
+  color: var(--t-fg);
+}
+/* The command of a line typed, yellow, as PowerShell shows the command it is given. */
+.nw-terminal-command {
+  color: var(--t-yellow);
+}
+/* While the model thinks or lines run: the turning mark, the word with a light passing over it, the bar with a light
+   running along it, as a download's bar. */
+.nw-terminal-busy {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  margin: 8px 0 2px;
+  color: var(--t-dim);
+}
+.nw-terminal-busy .nw-terminal-mark {
+  color: var(--t-blue);
+}
+.nw-terminal-shine,
+.nw-terminal-bar {
+  background: linear-gradient(90deg, var(--t-dim) 0%, var(--t-dim) 40%, var(--t-bright) 50%, var(--t-dim) 60%, var(--t-dim) 100%) 100% 0 / 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: nw-terminal-shine 1.8s linear infinite;
+}
+.nw-terminal-bar {
+  grid-column: 2;
+  overflow: hidden;
+  background-image: linear-gradient(90deg, #3a3a3c 0%, #3a3a3c 35%, var(--t-blue) 45%, #9ab8ff 50%, var(--t-blue) 55%, #3a3a3c 65%, #3a3a3c 100%);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  animation-duration: 1.4s;
+}
+@keyframes nw-terminal-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-terminal-shine,
+  .nw-terminal-bar {
+    animation: none;
+  }
 }
 .nw-terminal-model {
-  padding: 6px 10px;
-  border-left: 3px solid var(--ui-accent);
-  background: var(--ui-surface-2);
+  margin-top: 6px;
+  color: var(--t-bright);
 }
-.nw-terminal-out[data-ok='true'] {
-  color: #1d7a46;
+.nw-terminal-model .nw-terminal-mark {
+  color: var(--t-bright);
 }
-.nw-terminal-out[data-ok='false'] {
-  color: #b3261e;
+.nw-terminal-out {
+  color: var(--t-fg);
 }
-:root[data-theme='dark'] .nw-terminal-out[data-ok='true'] {
-  color: #6fcf97;
+.nw-terminal-out[data-ok='true'] .nw-terminal-mark {
+  color: var(--t-green);
 }
-:root[data-theme='dark'] .nw-terminal-out[data-ok='false'] {
-  color: #ff8a80;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .nw-terminal-out[data-ok='true'] {
-    color: #6fcf97;
-  }
-  :root:not([data-theme='light']) .nw-terminal-out[data-ok='false'] {
-    color: #ff8a80;
-  }
+.nw-terminal-out[data-ok='false'] .nw-terminal-mark {
+  color: var(--t-red);
 }
 .nw-terminal-note {
-  color: var(--ui-text-2);
-  font-style: italic;
+  color: var(--t-dim);
 }
+/* What cannot be undone asks here: a box of its own in the log, its two answers as a terminal's choices. */
 .nw-terminal-ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 8px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-surface-2);
+  padding: 8px 12px;
+  border: 1px solid var(--t-blue);
+  border-radius: 6px;
 }
 .nw-terminal-ask p {
   flex-basis: 100%;
   margin: 0 0 4px;
+  color: var(--t-bright);
 }
+.nw-terminal .button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--t-box);
+  border-radius: 4px;
+  background: none;
+  color: var(--t-fg);
+  font: inherit;
+  font-size: 12px;
+}
+.nw-terminal .button:hover:not(:disabled) {
+  border-color: var(--t-dim);
+  background: #1f1f1f;
+  color: var(--t-bright);
+}
+.nw-terminal .button.primary {
+  border-color: var(--t-blue);
+  background: color-mix(in srgb, var(--t-blue) 22%, transparent);
+  color: var(--t-bright);
+}
+.nw-terminal .button.primary:hover:not(:disabled) {
+  border-color: var(--t-blue);
+  background: color-mix(in srgb, var(--t-blue) 34%, transparent);
+}
+/* The line typed: a rounded box, its prompt before it. */
 .nw-terminal-input {
   display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  padding: 10px;
-  border-top: 1px solid var(--ui-border);
+  flex: none;
+  gap: 1ch;
+  align-items: flex-start;
+  margin: 6px 12px 0;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--t-box);
+  border-radius: 6px;
+}
+.nw-terminal-input:focus-within {
+  border-color: var(--t-dim);
+}
+.nw-terminal-prompt {
+  flex: none;
+  color: var(--t-bright);
+  line-height: 26px;
 }
 .nw-terminal-input textarea {
   flex: 1;
-  min-height: 36px;
+  min-height: 26px;
   max-height: 160px;
-  padding: 8px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-bg);
-  color: var(--ui-text);
-  font: 13px/1.4 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
-  resize: vertical;
+  padding: 2px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--t-bright);
+  font: inherit;
+  line-height: 22px;
+  field-sizing: content;
+  resize: none;
+}
+.nw-terminal-input textarea::placeholder {
+  color: #5f5f5f;
+}
+.nw-terminal-hint {
+  flex: none;
+  padding: 4px 14px 8px 26px;
+  color: var(--t-dim);
+  font-size: 13px;
 }
 
 /* The print window: every page on its own sheet, at its real size, on white paper; nothing of the app around them. */
