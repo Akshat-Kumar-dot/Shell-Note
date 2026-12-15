@@ -156,7 +156,7 @@ export function SidePanel({ store, parts }: { store: EditorStore; parts?: SidePa
       {!ai && part === 'video' && shown === undefined ? (
         <div className="sh-panel-note" role="group" aria-label="The note's videos">
           {media.length === 0 ? (
-            <p>No video yet. Add one with the video button above: a YouTube link, or a video file of your own.</p>
+            <p>No video yet.</p>
           ) : (
             <>
               <p>None is shown. This note's videos:</p>
@@ -202,7 +202,6 @@ function ProgramPart({ shown, inside }: { shown: boolean; inside: boolean }) {
   }
   return (
     <div className="sh-panel-note">
-      <p>Another program's own window, kept here beside the note: a browser, a PDF, slides, your code.</p>
       <button type="button" className="sh-b sh-word" aria-label="Program panel: choose a program" onClick={() => programShown.set(true)}>
         <AppWindow size={16} strokeWidth={1.75} aria-hidden />
         Choose a program

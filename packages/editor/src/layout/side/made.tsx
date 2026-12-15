@@ -40,7 +40,7 @@ export function MadeList({ store }: { store: EditorStore }) {
   const docId = useSyncExternalStore(store.subscribe, () => store.doc.id)
   const pad = padOf(docId)
   const items = useSyncExternalStore(pad.subscribe, pad.snapshot)
-  if (items.length === 0) return <p className="nw-video-note">Nothing made yet. In the AI tab, make a table, a flowchart or a summary, with “On the scratch pad” chosen.</p>
+  if (items.length === 0) return <p className="nw-video-note">Nothing made yet.</p>
   return (
     <ol className="nw-made">
       {items.map((item) => (

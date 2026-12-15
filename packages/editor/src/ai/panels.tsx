@@ -7,7 +7,6 @@ import { answerBlocks, logLine, parseInline, parsePipeTable, type LogEntry } fro
 import { X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { InlineView } from '../blocks.js'
-import { inDesktopApp } from '../host.js'
 import type { EditorStore } from '../store.js'
 import { modelName, type AskAnswer } from './AiLayer.js'
 import { CHANGED_SINCE, insertAnswer, undoEdit, type Undo } from './run.js'
@@ -87,7 +86,7 @@ export function AskPanel({ answer, store, onClose }: { answer: AskAnswer; store:
     <Side title="Answer" onClose={onClose}>
       <p className="nw-side-question">{answer.question}</p>
       <AnswerView answer={answer.answer} />
-      <p className="nw-side-meta">Answered by {answer.model}. The note has not changed.</p>
+      <p className="nw-side-meta">Answered by {answer.model}</p>
       <div className="nw-side-actions">
         <button type="button" className="nw-side-button" onClick={insert}>
           Insert answer
@@ -122,11 +121,10 @@ export function LogPanel({ items, store, onUndone, onClose }: { items: readonly 
   }
   return (
     <Side title="AI log" onClose={onClose}>
-      <p className="nw-side-meta">Kept with this note {inDesktopApp() ? 'in the app' : 'in this browser'}, never in its file.</p>
       <p className="nw-side-said" role="status">
         {said ?? ''}
       </p>
-      {items.length === 0 ? <p className="nw-side-meta">No AI requests on this note yet.</p> : null}
+      {items.length === 0 ? <p className="nw-side-meta">No AI requests yet.</p> : null}
       <ol className="nw-log" reversed>
         {items
           .map((item, index) => ({ item, index }))

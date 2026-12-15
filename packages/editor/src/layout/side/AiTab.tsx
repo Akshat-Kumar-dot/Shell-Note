@@ -429,7 +429,7 @@ export function AiTab({ store, host }: { store: EditorStore; host: AiHost | unde
     paid: () => host.paid?.() ?? false,
     line: () => `AI chat: ${chat.length} ${chat.length === 1 ? 'turn' : 'turns'} · next: ${MAKE_OF[mode]}${mode === 'ask' ? '' : `, into ${put === 'pad' ? 'the scratch pad' : 'the note'}`}${working ? ' · working' : ''}${picture ? ' · a picture waiting' : ''}`,
   }
-  const placeholder = mode === 'ask' ? (media ? 'Ask about the video, a picture, or the note…' : 'Ask about this note, or what is selected') : mode === 'summary' ? (transcript ? 'Press send to summarise the transcript' : read ? 'Press send to summarise what the programs showed' : 'Paste the transcript first (the Transcript tab)') : `What the ${mode === 'table' ? 'table' : 'flowchart'} is of…`
+  const placeholder = mode === 'ask' ? (media ? 'Ask about the video or the note' : 'Ask about this note') : mode === 'summary' ? (transcript ? 'Summarise the transcript' : read ? 'Summarise what the programs showed' : 'Paste a transcript first') : `What the ${mode === 'table' ? 'table' : 'flowchart'} is of…`
 
   return (
     <div className="nw-chat" onPaste={paste}>
@@ -440,7 +440,7 @@ export function AiTab({ store, host }: { store: EditorStore; host: AiHost | unde
               <Sparkles size={16} />
             </span>
             <h2>What would you like to know?</h2>
-            <p>{media?.kind === 'youtube' ? 'About the video: paste a screenshot of it (Win+Shift+S, then Ctrl+V here), or just ask.' : media?.kind === 'file' ? 'About the video: + takes the frame showing, or just ask.' : 'Ask, or make a table, a flowchart or a summary into the note.'}</p>
+            {media ? <p>{media.kind === 'youtube' ? 'A screenshot of the video can be pasted here.' : '+ takes the frame showing.'}</p> : null}
           </div>
         ) : (
           chat.map((turn) => (

@@ -41,7 +41,7 @@ export function TranscriptTab({ store }: { store: EditorStore }) {
     list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [playing, find])
 
-  if (!media) return <p className="nw-video-note">Show a video beside the note (the Video button), and its transcript goes here.</p>
+  if (!media) return null
 
   const setText = (to: string): void => {
     setTyped(to)
@@ -72,9 +72,9 @@ export function TranscriptTab({ store }: { store: EditorStore }) {
         }}
       >
         {media.kind === 'youtube' ? (
-          <p className="nw-video-note">On the video’s YouTube page, under the description: Show transcript. Select all of it, copy, and paste it here.</p>
+          <p className="nw-video-note">On YouTube, choose Show transcript, copy it all and paste it here.</p>
         ) : (
-          <p className="nw-video-note">Paste a transcript or a subtitle file (SRT, WebVTT). One written on this laptop from the video’s sound comes later.</p>
+          <p className="nw-video-note">Paste a transcript, or a subtitle file (SRT, WebVTT).</p>
         )}
         <textarea aria-label="Transcript to paste" data-command="transcript.paste" rows={8} value={text} placeholder={'0:00\nWelcome to the course\n0:05\nToday…'} onChange={(event) => setText(event.target.value)} />
         {problem ? (

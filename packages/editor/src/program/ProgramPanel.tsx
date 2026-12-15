@@ -360,7 +360,7 @@ export function ProgramPanel({ host }: { host: ProgramHost }) {
                 {problem}
               </p>
             ) : null}
-            <p className="nw-program-hint">Choose a window to show here. It stays the program itself, used as always.</p>
+            <p className="nw-program-hint">Choose a window to show here.</p>
             <ul className="nw-program-list" aria-label="Open windows">
               {(windows ?? []).map((item) => {
                 const why = leftOutWords(item.left_out)

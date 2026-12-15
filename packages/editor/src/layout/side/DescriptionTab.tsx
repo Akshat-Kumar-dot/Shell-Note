@@ -91,7 +91,7 @@ export function DescriptionTab({ store }: { store: EditorStore }) {
     }
   }, [video, key])
 
-  if (!media) return <p className="nw-video-note">Show a video beside the note (the Video button), and its description goes here.</p>
+  if (!media) return null
   if (!video) return <p className="nw-video-note">A video file of your own has no description from YouTube.</p>
 
   const keepKey = (): void => {
