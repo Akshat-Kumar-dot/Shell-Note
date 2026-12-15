@@ -111,6 +111,7 @@ export const FIELDS = {
   pane: z.enum(['notes', 'video', 'side']).describe('A panel of the workspace: the notes, the video, or the side panel'),
   bar: z.enum(['tools', 'format']).describe('A bar: tools (the tools) or format (the text formatting)'),
   place: z.enum(['top', 'bottom', 'left', 'right']).describe('Where a bar is docked'),
+  edge: z.enum(['inner', 'outer']).describe("Down a side with a panel beside the notes: between the notes and that panel (inner, or left out), or past the panel, at the window's edge (outer)"),
   by: z.enum(['edited', 'created']).describe('Sort by the date last edited, or created'),
   order: z.enum(['newest', 'oldest']).describe('Which come first'),
   section: z.enum(SETTINGS_SECTIONS).describe('A section of Settings: general (the keys), appearance, customise, pen, ai, assistants, storage (sync and storage) or about'),

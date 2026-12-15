@@ -11,6 +11,7 @@ describe('a request run by the app alone', () => {
   it('is one the finder knows word for word, its values in their places', () => {
     expect(aloneOf(finder, 'Pick the eraser.')).toEqual({ command: 'tool.choose', input: { tool: 'eraser' } })
     expect(aloneOf(finder, 'Put the format bar on the left.')).toEqual({ command: 'bar.place', input: { bar: 'format', place: 'left' } })
+    expect(aloneOf(finder, 'Put the tools bar on the outer right.')).toEqual({ command: 'bar.place', input: { bar: 'tools', place: 'right', edge: 'outer' } })
     expect(aloneOf(finder, 'Go to page 2.')).toEqual({ command: 'screen.page', input: { page: 2 } })
   })
 

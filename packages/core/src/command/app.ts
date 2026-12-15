@@ -416,9 +416,9 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'bar.place',
-    does: 'Dock a bar at the top, bottom, left or right of the window',
-    says: ['move the {bar} bar to the {place}', 'put the {bar} bar on the {place}', 'dock the toolbar at the {place}'],
-    input: inputs(['bar', 'place']),
+    does: "Dock a bar at the top, bottom, left or right of the window; down a side, between the notes and the panel beside them, or past that panel (edge=outer)",
+    says: ['move the {bar} bar to the {place}', 'put the {bar} bar on the {place}', 'dock the toolbar at the {place}', 'put the {bar} bar on the {edge} {place}'],
+    input: inputs(['bar', 'place'], ['edge']),
     example: { bar: 'tools', place: 'left' },
   },
   {
