@@ -712,6 +712,30 @@ test('held still a quarter of a second, a stroke shows as its shape and lifting 
   expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(3500)
 })
 
+test('an arc held still and then pulled keeps its start, and its end goes with the pen, never back to its middle', async ({ page }) => {
+  await page.clock.install()
+  await start(page)
+  const before = await inks(page)
+  await chooseTool(page, 'pen')
+  // Half a ring, from its left end over the top to its right end.
+  const half = Array.from({ length: 41 }, (_, i): [number, number] => [100 - 15 * Math.cos((i / 40) * Math.PI), 160 - 15 * Math.sin((i / 40) * Math.PI)])
+  await write(page, half, async () => {
+    await page.clock.runFor(700)
+    // Held: the pen pulls its end on, right and down.
+    for (let i = 1; i <= 10; i++) {
+      const pt = await at(page, 115 + i, 160 + i / 2)
+      await page.mouse.move(pt.x, pt.y)
+    }
+    // Let go after the pen has rested there, not in the sweep of lifting off.
+    await page.waitForTimeout(120)
+  })
+  await expect.poll(async () => (await newStrokes(page, before))[0]?.shape?.kind).toBe('arc')
+  const [points] = await onPage(page, before)
+  const near = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1])
+  expect(near(points![0]!, [8500, 16000])).toBeLessThan(150)
+  expect(near(points!.at(-1)!, [12500, 16500])).toBeLessThan(150)
+})
+
 /** Smoothing off in this person's Pen settings, so a small flick drawn with the mouse stays as drawn. */
 async function smoothingOff(page: Page): Promise<void> {
   await openPenSettings(page)

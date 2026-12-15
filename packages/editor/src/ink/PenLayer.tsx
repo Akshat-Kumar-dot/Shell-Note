@@ -52,6 +52,7 @@ import {
   PointFilter,
   pointsOf,
   predict,
+  pulledKey,
   rowsOf,
   samePoints,
   scaledKey,
@@ -992,7 +993,10 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       }, HOLD_TIME - SHOW_TIME)
     }
 
-    /** After a shape snaps, the pen stretches it: a line's end follows the pen, other shapes grow or shrink with it, from the shape as it snapped. */
+    /**
+     * After a shape snaps, the pen stretches it, from the shape as it snapped: the end of a line, an arc or a curve
+     * follows the pen, its start kept (pulledKey); a closed shape grows or shrinks from its middle.
+     */
     const stretch = (d: Drawing, t: number): void => {
       const snapped = d.snapped!
       const { kind, key } = snapped.first
@@ -1001,7 +1005,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
         const b = snapAngle({ x: key[0]!, y: key[1]!, p: snapped.pressure }, { ...d.at, p: snapped.pressure })
         next = [key[0]!, key[1]!, Math.round(b.x), Math.round(b.y), ...key.slice(4)]
       } else {
-        next = scaledKey(kind, key, snapped.anchor, Math.hypot(d.at.x - snapped.anchor.x, d.at.y - snapped.anchor.y) / snapped.reach)
+        next = pulledKey(kind, key, d.at) ?? scaledKey(kind, key, snapped.anchor, Math.hypot(d.at.x - snapped.anchor.x, d.at.y - snapped.anchor.y) / snapped.reach)
       }
       snapped.shape = { kind, key: next, points: drawShape(kind, next, snapped.pressure) }
       snapped.sizes.push({ t, shape: snapped.shape })
