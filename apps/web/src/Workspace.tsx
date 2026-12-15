@@ -224,8 +224,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   // The print window's pages, drawn while it is open (note.print).
   const [printing, setPrinting] = useState(false)
   const printed = useCallback(() => setPrinting(false), [])
-  // A text note shown seamless has no paper: its words take the dark paper's colours in the dark theme (theme.css).
-  const paperless = doc.kind === 'text' && doc.view === 'seamless'
+  // A text note shown seamless or as one endless sheet has no paper: its words take the dark paper's colours in the
+  // dark theme (theme.css), as the page view draws it (PageView's data-paperless).
+  const paperless = doc.kind === 'text' && (doc.view === 'seamless' || longPageOf(doc) !== undefined)
   useEffect(() => {
     if (!active) return
     const root = document.documentElement
