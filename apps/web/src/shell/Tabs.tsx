@@ -7,11 +7,11 @@
 // tabs are each person's own, kept in their browser.
 import type { NoteKind } from '@shellnote/core'
 import { commands } from '@shellnote/editor'
-import { Columns2, House, PanelLeft, PanelRight, Plus, Settings, SquarePen, X } from 'lucide-react'
+import { Columns2, House, Plus, Settings, SquarePen, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Menu } from '../library/Dialog.js'
 import { KIND_ICON } from '../library/kinds.js'
-import { closeTab, keepSettingsTab, lastElsewhere, NOTE_DRAG, noteScreen, openNotes, openTab, pairScreen, settingsTab, tabsEnd, treeAt, treeShown } from './state.js'
+import { closeTab, keepSettingsTab, lastElsewhere, NOTE_DRAG, noteScreen, openNotes, openTab, pairScreen, settingsTab, tabsEnd } from './state.js'
 
 const ICON = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -30,8 +30,6 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
   const open = useSyncExternalStore(openNotes.subscribe, openNotes.snapshot)
   const settingsOpen = useSyncExternalStore(settingsTab.subscribe, settingsTab.snapshot)
   const now = useSyncExternalStore(noteScreen.subscribe, noteScreen.snapshot)
-  const tree = useSyncExternalStore(treeShown.subscribe, treeShown.snapshot)
-  const side = useSyncExternalStore(treeAt.subscribe, treeAt.snapshot)
   const pair = useSyncExternalStore(pairScreen.subscribe, pairScreen.snapshot)
   // The other note of two side by side: its tab shows it is on screen too.
   const beside = pair?.ids.find((id) => id !== now?.id)
@@ -66,17 +64,6 @@ export function Tabs({ library, settings }: { library: boolean; settings: boolea
 
   return (
     <header className="sh-tabs" data-tauri-drag-region="deep">
-      {/* The library's column shown or hidden from here, one press each way. */}
-      <button
-        type="button"
-        className="sh-b sh-tabs-tree"
-        aria-label={tree ? 'Hide the library' : 'Show the library'}
-        title={tree ? 'Hide the library column' : 'Show the library column: your folders and notes'}
-        data-command="library.column"
-        onClick={() => commands.tap('library.column', { side: tree ? 'hidden' : side })}
-      >
-        {side === 'right' ? <PanelRight {...ICON} /> : <PanelLeft {...ICON} />}
-      </button>
       <div className="sh-tablist" role="tablist" aria-label="Open notes">
         <button type="button" role="tab" className="sh-tab" aria-selected={library} title="Library: your folders and notes" data-command="library.open" onClick={() => commands.press('library.open', now?.folder ? { folder: now.folder } : {})}>
           <House {...ICON} />

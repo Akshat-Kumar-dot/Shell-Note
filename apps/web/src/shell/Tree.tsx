@@ -7,11 +7,12 @@
 import { BarMenu, commands, MenuItem } from '@shellnote/editor'
 import type { FolderEntry, Library, LibraryStore, NoteEntry } from '@shellnote/library'
 import { contents, deletedItems, folderPath, hidden } from '@shellnote/library/tree'
-import { ArrowUpDown, ChevronDown, ChevronRight, Columns2, FilePlus, Folder, FolderOpen, FolderPlus, PanelLeft, PanelLeftClose, PanelRight, Plus, Search, SquarePen, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Columns2, FilePlus, Folder, FolderOpen, FolderPlus, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Plus, Search, SquarePen, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { Menu } from '../library/Dialog.js'
 import type { Tabs } from '../library/tabs.js'
 import { KIND_ICON, kindOf } from '../library/kinds.js'
+import { ColumnTop } from './ColumnTop.js'
 import { commandBox, NOTE_DRAG, noteScreen, pairScreen, tabsFollow, treeAt, treeShown } from './state.js'
 
 const OPENED = 'shellnote:library-side-open'
@@ -268,8 +269,22 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
     keep(SORT, next)
   }
 
+  const Close = at === 'right' ? PanelRightClose : PanelLeftClose
+  // The column hidden from its own top, one press; shown again from the rail's mark.
+  const hide = (
+    <button type="button" className="sh-b tree-hide" aria-label="Hide the library" title="Hide the library column" data-command="library.column" onClick={() => commands.tap('library.column', { side: 'hidden' })}>
+      <Close {...ICON} />
+    </button>
+  )
+
   return (
     <nav className="tree" data-at={at} aria-label="Library">
+      <ColumnTop at={at}>{hide}</ColumnTop>
+      <button type="button" className="tree-find tree-open" title="Open a note or a folder by its name, or run a command (Ctrl+P)" onClick={() => commandBox.set(true)}>
+        <Search size={15} strokeWidth={1.75} aria-hidden />
+        <span>Open or run…</span>
+        <kbd>Ctrl P</kbd>
+      </button>
       <div className="tree-head">
         <b>Library</b>
         <span className="sh-grow" />
@@ -316,11 +331,6 @@ export function Tree({ store, tabs, bin, ready }: TreeProps) {
           )}
         </BarMenu>
       </div>
-      <button type="button" className="tree-find tree-open" title="Open a note or a folder by its name, or run a command (Ctrl+P)" onClick={() => commandBox.set(true)}>
-        <Search size={15} strokeWidth={1.75} aria-hidden />
-        <span>Open or run…</span>
-        <kbd>Ctrl P</kbd>
-      </button>
       <div className="tree-list" ref={list}>
         {body}
       </div>

@@ -5,7 +5,8 @@ import { commands } from '@shellnote/editor'
 import { CloudCheck, Info, Palette, PenLine, Settings, SlidersHorizontal, Sparkles, Workflow, type LucideIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { SECTION_WORDS } from '../commands.js'
-import { treeAt } from '../shell/state.js'
+import { ColumnTop } from '../shell/ColumnTop.js'
+import { treeAt, treeShown } from '../shell/state.js'
 
 const SECTIONS: readonly [SettingsSection, LucideIcon][] = [
   ['general', Settings],
@@ -20,8 +21,11 @@ const SECTIONS: readonly [SettingsSection, LucideIcon][] = [
 
 export function SettingsNav({ section }: { section: SettingsSection }) {
   const at = useSyncExternalStore(treeAt.subscribe, treeAt.snapshot)
+  // The library's column hidden, the rail's mark stands for the app's name.
+  const shown = useSyncExternalStore(treeShown.subscribe, treeShown.snapshot)
   return (
     <nav className="tree set-nav" data-at={at} aria-label="Settings">
+      {shown ? <ColumnTop at={at} /> : null}
       <div className="tree-head">
         <b>Settings</b>
       </div>

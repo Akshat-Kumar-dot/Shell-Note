@@ -6,6 +6,7 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { KIND_ICON } from '../library/kinds.js'
 import { found, type HitLine } from '../library/searchAll.js'
+import { ColumnTop } from './ColumnTop.js'
 import { closeSearch, searchAsked, treeAt } from './state.js'
 
 /** The last time the box was asked to take the caret, so it takes it once for each time. */
@@ -87,6 +88,7 @@ export function SearchColumn() {
   const count = shown?.hits.length ?? 0
   return (
     <nav className="tree sx" data-at={at} aria-label="Search in every note">
+      <ColumnTop at={at} />
       <div className="tree-head">
         <b>Search</b>
         <small className="sx-every">every note</small>

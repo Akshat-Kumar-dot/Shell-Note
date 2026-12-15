@@ -51,6 +51,25 @@
   height: 34px;
   min-width: 0;
 }
+/* The library's column hidden: the mark is its button, and shows the column's sign while the pointer is on the rail,
+   or the button has the keys. */
+.rail .sh-b.rail-open {
+  margin: 0 0 4px;
+}
+.rail-open .rail-mark {
+  margin: 0;
+}
+.rail-open-sign {
+  display: none;
+}
+.rail:hover .rail-open .rail-mark,
+.rail-open:focus-visible .rail-mark {
+  display: none;
+}
+.rail:hover .rail-open .rail-open-sign,
+.rail-open:focus-visible .rail-open-sign {
+  display: grid;
+}
 .rail .sh-b[aria-pressed='true'] {
   color: var(--sh-text);
 }
@@ -89,18 +108,40 @@
 .tree[data-at='right'] {
   order: 3;
   border-right: 0;
-  border-left: 1px solid var(--sh-line);
+  border-left: 1px solid transparent;
 }
+/* The column's top, level with the tabs: the app's name, and the button that hides the column. */
+.tree-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 8px 0 14px;
+}
+.tree-brand {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.tree-top .sh-b {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 5px;
+}
+/* What the column holds, and its buttons: a line of its own over the list. */
 .tree-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 40px;
+  height: 32px;
   padding: 0 8px 0 14px;
 }
 .tree-head b {
-  font-size: 13px;
+  color: var(--sh-text-2);
+  font-size: 12px;
   font-weight: 600;
 }
 .tree-head .sh-b {
@@ -441,7 +482,7 @@ html[data-own-titlebar] .shell-main > .sh-tabs .sh-tabs-end,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] .sh-tabs-end,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] > * > .nw-dock-bar,
 html[data-own-titlebar] .nw-dock-panel[data-top-right] .nw-video-bar,
-html[data-own-titlebar] .tree[data-at='right'] .tree-head {
+html[data-own-titlebar] .tree[data-at='right'] .tree-top {
   padding-right: 142px;
 }
 .sh-tabs-place,
@@ -523,7 +564,7 @@ html[data-own-titlebar] .tree[data-at='right'] .tree-head {
     height: 40px;
   }
   .tree,
-  .sh-tabs-tree {
+  .rail-open {
     display: none;
   }
 }
@@ -701,7 +742,7 @@ html[data-own-titlebar] .tree[data-at='right'] .tree-head {
     border-right: 0;
     border-bottom: 1px solid var(--sh-line);
   }
-  .tree.set-nav .tree-head {
+  .tree.set-nav :is(.tree-top, .tree-head) {
     display: none;
   }
   .tree.set-nav .tree-items {

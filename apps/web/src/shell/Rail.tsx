@@ -1,12 +1,14 @@
 // The rail: the app's places, down the window's left edge on every screen. The library and its search; the two halves
 // of the panel beside a note (the AI, and what is watched or read beside the writing: a video's words, a web page, a
-// timer); the terminal; and at its foot where the notes are kept, and Settings. Each button calls the command its
+// timer); the terminal; and at its foot where the notes are kept, and Settings. The app's name is in words
+// at the top of the library's column; while that is hidden, the mark is here instead, at the top: the button that shows
+// the column again, which turns into its sign while the pointer is on the rail. Each button calls the command its
 // place always had, so what a click does here, a line typed in the terminal does too.
 import { AI_TABS, besideTab, commands, inDesktopApp, openTerminal, showSideTab, sideTab, terminalOpen, workspace } from '@shellnote/editor'
 import type { LibraryStore } from '@shellnote/library'
-import { CloudCheck, HardDrive, Library, MonitorPlay, Search, Settings, Sparkles, SquareTerminal } from 'lucide-react'
+import { CloudCheck, HardDrive, Library, MonitorPlay, PanelLeftOpen, PanelRightOpen, Search, Settings, Sparkles, SquareTerminal } from 'lucide-react'
 import { useSyncExternalStore, type MouseEvent } from 'react'
-import { closeSearch, columnMode, noteScreen, openSearch } from './state.js'
+import { closeSearch, columnMode, noteScreen, openSearch, treeAt, treeShown } from './state.js'
 
 /** A press on the rail leaves the caret in the note where it was. */
 const keepFocus = (event: MouseEvent): void => event.preventDefault()
@@ -25,6 +27,8 @@ export function Rail({ store, screen }: RailProps) {
   const side = useSyncExternalStore(workspace.subscribe, workspace.snapshot).side
   const tab = useSyncExternalStore(sideTab.subscribe, sideTab.snapshot)
   const terminal = useSyncExternalStore(terminalOpen.subscribe, terminalOpen.snapshot)
+  const tree = useSyncExternalStore(treeShown.subscribe, treeShown.snapshot)
+  const treeSide = useSyncExternalStore(treeAt.subscribe, treeAt.snapshot)
 
   // The panel beside the note is there while the note is edited here.
   const editing = note?.mode === 'edit'
@@ -41,7 +45,12 @@ export function Rail({ store, screen }: RailProps) {
 
   return (
     <nav className="rail" aria-label="Places" data-tauri-drag-region>
-      <img className="rail-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={26} height={26} data-tauri-drag-region />
+      {tree ? null : (
+        <button type="button" className="sh-b rail-open" aria-label="Show the library" title="Show the library" data-command="library.column" onClick={() => commands.tap('library.column', { side: treeSide })}>
+          <img className="rail-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={26} height={26} />
+          <span className="rail-open-sign">{treeSide === 'right' ? <PanelRightOpen {...ICON} /> : <PanelLeftOpen {...ICON} />}</span>
+        </button>
+      )}
       <button type="button" className="sh-b" aria-label="Library" aria-pressed={screen === 'library' || screen === 'bin'} title="Library: your folders and notes" data-command="library.open" onClick={() => commands.press('library.open')}>
         <Library {...ICON} />
       </button>

@@ -74,9 +74,15 @@ test('the library column opens a note in one click, makes and names a folder, fi
   await page.getByRole('button', { name: 'Show the library' }).click()
   await page.reload()
   await expect(side.getByRole('button', { name: 'Physics: 1 note' })).toHaveAttribute('aria-expanded', 'true')
-  // The same button of the tabs' row hides it, one press each way.
+  // Its own top hides it, and the rail's mark shows it again, one press each way: the app's name is in words over the
+  // column, and the mark is there only while the column is not.
+  const mark = page.locator('.rail-mark')
+  await expect(side.getByText('Shell Note', { exact: true })).toBeVisible()
+  await expect(mark).toHaveCount(0)
   await page.getByRole('button', { name: 'Hide the library', exact: true }).click()
   await expect(side).toHaveCount(0)
+  await page.mouse.move(700, 400)
+  await expect(mark).toBeVisible()
   await page.getByRole('button', { name: 'Show the library', exact: true }).click()
   await expect(side).toBeVisible()
 })
