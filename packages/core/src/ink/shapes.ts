@@ -911,6 +911,61 @@ export function scaledKey(kind: ShapeKind, key: readonly number[], anchor: { x: 
   })
 }
 
+/**
+ * An open shape's two ends: an arc's, a curve's, and a run of corners' that does not close. None for a line or an arrow,
+ * whose ends have a rule of their own (snapAngle), nor for a closed shape.
+ */
+function endsOf(kind: ShapeKind, key: readonly number[]): { start: { x: number; y: number }; end: { x: number; y: number } } | undefined {
+  if (kind === 'arc') {
+    const [cx, cy, r, from, sweep] = key as [number, number, number, number, number]
+    const on = (angle: number): { x: number; y: number } => ({ x: cx + r * Math.cos(angle / 1000), y: cy + r * Math.sin(angle / 1000) })
+    return { start: on(from), end: on(from + sweep) }
+  }
+  if ((kind !== 'curve' && kind !== 'polygon') || key.length < 4) return undefined
+  const start = { x: key[0]!, y: key[1]! }
+  const end = { x: key.at(-2)!, y: key.at(-1)! }
+  return start.x === end.x && start.y === end.y ? undefined : { start, end }
+}
+
+/** An open shape whose ends lie nearer each other than this share of its size is stretched from its middle, as a closed one: pulled by its end, a ring nearly closed would spin round. */
+const PULL_LEAST = 0.35
+
+/**
+ * An open shape's key with its end pulled to `to`, as a line's end is: its start stays where it was, and the rest turns
+ * and sizes about it. Undefined for a line or an arrow, for a closed shape, and for a ring nearly closed: those grow and
+ * shrink from their middle (scaledKey). Never smaller than a twentieth, so it never vanishes under the pen.
+ */
+export function pulledKey(kind: ShapeKind, key: readonly number[], to: { x: number; y: number }): number[] | undefined {
+  const ends = endsOf(kind, key)
+  if (!ends) return undefined
+  const { start, end } = ends
+  const [bx, by] = [end.x - start.x, end.y - start.y]
+  const base = Math.hypot(bx, by)
+  if (base < PULL_LEAST * diagonal(boxOf(outline(kind, key, 128)))) return undefined
+  let [tx, ty] = [to.x - start.x, to.y - start.y]
+  const far = Math.hypot(tx, ty)
+  const least = base / 20
+  if (far < least) [tx, ty] = far === 0 ? [(bx * least) / base, (by * least) / base] : [(tx * least) / far, (ty * least) / far]
+  // The turn and the growth that take the end there, as one number to multiply by.
+  const square = base * base
+  const [zx, zy] = [(tx * bx + ty * by) / square, (ty * bx - tx * by) / square]
+  const moved = (x: number, y: number): { x: number; y: number } => ({ x: start.x + (x - start.x) * zx - (y - start.y) * zy, y: start.y + (x - start.x) * zy + (y - start.y) * zx })
+  if (kind === 'arc') {
+    const [cx, cy, r, from, sweep] = key as [number, number, number, number, number]
+    const centre = moved(cx, cy)
+    const turned = from + Math.atan2(zy, zx) * 1000
+    // Kept between minus and plus half a turn, as a whole number of thousandths of a radian.
+    const around = turned - Math.round(turned / (2000 * Math.PI)) * 2000 * Math.PI
+    return [Math.round(centre.x), Math.round(centre.y), Math.round(r * Math.hypot(zx, zy)), Math.round(around), sweep]
+  }
+  const out: number[] = []
+  for (let i = 0; i + 1 < key.length; i += 2) {
+    const pt = moved(key[i]!, key[i + 1]!)
+    out.push(Math.round(pt.x), Math.round(pt.y))
+  }
+  return out
+}
+
 /** A recognised shape at another scale, such as from the screen's units back to the page's: its key scaled about 0, 0, and drawn again. */
 export function scaledShape(shape: RecognisedShape, factor: number): RecognisedShape {
   if (factor === 1) return shape

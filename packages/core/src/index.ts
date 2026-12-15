@@ -97,7 +97,7 @@ export {
 } from './history.js'
 export { boxOf, boxOfFlat, diagonal, grown, insidePolygon, overlaps, pathLength, pointsOf, resample, respace, segmentDistance, simplify, triplesOf, type Box, type Pt } from './ink/geometry.js'
 export { finish, heldBack, KEEP_CHUNK, KEEP_PRESSURE, KEEP_TOLERANCE, keptIndexes, OneEuro, PointFilter, predict, SMOOTHING, SPRINGS, StrokeModel, type TimedPt } from './ink/smooth.js'
-export { ARROW_MIN, arrowShape, drawShape, FAMILY, fitAs, LINE_MIN, movedKey, ONE_BARB_MIN, recognise, scaledKey, scaledShape, SMALL_ARROW_MIN, snapAngle, straightLine, twoStrokeArrow, type RecognisedShape, type ShapeFamily } from './ink/shapes.js'
+export { ARROW_MIN, arrowShape, drawShape, FAMILY, fitAs, LINE_MIN, movedKey, ONE_BARB_MIN, pulledKey, recognise, scaledKey, scaledShape, SMALL_ARROW_MIN, snapAngle, straightLine, twoStrokeArrow, type RecognisedShape, type ShapeFamily } from './ink/shapes.js'
 export { symbolOf } from './ink/symbols.js'
 export { keepsWidth, NORMAL_PRESSURE, PEN_SIZE, pointWidth, reachOf, sizeOf, strokeWidths } from './ink/pens.js'
 export { inkBlocks, inkBox, segmentsDistance, strokeBox, strokesAlong, strokesAt, strokesInBox, strokesInLoop, type StrokeRef } from './ink/hit.js'

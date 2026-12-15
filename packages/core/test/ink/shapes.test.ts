@@ -3,7 +3,7 @@
 // left alone.
 import { describe, expect, it } from 'vitest'
 import { pathLength } from '../../src/ink/geometry.js'
-import { drawShape, recognise, straightLine } from '../../src/ink/shapes.js'
+import { drawShape, pulledKey, recognise, straightLine } from '../../src/ink/shapes.js'
 import { around, cursive, drawn, zigzag } from './strokes.js'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
@@ -113,5 +113,66 @@ describe('shapes, when the pen is held', () => {
       else expect(points.length, kind).toBeGreaterThan(2)
       expect(points.every((pt) => Number.isInteger(pt.x) && Number.isInteger(pt.y)), kind).toBe(true)
     }
+  })
+})
+
+describe('a held shape the pen stretches', () => {
+  const at = { x: -900, y: 1800 }
+  type XY = { x: number; y: number }
+  const near = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y)
+  /** The point halfway along a line, by its length. */
+  const halfway = (points: readonly XY[]): XY => {
+    let left = pathLength(points.map((pt) => ({ ...pt, p: 128 }))) / 2
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1]!, points[i]!]
+      const step = near(a, b)
+      if (step >= left) return { x: a.x + ((b.x - a.x) * left) / step, y: a.y + ((b.y - a.y) * left) / step }
+      left -= step
+    }
+    return points.at(-1)!
+  }
+  /** Where a point goes when the whole turns and grows about the start until the end is at the pen. */
+  const turned = (pt: XY, start: XY, end: XY, to: XY): XY => {
+    const [ex, ey, tx, ty] = [end.x - start.x, end.y - start.y, to.x - start.x, to.y - start.y]
+    const square = ex * ex + ey * ey
+    const [zx, zy] = [(tx * ex + ty * ey) / square, (ty * ex - tx * ey) / square]
+    const [px, py] = [pt.x - start.x, pt.y - start.y]
+    return { x: start.x + px * zx - py * zy, y: start.y + px * zy + py * zx }
+  }
+
+  it('keeps an arc’s, a curve’s or a zigzag’s start where it was, and its end goes to the pen, as a line’s does', () => {
+    // An arc of 2 radians about 0, 0, from 1000, 0; a curve through four points; an open run of corners.
+    for (const [kind, key] of [
+      ['arc', [0, 0, 1000, 0, 2000]],
+      ['curve', [0, 0, 400, 600, 900, 200, 1400, 500]],
+      ['polygon', [0, 0, 500, 800, 1000, 0, 1500, 800]],
+    ] as const) {
+      const before = drawShape(kind, key)
+      const pulled = pulledKey(kind, key, at)!
+      expect(pulled.every(Number.isInteger), kind).toBe(true)
+      const after = drawShape(kind, pulled)
+      expect(near(after[0]!, before[0]!), kind + ' start').toBeLessThan(5)
+      expect(near(after.at(-1)!, at), kind + ' end').toBeLessThan(5)
+      // Turned and sized as one: what was halfway along is halfway along still, where that turn and size put it.
+      expect(near(halfway(after), turned(halfway(before), before[0]!, before.at(-1)!, at)), kind + ' halfway').toBeLessThan(15)
+    }
+    expect(pulledKey('arc', [0, 0, 1000, 0, 2000], at)![4]).toBe(2000)
+  })
+
+  it('leaves a closed shape, and a ring with its ends nearly meeting, to grow and shrink from their middle', () => {
+    for (const [kind, key] of [
+      ['circle', [0, 0, 1000]],
+      ['rect', [0, 0, 1000, 0, 1000, 500, 0, 500]],
+      ['polygon', [0, 0, 1000, 0, 1000, 1000, 0, 0]],
+      ['arc', [0, 0, 1000, 0, 6100]],
+    ] as const) expect(pulledKey(kind, key, at), kind).toBeUndefined()
+    // A line and an arrow have a rule of their own: their ends follow the pen, snapped to level and upright.
+    expect(pulledKey('line', [0, 0, 1000, 0], at)).toBeUndefined()
+  })
+
+  it('never lets a shape vanish when the pen comes back onto its start', () => {
+    const key = pulledKey('arc', [0, 0, 1000, 0, 2000], { x: 1000, y: 0 })!
+    expect(key[2]).toBeGreaterThan(0)
+    expect(pathLength(drawShape('arc', key))).toBeGreaterThan(20)
   })
 })
