@@ -7,6 +7,7 @@
 // into words, drawing or junk: a step comes only from a shape asked for by a pause at the end, a link only from where a
 // stroke began and ended, and writing on a step stays ink, never read into words. Units are 0.01 mm.
 import { boxOf, pathLength, respace, type Box } from '../ink/geometry.js'
+import { drawShape } from '../ink/shapes.js'
 import type { Doc, Id, NodeBlock, NodeShape, ShapeKind } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { insideShape, nodeAt } from './hit.js'
@@ -35,6 +36,13 @@ export type PenOnBoard =
   /** Anything else: ink on the board, as in a sketch. */
   | { kind: 'ink' }
 
+/**
+ * The least a closed shape held still is drawn across, on the screen, to become a step: 8 mm. Smaller, it is a letter
+ * written with a rest at its end (an o, a 0, a D), and stays as written. The pen gives it in the board's units, at the
+ * zoom it was drawn at.
+ */
+export const LEAST_STEP = 800
+
 /** A share of a stroke's length, past which it lies mostly somewhere. */
 const MOSTLY = 0.5
 /** How far apart the points are that measure how much of a stroke lies where: 0.5 mm. */
@@ -43,10 +51,11 @@ const MEASURE = 50
 /**
  * What a stroke lifted on a board's page becomes. `reach`: how close an end of a stroke may come to a step, outside its
  * outline, to count as on it for a link. `free`: a step made from a shape keeps its middle where it was drawn, off the
- * dots of the paper (Alt held).
+ * dots of the paper (Alt held). `least`: how far across a held shape must be to become a step, in the board's units
+ * (LEAST_STEP at the zoom it was drawn at).
  */
-export function penOnBoard(doc: Doc, page: Id, stroke: PenStroke, options: { reach?: number; free?: boolean } = {}): PenOnBoard {
-  const made = stroke.held && heldStep(stroke.held, options.free ?? false)
+export function penOnBoard(doc: Doc, page: Id, stroke: PenStroke, options: { reach?: number; free?: boolean; least?: number } = {}): PenOnBoard {
+  const made = stroke.held && heldStep(stroke.held, options.free ?? false, options.least ?? 0)
   if (made) return { kind: 'step', ...made }
   const link = linkOf(doc, page, stroke, options.reach ?? 0)
   if (link) return link
@@ -128,10 +137,15 @@ const MIDDLE = 0.25
  * of its shape, its middle on the nearest dot unless `free`): rectangle and square a box (a square standing on a corner a
  * diamond), the rhombus a diamond, circle and ellipse a circle, six corners a hexagon, a leaning four-sided shape a
  * slant (leaning back, a slant back), one wider below a trapezoid and wider above a trapezoid upside down. A triangle,
- * a star, a heart, a cloud, a bubble, an arc, a line and the rest are no step: they stay ink.
+ * a star, a heart, a cloud, a bubble, an arc, a line and the rest are no step: they stay ink. So does a shape not
+ * `least` across, either way: a letter written with a rest at its end.
  */
-export function heldStep(held: { kind: ShapeKind; key: readonly number[] }, free = false): { shape: NodeShape; box: Box } | undefined {
+export function heldStep(held: { kind: ShapeKind; key: readonly number[] }, free = false, least = 0): { shape: NodeShape; box: Box } | undefined {
   const { kind, key } = held
+  if (least > 0) {
+    const drawn = boxOf(drawShape(kind, key))
+    if (Math.max(drawn.w, drawn.h) < least) return undefined
+  }
   const over = (shape: NodeShape, box: Box): { shape: NodeShape; box: Box } => ({ shape, box: drawnBox(shape, { x: box.x, y: box.y }, { x: box.x + box.w, y: box.y + box.h }, free) })
   switch (kind) {
     case 'rect':

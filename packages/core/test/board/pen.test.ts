@@ -3,7 +3,7 @@
 // two steps joined that way already; a stroke written on a step, that step's ink, which joins only that step's ink; a
 // stroke ending on the bare board, or words spilling across two steps, ink.
 import { describe, expect, it } from 'vitest'
-import { apply, drawShape, heldStep, newStepOp, nodeSize, penOnBoard, placeStroke, recognise, toDot, writtenOn, type Box, type Doc, type NodeBlock, type NodeShape, type PenStroke, type ShapeKind } from '../../src/index.js'
+import { apply, drawShape, heldStep, LEAST_STEP, newStepOp, nodeSize, penOnBoard, placeStroke, recognise, toDot, writtenOn, type Box, type Doc, type NodeBlock, type NodeShape, type PenStroke, type ShapeKind } from '../../src/index.js'
 import { BOARD } from '../fixtures/index.js'
 
 type XY = { x: number; y: number }
@@ -57,6 +57,24 @@ describe('a shape held still for', () => {
     expect({ w: leaning.box.w, h: leaning.box.h }).toEqual({ w: 5000, h: 2000 })
     // Free (Alt held): its middle where it was drawn.
     expect(middleOf(heldStep({ kind: 'circle', key: [1230, 4410, 2000] }, true)!.box)).toEqual({ x: 1230, y: 4410 })
+  })
+
+  it('stays writing when it is smaller than the least a step is drawn at: a written o, 0 or D, held still', () => {
+    // 8 mm as the hand drew it: a circle 6 mm across, a box 7 mm by 4, an ellipse 7.6 mm wide stay as written.
+    for (const [kind, key] of [
+      ['circle', [0, 0, 300]],
+      ['rect', [0, 0, 700, 0, 700, 400, 0, 400]],
+      ['ellipse', [0, 0, 380, 250, 0]],
+    ] as [ShapeKind, number[]][]) {
+      expect(heldStep({ kind, key }, false, LEAST_STEP), kind).toBeUndefined()
+      // With no least, as before, a step of its shape's usual size.
+      expect(heldStep({ kind, key }), kind).toBeDefined()
+    }
+    // From 8 mm across, a step: a circle 9 mm across, a box 12 mm by 3.
+    expect(heldStep({ kind: 'circle', key: [0, 0, 450] }, false, LEAST_STEP)?.shape).toBe('circle')
+    expect(heldStep({ kind: 'rect', key: [0, 0, 1200, 0, 1200, 300, 0, 300] }, false, LEAST_STEP)?.shape).toBe('box')
+    // Through the board's pen, as the pen asks: the small circle held still is ink.
+    expect(penOnBoard(BOARD, 'p1', stroke(drawShape('circle', [9000, 9000, 300]), { held: { kind: 'circle', key: [9000, 9000, 300] } }), { least: LEAST_STEP })).toEqual({ kind: 'ink' })
   })
 
   it('stays ink when a step takes no such shape: a triangle, a star, a heart, a cloud, a bubble, an arc, lines', () => {
