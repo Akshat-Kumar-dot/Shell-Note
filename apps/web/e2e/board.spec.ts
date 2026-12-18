@@ -701,7 +701,7 @@ test("a board's row is set in Customise, and the board's part goes back as it st
   await expect(row.getByRole('button').nth(1)).toHaveAccessibleName('Move the board')
 })
 
-test('writing on a board with a rest at its end stays as written: a line or a curve held still is no step, and is not straightened', async ({ page }) => {
+test('writing on a board with a rest at its end stays as written: a line or a curve held still is no step, and is not straightened; a small o neither, a big ring a step', async ({ page }) => {
   await page.clock.install()
   await page.goto('/')
   await expect(page.locator('.home')).toBeVisible()
@@ -711,9 +711,15 @@ test('writing on a board with a rest at its end stays as written: a line or a cu
   await expect(board).toHaveAttribute('data-tool', 'pen')
   const area = (await board.boundingBox())!
   const hold = (): Promise<void> => page.clock.runFor(700)
-  // The l and the c of a word, each with the pen resting before it lifts.
+  // A ring round x, y, so many millimetres across on the screen, closing on itself.
+  const ring = (x: number, y: number, mm: number): { x: number; y: number }[] => {
+    const r = (mm * 96) / 25.4 / 2
+    return Array.from({ length: 37 }, (_, i) => ({ x: x + r * Math.cos((i / 36) * 2 * Math.PI), y: y + r * Math.sin((i / 36) * 2 * Math.PI) }))
+  }
+  // The l, the c and the o of a word, each with the pen resting before it lifts: the o 5 mm across.
   await penStroke(page, lineOf({ x: area.x + 200, y: area.y + 100 }, { x: area.x + 204, y: area.y + 190 }), hold)
   await penStroke(page, Array.from({ length: 33 }, (_, i) => ({ x: area.x + 300 - 30 * Math.sin((i / 32) * Math.PI), y: area.y + 100 + (90 * i) / 32 })), hold)
+  await penStroke(page, ring(area.x + 360, area.y + 160, 5), hold)
   const strokes = (): Promise<{ shape: string | null; straight: boolean; points: number }[]> =>
     page.evaluate(() =>
       window.__shellnote!.doc.block
@@ -721,13 +727,17 @@ test('writing on a board with a rest at its end stays as written: a line or a cu
         .filter((block) => block.type === 'ink')
         .flatMap((block) => (block as unknown as { strokes: { pts: number[]; shape?: { kind: string }; straight?: true }[] }).strokes.map((stroke) => ({ shape: stroke.shape?.kind ?? null, straight: stroke.straight === true, points: stroke.pts.length / 3 }))),
     )
-  await expect.poll(async () => (await strokes()).length).toBe(2)
+  await expect.poll(async () => (await strokes()).length).toBe(3)
   for (const stroke of await strokes()) {
     expect(stroke).toMatchObject({ shape: null, straight: false })
     // As it was drawn, not two ends of a line.
     expect(stroke.points).toBeGreaterThan(2)
   }
   await expect(board.locator('.nw-step')).toHaveCount(0)
+  // A ring drawn 15 mm across with a rest at its end is a step, as it always was.
+  await penStroke(page, ring(area.x + 500, area.y + 160, 15), hold)
+  await expect(board.locator('.nw-step')).toHaveCount(1)
+  expect(await strokes()).toHaveLength(3)
 })
 
 test('the pen on a board: a shape held still becomes a step, a line from a step to another a link, writing on a step moves with it, each undone', async ({ page }) => {

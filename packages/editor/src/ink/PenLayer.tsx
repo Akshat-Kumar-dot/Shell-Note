@@ -42,6 +42,7 @@ import {
   idTaken,
   isLong,
   isWriting,
+  LEAST_STEP,
   newId,
   newStepOp,
   NORMAL_PRESSURE,
@@ -237,6 +238,8 @@ function paperOf(doc: Doc, sheet: Sheet, stroke: Stroke, desk: HTMLElement | nul
 const UNITS_PER_PX = 2540 / 96
 /** How many times bigger than in the page's units the page is on the screen (1 at 100 %): a pen profile keeps strokes at the size the hand drew them. */
 const screenFactor = (sheet: Sheet): number => UNITS_PER_PX / sheet.scale
+/** The least a shape held still on a board is across to become a step, in the board's units at this zoom: 8 mm on the screen (core's LEAST_STEP). */
+const leastStep = (sheet: Sheet): number => LEAST_STEP / screenFactor(sheet)
 
 /** How a stroke on this page is judged (core's learn.ts): at the size it was drawn, and by the person's own strokes when they have taught the pen. */
 function taughtOn(sheet: Sheet): Taught {
@@ -979,7 +982,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // heldStep): a line, an arc or a curve written with a rest at its end stays as it was written, unless a switch asks
       // for it, as on a note.
       const asked = (shape.kind === 'line' ? d.settings.lines : d.settings.shapes) !== 'off'
-      if (!asked && !(board && heldStep(shape))) return
+      if (!asked && !(board && heldStep(shape, false, leastStep(d.sheet)))) return
       // Lines and arrows grow from their start; other shapes from their middle.
       const open = shape.kind === 'line' || shape.kind === 'arrow'
       const xs = shape.points.map((pt) => pt.x)
@@ -1162,7 +1165,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
             return arrow?.kind === 'arrow' ? { x: arrow.key[2]!, y: arrow.key[3]! } : undefined
           },
         },
-        { reach: REACH * d.sheet.scale, free: event.altKey },
+        { reach: REACH * d.sheet.scale, free: event.altKey, least: leastStep(d.sheet) },
       )
       if (result.kind === 'on') return result.step
       if (result.kind === 'ink') return null
