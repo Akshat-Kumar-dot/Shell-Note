@@ -16,7 +16,7 @@
 // desk's width, so that the sheet stays as wide as the desk, while whole pages show at their actual size.
 import { foldsOf, idTaken, longPageOf, newId, type Doc, type FreeBlock, type Here, type Id, type Selection, sized, type SizedPage, sizedPage } from '@shellnote/core'
 import { Plus, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { pictureFiles } from './assets.js'
 import { BoardView } from './board/BoardView.js'
@@ -584,6 +584,23 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
    * handle presses on themselves; the Select tool handles every press itself,
    * above.
    */
+  /**
+   * With Type, a double-click on bare paper starts a text there, the caret in it, as Word's Click and Type and OneNote
+   * do (bq4a): what the free cursor does with one click. One click still puts the caret on the nearest line.
+   */
+  const onPaperTwice = (event: ReactMouseEvent): void => {
+    if (!store || tool !== 'type' || event.button !== 0) return
+    const target = event.target as Element
+    if (target.closest('[data-id], [data-free], .nw-draft, button, input, select, textarea, a[href]')) return
+    const sheet = target.closest<HTMLElement>('.nw-page') ?? sheetOfSpare(target)
+    const pageId = sheet?.dataset.page
+    if (!sheet || pageId === undefined || !store.doc.page[pageId]) return
+    const at = areaOf(store.doc, pageId, sheet, { left: event.clientX, top: event.clientY, right: event.clientX, bottom: event.clientY })
+    const page = sized(store.doc.page[pageId]!)
+    const drawn = shownSize(store.doc, page)
+    setDraft({ key: ++drafts.current, page: pageId, ...frameSpotAt(page, at.x, at.y, drawn.w, drawn.left) })
+  }
+
   const onPaper = (event: ReactPointerEvent): void => {
     if (!store || event.button !== 0 || tool === 'select' || isInkTool(tool)) return
     const target = event.target as Element
@@ -622,7 +639,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       : doc.pages.map((id, i) => ({ id, page: sized(doc.page[id]!), height: heights[i]!, shown: i >= band.first && i <= band.last }))
 
   return (
-    <div className="nw-desk" ref={desk} data-tool={store ? tool : undefined} onPointerDown={store ? onPaper : undefined}>
+    <div className="nw-desk" ref={desk} data-tool={store ? tool : undefined} onPointerDown={store ? onPaper : undefined} onDoubleClick={store ? onPaperTwice : undefined}>
       <div
         className="nw-pages"
         data-view={seamless ? 'seamless' : undefined}

@@ -90,6 +90,23 @@ test('with Type, a click on bare paper puts the caret on the nearest line: besid
   await expect(page.locator('.nw-draft')).toHaveCount(0)
 })
 
+test('with Type, a double-click on bare paper starts a text there, as in Word and OneNote; a single click still goes to the nearest line', async ({ page }) => {
+  await start(page)
+  await threeLines(page)
+  const frame = (await page.locator('.nw-frame').first().boundingBox())!
+  const spot = { x: frame.x + 160, y: frame.y + frame.height + 220 }
+  await page.mouse.dblclick(spot.x, spot.y)
+  await expect(page.locator('.nw-draft')).toHaveCount(1)
+  await page.keyboard.type('Over here')
+  await expect.poll(() => texts(page)).toEqual(['Alpha beta gamma', 'gh', 'g', 'Over here'])
+  // A text of its own, its first line on the spot.
+  const made = await wordsOf(page, 'Over here')
+  expect(Math.abs(made.left - spot.x)).toBeLessThan(8)
+  expect(made.top).toBeLessThan(spot.y)
+  expect(made.bottom).toBeGreaterThan(spot.y)
+  await expect(page.locator('.nw-frame')).toHaveCount(2)
+})
+
 test('with Select, a click on words puts the caret there with Type back in hand; Shift+click chooses the block under it or lets it go, and Delete removes it in one undo step', async ({ page }) => {
   await start(page)
   await threeLines(page)
