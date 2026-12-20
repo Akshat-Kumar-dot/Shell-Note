@@ -431,7 +431,7 @@ test('the Step tool draws steps and links, their words typed where they are, and
   expect(await alone.evaluate((el) => [(el as HTMLElement).style.width, (el as HTMLElement).style.height])).toEqual(['34mm', '15mm'])
 })
 
-test("a chosen link's buttons, its end moved to another step, and the points shown only when asked for", async ({ page }) => {
+test("a chosen link's buttons, its end moved to another step, and the points where links join", async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.home')).toBeVisible()
   await terminal(page, 'note.new type=board name="Links"', CHART)
@@ -441,13 +441,11 @@ test("a chosen link's buttons, its end moved to another step, and the points sho
   const id = (words: string): Promise<string | null> => board.locator('.nw-step', { hasText: words }).getAttribute('data-id')
   const [start, draft, passed] = [await id('Start'), await id('Write the draft'), await id('Passed?')]
 
-  // Pointing at a step shows nothing by itself; a click chooses it, and its four points show.
+  // Pointing at a step shows its four points; a click chooses it, and they stay.
   const review = board.locator('.nw-step', { hasText: 'Review' }).locator('path')
   const near = await middleOf(review)
   await page.mouse.move(near.x, near.y)
-  await page.mouse.move(near.x + 4, near.y + 2)
-  await page.waitForTimeout(600)
-  await expect(board.locator('.nw-point')).toHaveCount(0)
+  await expect(board.locator('.nw-point[data-step]')).toHaveCount(4)
   await review.click()
   await expect(board.locator('.nw-point[data-step]')).toHaveCount(4)
 
@@ -512,6 +510,71 @@ test("a chosen link's buttons, its end moved to another step, and the points sho
   await page.keyboard.press('Enter')
   await expect(made).toHaveText('Ask again')
   await expect(board.locator(`.nw-link[data-from="${passed}"][data-to="${await made.getAttribute('data-id')}"]`)).toHaveCount(1)
+})
+
+test('the arrow does what is under it: a step pointed at shows its points, a chosen step takes typing, a double-click on the bare board makes a step, and the pointer says what a press will do', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, 'note.new type=board name="Pointed at"', CHART)
+  const board = page.locator('div.nw-board')
+  const row = page.getByRole('toolbar', { name: 'Board' })
+  await row.getByRole('button', { name: 'The whole board' }).click()
+  await expect(board).toHaveAttribute('data-tool', 'select')
+  const id = (words: string): Promise<string | null> => board.locator('.nw-step', { hasText: words }).getAttribute('data-id')
+  const [start, review] = [await id('Start'), await id('Review')]
+  const reviewStep = board.locator(`.nw-step[data-id="${review}"]`)
+  const area = (await board.boundingBox())!
+  // Bare board: the foot of the view at its left, away from the chart laid out down the middle.
+  const bare = { x: area.x + 60, y: area.y + area.height - 60 }
+  const steps = await board.locator('.nw-step').count()
+  const links = await board.locator('.nw-link').count()
+
+  // Pointed at, a step shows its four points, and nothing ahead of a drag: no line, no step or link to come.
+  await page.mouse.move(bare.x, bare.y)
+  await expect(board.locator('.nw-point')).toHaveCount(0)
+  const reviewAt = await middleOf(reviewStep.locator('path'))
+  await page.mouse.move(reviewAt.x, reviewAt.y)
+  await expect(board.locator(`.nw-point[data-step="${review}"]`)).toHaveCount(4)
+  await expect(board.locator('.nw-drag-line, .nw-marquee, .nw-point[data-marked]')).toHaveCount(0)
+  await expect(board.locator('.nw-step')).toHaveCount(steps)
+  // Pointed away, they go.
+  await page.mouse.move(bare.x, bare.y)
+  await expect(board.locator('.nw-point')).toHaveCount(0)
+
+  // The pointer says what a press does: a step moves, its words too; a point draws a link; a link is chosen; the bare
+  // board is the arrow.
+  await page.mouse.move(reviewAt.x, reviewAt.y)
+  const cursor = (locator: Locator): Promise<string> => locator.evaluate((el) => getComputedStyle(el).cursor)
+  expect(await cursor(reviewStep.locator('path'))).toBe('move')
+  expect(await cursor(reviewStep.locator('.nw-step-words'))).toBe('move')
+  expect(await cursor(board.locator(`.nw-point[data-step="${review}"]`).first())).toBe('crosshair')
+  expect(await cursor(board.locator('.nw-link-hit').first())).toBe('pointer')
+  expect(await cursor(board)).toBe('default')
+
+  // From the right point of the step pointed at to another step: the two joined, one undo step.
+  const right = board.locator(`.nw-point[data-step="${review}"][data-point="right"]`)
+  await drag(page, await middleOf(right), await middleOf(board.locator(`.nw-step[data-id="${start}"]`).locator('path')))
+  await expect(board.locator(`.nw-link[data-from="${review}"][data-to="${start}"]`)).toHaveCount(1)
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect(board.locator('.nw-link')).toHaveCount(links)
+
+  // Chosen with a click, a step takes what is typed, at the end of its words; Enter ends it; one undo takes it back.
+  await reviewStep.locator('path').click()
+  await page.keyboard.type('ed twice')
+  await page.keyboard.press('Enter')
+  await expect(reviewStep).toHaveText('Reviewed twice')
+  await row.getByRole('button', { name: 'Undo' }).click()
+  await expect(reviewStep).toHaveText('Review')
+
+  // A double-click on the bare board: a step of the shape last used, about the spot, the caret in its words.
+  await page.mouse.dblclick(bare.x, bare.y)
+  await expect(board.locator('.nw-step')).toHaveCount(steps + 1)
+  await page.keyboard.type('Made here')
+  await page.keyboard.press('Enter')
+  const made = board.locator('.nw-step', { hasText: 'Made here' })
+  await expect(made).toHaveAttribute('data-shape', 'box')
+  const box = (await made.locator('path').boundingBox())!
+  expect(bare.x > box.x && bare.x < box.x + box.width && bare.y > box.y && bare.y < box.y + box.height).toBe(true)
 })
 
 test('the Text tool puts a text box on the board, and the box is typed in, moved and sized', async ({ page }) => {

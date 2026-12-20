@@ -1373,6 +1373,17 @@ div.nw-board[data-tool='select'] .nw-free,
 div.nw-board[data-tool='select'] .nw-free * {
   cursor: move !important;
 }
+/* All of a step moves, its words too, as its outline does; a link in its words opens; a point draws a link. */
+div.nw-board[data-tool='select'] .nw-step,
+div.nw-board[data-tool='select'] .nw-step * {
+  cursor: move !important;
+}
+div.nw-board[data-tool='select'] .nw-step a[href] {
+  cursor: pointer !important;
+}
+div.nw-board[data-tool='select'] .nw-point {
+  cursor: crosshair !important;
+}
 div.nw-board[data-tool='select'] .nw-link-hit,
 div.nw-board[data-tool='select'] .nw-link-words rect {
   cursor: pointer !important;

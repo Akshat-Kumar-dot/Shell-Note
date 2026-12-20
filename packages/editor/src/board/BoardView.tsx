@@ -21,20 +21,25 @@
 //   a drag of a chosen link's end onto another step                         that end moves there, its words and look kept
 //   Text, a click on the bare board; on a step or a text box                a text box there; types in it
 //   a double-click on a step, a text box or a link                          types its words
+//   Select, a double-click on the bare board                                a step of the shape last used about it,
+//                                                                           the caret in it (bq3a)
 //   the pen, the highlighter, the eraser                                    write and erase, through the camera, as on
 //                                                                           a page (ink/PenLayer.tsx): a shape held
 //                                                                           still becomes a step, a stroke from a step
 //                                                                           to another a link, a stroke written on a
 //                                                                           step its ink (core's board/pen.ts)
 // While a link is drawn, only a straight line from where it began to the pointer shows, and the step it would join
-// shows its points, the one it will use marked: code chooses the sides (bd19a). Points show on the chosen step, on every
-// step while the Step tool is in hand, and at the ends of a chosen link; never because the pointer stays near a step,
-// and never in a link's middle (the patents check, rules 1 and 7); Customise turns them off.
-// Tab adds a step after the chosen one, Enter types its words, Delete removes what is chosen, Escape stops typing and
+// shows its points, the one it will use marked: code chooses the sides (bd19a). Points show on the step the pointer is
+// over (bq1a), on the chosen step, on every step while the Step tool is in hand, and at the ends of a chosen link; never
+// with a preview of a step or link to come, nor anything worked out to add, and never in a link's middle (the patents
+// check, rules 1 and 7, rule 1 read again on 18 December); Customise turns them off.
+// Tab adds a step after the chosen one, Enter types its words, and so does a letter typed (bq2a), going in at their
+// end; Delete removes what is chosen, Escape stops typing and
 // then lets go, the arrows move what is chosen 1 mm (with Shift, 5 mm). Each change is one undo step. Where the view was
 // left is kept on this device, never in the note.
 import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linkRoute, moveEndOps, moveOps, newAreaOp, newId, newStepOp, nodeSize, overlaps, portOf, preparePointers, routeLink, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
 import { TextSelection } from '@tiptap/pm/state'
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
 import { keepDesk } from '../desks.js'
@@ -576,6 +581,14 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   const pinch = useRef<{ distance: number; middle: { x: number; y: number }; camera: Camera } | undefined>(undefined)
   const space = useRef(false)
   const [panning, setPanning] = useState(false)
+  // The step the pointer is over: its points show (bq1a). Set only when it changes, so moving the pointer draws nothing.
+  const [hovered, setHovered] = useState<Id | undefined>(undefined)
+  const hoveredNow = useRef<Id | undefined>(undefined)
+  const hover = (id: Id | undefined): void => {
+    if (hoveredNow.current === id) return
+    hoveredNow.current = id
+    setHovered(id)
+  }
 
   // The pen writes on the board through the camera (ink/PenLayer.tsx): its sheet is the board's page where the view
   // shows it now; fingers that do not draw move and zoom the camera, as they do on the bare board; Space held moves it.
@@ -785,6 +798,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    // The step under a mouse or a pen, or the step whose point it is on: nothing is shown for it but its points.
+    if (event.pointerType !== 'touch' && !drag.current) {
+      const target = event.target as Element
+      const pointOf = target.closest<HTMLElement>('[data-point][data-step]')?.dataset.step
+      const underId = pointOf === undefined ? target.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
+      hover(pointOf ?? (underId === undefined ? undefined : stepOf(doc, ownerOf(doc, underId))?.id))
+    }
     if (event.pointerType === 'touch' && touches.current.has(event.pointerId)) {
       touches.current.set(event.pointerId, where(event).view)
       const p = pinch.current
@@ -952,6 +972,12 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     else if (block?.type === 'area') {
       store.select({ blocks: [block.id] }, 'objects')
       setNaming(block.id)
+    } else if (!block && tool === 'select') {
+      // The bare board: a step of the shape last used, about the spot, the caret in its words (bq3a).
+      const { board } = where(event)
+      const shape = store.stepShape
+      const made = fresh()
+      if (run([newStepOp(pageId, drawnBox(shape, board, undefined, event.altKey), shape, made)])) typeNew(made)
     }
   }
 
@@ -1027,6 +1053,15 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         event.preventDefault()
         return
       }
+      // A letter, a figure or a mark typed with one step chosen goes into its words, at their end (bq2a): its words take
+      // the keys at once, so the browser puts the very key typed there. A space stays the board's, to move it.
+      if (plain && onBoard && event.key.length === 1 && event.key !== ' ') {
+        const step = oneStep()
+        if (step && typingStep.value !== step.id) {
+          flushSync(() => typingStep.set(step.id))
+          return
+        }
+      }
       const chosen = chosenLink.value
       const objects = store.selectionKind === 'objects' && store.selection.blocks.length > 0
       if (!objects && !chosen) return
@@ -1088,6 +1123,11 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         if (block?.type === 'node' && overlaps(boxOf(block), near)) take(block)
       }
     for (const owner of owners) if (owner.type === 'node') take(owner)
+    // The step the pointer is over, with the arrow or the Step tool in hand (bq1a).
+    if (hovered !== undefined && (tool === 'select' || tool === 'step')) {
+      const over = doc.block.get(hovered)
+      if (over?.type === 'node') take(over)
+    }
     if (live?.kind === 'line' && live.target !== undefined) {
       const target = doc.block.get(live.target)
       if (target?.type === 'node') take(target)
@@ -1120,6 +1160,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       onPointerMove={onPointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
+      onPointerLeave={() => hover(undefined)}
       onDoubleClick={onDoubleClick}
     >
       {camera ? (
