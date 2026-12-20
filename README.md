@@ -16,7 +16,7 @@ notes on your own device.
 **Pages and blocks**
 - Text, headings, lists, to-dos, tables, equations (LaTeX), pictures and Mermaid diagrams on real pages.
 - Editing that feels like a word processor: fonts, colours, sizes, a table grid, and a Select box you drag over any
-  part of a page, like a snipping tool.
+  part of a page, like a snipping tool. Double-click anywhere on the paper to start typing there.
 - Add a page anywhere, between two pages or at the end, and delete one, with Undo.
 - Your choice of paper for each new note: A4 pages, one A4 sheet that grows down as you write, or one sheet that grows
   every way, left, right and down. An endless sheet is written on anywhere and prints on A4, each line whole on a page,
@@ -33,8 +33,9 @@ notes on your own device.
 **Boards**
 - A board is one endless page for flowcharts: steps joined by arrows, with text boxes and handwriting anywhere on it.
   Start one from Home or New; move it with the Hand, Space and a drag, or two fingers, and zoom with Ctrl and the wheel.
-- Draw a step with the Step tool, or hold a shape still with the pen; draw a line from one step to another to join
-  them. Tab adds the next step, and Tidy lays a whole flowchart out again.
+- Double-click the board to make a step and type in it, or click a step and just type. Point at a step to see its
+  four points, and drag from one to another step to join the two. The Step tool and the pen draw steps too, and a line
+  drawn from one step to another joins them. Tab adds the next step, and Tidy lays a whole flowchart out again.
 - Take a step out of the middle of a flowchart and the steps on either side of it are joined, so the chart still runs
   through. A decision leads more than one way, so its arrows go with it.
 - Arrows run at right angles, straight or curved, with their words placed where they cover nothing.

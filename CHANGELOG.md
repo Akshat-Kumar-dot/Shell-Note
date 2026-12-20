@@ -83,6 +83,12 @@ All notable changes to ShellNote are listed here. The format follows
   and Endless every way. An endless note made pages is cut exactly as it prints, made smaller to fit when it is wider
   than its paper; pages made endless go one below another with nothing on them moved. Each is one change, which Undo
   takes back; the commands `note.endless` and `note.across` do the same.
+- On a board, the arrow does what is under it. Pointing at a step shows its four points, and a drag from one to another
+  step joins the two. A double-click on the bare board makes a step of the shape last used, ready to type in. A step
+  chosen with a click takes what you type, at the end of its words. The pointer says what a press will do: a move
+  arrow over a step, its words included, and a cross over a point.
+- With Type, a double-click on bare paper starts a text there, as Word's Click and Type and OneNote do. One click still
+  puts the caret on the nearest line.
 
 ### Changed
 
