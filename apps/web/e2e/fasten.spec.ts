@@ -115,6 +115,33 @@ test('a circle round a word stays round it as words are typed before it and line
   expect((await ties(page))[0]).toMatchObject({ text: 't1', char: 20 })
 })
 
+test('a paragraph moved up or down with the keys takes its circle along, and Undo brings both back', async ({ page }) => {
+  await sheetOf(page, LINES)
+  await chooseTool(page, 'pen')
+  await draw(page, ring(await wordAt(page, 'letter')))
+  await expect.poll(() => ties(page)).toEqual([expect.objectContaining({ text: 't2', at: 'over', word: 'letter.' })])
+  const was = from((await inkAt(page))[0]!, await wordAt(page, 'letter'))
+  const start = await wordAt(page, 'letter')
+  await chooseTool(page, 'type')
+  await page.locator('[data-id="t2"]').click()
+  await page.keyboard.press('Alt+Shift+ArrowUp')
+  await expect.poll(async () => (await wordAt(page, 'letter')).top).toBeLessThan(start.top - 30)
+  await near(page, 'letter', was)
+  await page.keyboard.press('Alt+Shift+ArrowUp')
+  await near(page, 'letter', was)
+  // Another paragraph moved past it leaves it round its word too.
+  await page.locator('[data-id="t1"]').click()
+  await page.keyboard.press('Alt+Shift+ArrowUp')
+  await near(page, 'letter', was)
+  expect((await ties(page))[0]).toMatchObject({ text: 't2', word: 'letter.' })
+  // Moves made one after another are one step.
+  const order = (): Promise<string[]> => page.evaluate(() => (window.__shellnote!.doc.block.get('txt') as unknown as { kids: string[] }).kids)
+  for (let i = 0; i < 3 && (await order()).join() !== 't0,t1,t2'; i++) await page.keyboard.press('Control+z')
+  expect(await order()).toEqual(['t0', 't1', 't2'])
+  await expect.poll(async () => Math.abs((await wordAt(page, 'letter')).top - start.top)).toBeLessThan(1)
+  await near(page, 'letter', was)
+})
+
 test('a tick by a line and a drawing under the text go with them, down and up', async ({ page }) => {
   await sheetOf(page, LINES)
   await chooseTool(page, 'pen')

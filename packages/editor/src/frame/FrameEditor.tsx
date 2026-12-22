@@ -31,6 +31,14 @@ import { FormulaBox, SlashMenu } from './SlashMenu.js'
 import { TableMenu } from './TableMenu.js'
 import { isMadeOfTyped, pastesPlain } from './typing.js'
 
+/** Where a formula's box goes: by its words' line, which stands to the right of a picture beside them; by the formula itself. */
+function lineOf(el: Element | null | undefined): DOMRect | undefined {
+  if (!el?.matches('.nw-text')) return el?.getBoundingClientRect()
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  return range.getClientRects()[0] ?? el.getBoundingClientRect()
+}
+
 /**
  * One frame's Tiptap editor. React draws only the empty `host`: Tiptap owns everything inside it, made once in the layout
  * effect below. So its callbacks read `store.doc` at the moment they run, never a value from when it was made. `look`
@@ -288,7 +296,7 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
       <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style} />
       {menu && editorRef.current ? <TableMenu editor={editorRef.current} store={store} x={menu.x} y={menu.y} onClose={() => setMenu(null)} /> : null}
       {slash && editorRef.current ? <SlashMenu view={editorRef.current.view} open={slash} onChoose={choose} /> : null}
-      {formula ? <FormulaBox key={formula.id} tex={formula.tex} where={() => host.current?.querySelector(`[data-id="${formula.id}"]`)?.getBoundingClientRect()} onDone={written} /> : null}
+      {formula ? <FormulaBox key={formula.id} tex={formula.tex} where={() => lineOf(host.current?.querySelector(`[data-id="${formula.id}"]`))} onDone={written} /> : null}
     </>
   )
 }
