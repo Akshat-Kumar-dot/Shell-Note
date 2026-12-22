@@ -72,7 +72,7 @@ try {
   })
   page.on('pageerror', (error) => errors.push(String(error)))
 
-  await page.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
   check('the window opens on the library', true, `${Date.now() - started} ms from start; title "${await page.title()}"; ${page.url()}`)
 
   const where = await page.evaluate("window.__TAURI_INTERNALS__.invoke('where_running')")
@@ -124,7 +124,7 @@ try {
     })
   })
   await page.reload()
-  await page.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
   const policy = await page.evaluate(async () => (await fetch(location.href, { cache: 'no-store' })).headers.get('content-security-policy') ?? '')
   const directive = (name) => policy.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name} `)) ?? ''
   // Tauri adds a hash of each of the app's scripts to script-src; one added to style-src would switch off the
@@ -224,7 +224,7 @@ public static class Hit {
 
   // Inside the app the pen draws its own trail ahead of it: the system's, in WebView2, stays over the whole window
   //.
-  await page.getByRole('radio', { name: 'Pen', exact: true }).click()
+  await page.getByRole('button', { name: 'Pen', exact: true }).first().click()
   const trail = await page.locator('canvas.nw-live-ink').first().getAttribute('data-trail')
   check("the pen draws its own trail, not the system's", trail === 'own', `data-trail="${trail}"`)
 
@@ -255,8 +255,7 @@ public static class Hit {
     again = spawn(exe, [], { env, stdio: 'ignore' })
     browser = await connect()
     const reopened = browser.contexts()[0].pages()[0] ?? (await browser.contexts()[0].waitForEvent('page'))
-    await reopened.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
-    await reopened.locator('.card-open').first().click()
+    // The app opens on the note that was open.
     await reopened.locator('.nw-desk[data-tool]').waitFor({ timeout: 30_000 })
     const text = (await reopened.locator('.nw-frame .ProseMirror').first().textContent()) ?? ''
     check('words typed just before closing are kept', gone && text.includes('Kept as the window closed'), `the window closed in ${took} ms; opened again: "${text.slice(0, 40)}"`)

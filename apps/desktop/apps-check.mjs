@@ -114,7 +114,7 @@ try {
   const firstSeen = await ask(`seen ${test}`)
   browser = await connect()
   const page = browser.contexts()[0].pages()[0] ?? (await browser.contexts()[0].waitForEvent('page'))
-  await page.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
   const host = (await ask(`main ${app.pid}`)).hwnd
 
   // What the Rust side tells the page, gathered as it comes.
@@ -374,7 +374,7 @@ try {
   check("the page's # route changed: still held", (await ask(`owner ${third}`)).owner === host, `owner ${(await ask(`owner ${third}`)).owner === host ? 'shellnote' : 'none'}`)
   await invoke('apps_picture', { id: third, width: 300, height: 200, seen: false })
   await page.reload({ waitUntil: 'load' })
-  await page.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
   await wait(400)
   const afterReload = (await invoke('apps_pictures_running')).value
   check('the page reloaded: no picture running', afterReload === 0, `${afterReload} running`)
@@ -718,7 +718,7 @@ try {
       })
     }
     const ready = cdp.contexts()[0].pages()[0] ?? (await cdp.contexts()[0].waitForEvent('page'))
-    await ready.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+    await ready.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
     return { proc, cdp, page: ready }
   }
   /** A copy closed as the person closes it, or ended after 6 s. */
@@ -791,7 +791,7 @@ try {
       })
     }
     const adminPage = second.contexts()[0].pages()[0] ?? (await second.contexts()[0].waitForEvent('page'))
-    await adminPage.getByRole('button', { name: /new note/iu }).first().waitFor({ timeout: 30_000 })
+    await adminPage.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 30_000 })
     const asked = (command, args) =>
       adminPage.evaluate(([command, args]) => window.__TAURI_INTERNALS__.invoke(command, args).then((value) => ({ value }), (error) => ({ error: String(error) })), [command, args])
     const listedAsAdmin = await asked('apps_list')
