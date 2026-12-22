@@ -194,7 +194,7 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
         const ops = frameOps(store.doc, frameId, keepForms(draftsOf(editor.state.doc), store.doc))
         if (ops.length === 0) return
         try {
-          store.apply(ops, { origin: frameId, ...typingKey(ops, transaction) })
+          store.apply(ops, { origin: frameId, ...typingKey(store.doc, ops, transaction) })
         } catch (error) {
           // The edit did not fit the document: show the note as core has it, rather than drift apart.
           console.error('shellnote: an edit was refused, so the frame was redrawn', error)
@@ -298,13 +298,17 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
  * off by its key (Ctrl+B, Ctrl+U) or by Markdown's signs, quotes made curly, or a paste,
  * though it changes the block's text the way typing does.
  */
-function typingKey(ops: readonly Op[], transaction: Transaction): { key?: string } {
+function typingKey(doc: Doc, ops: readonly Op[], transaction: Transaction): { key?: string } {
   if (isMadeOfTyped(transaction) || transaction.getMeta('paste') === true || transaction.steps.some((step) => step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return {}
   const only = ops.length === 1 ? ops[0] : undefined
   if (only?.op === 'splice') return { key: `type:${only.id}` }
   if (only?.op === 'add' && only.block.type === 'text') return { key: `type:${only.block.id}` }
-  // Typing in a table's cell changes its rows.
-  if (only?.op === 'update' && Object.keys(only.set).join() === 'rows') return { key: `type:${only.id}` }
+  // Typing in a table's cell changes its rows, but never how many it has, nor how many columns.
+  if (only?.op === 'update' && Object.keys(only.set).join() === 'rows') {
+    const before = doc.block.get(only.id)
+    const rows = (only.set as { rows: string[][] }).rows
+    if (before?.type === 'table' && before.rows.length === rows.length && before.rows[0]!.length === rows[0]!.length) return { key: `type:${only.id}` }
+  }
   return {}
 }
 
