@@ -2,7 +2,7 @@
 // margins of 20 mm, so the first page takes the long page's first 277 mm, and each page after it 257 mm more.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, bodyOf, cutPages, estimatedLines, isLong, isPlacedBlock, joinPages, marginOf, MOST_PAGES, pageNumbers, SCHEMA_VERSION, validateDoc, type Block, type BreakBlock, type ChildBlock, type CutPage, type Doc, type Frame, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
+import { apply, bodyOf, cutPages, estimatedLines, isLong, isPlacedBlock, joinPages, marginOf, MOST_PAGES, pageNumbers, SCHEMA_VERSION, validateDoc, type Block, type BreakBlock, type ChildBlock, type CutPage, type Doc, type Frame, type Id, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
 import { placing } from '../../src/pages/join.js'
 import { Namer, planTransaction, transactions, type Seed } from '../arbitraries.js'
 import { BOARD, EMPTY, MIXED, PHYSICS } from '../fixtures/index.js'
@@ -375,7 +375,20 @@ function spansOf(doc: Doc, lines: TextLines): { top: number; bottom: number; id?
   const out: { top: number; bottom: number; id?: string }[] = []
   for (const id of page.free) {
     const block = doc.block.get(id)!
-    if (block.type === 'frame') for (const line of lines(block)) out.push({ top: block.y + line.top, bottom: block.y + line.bottom })
+    if (block.type === 'frame') {
+      // A picture with words beside it goes with them and its caption, as one: taller than a page, it is cut where the page ends.
+      let whole: { block: Id; top: number; bottom: number } | undefined
+      for (const line of lines(block)) {
+        const span = { top: block.y + line.top, bottom: block.y + line.bottom }
+        const picture = doc.block.get(line.block)
+        if (whole && (span.top < whole.bottom || line.block === whole.block)) Object.assign(whole, { top: Math.min(whole.top, span.top), bottom: Math.max(whole.bottom, span.bottom) })
+        else {
+          out.push(span)
+          whole = undefined
+        }
+        if (!whole && picture?.type === 'image' && 'parent' in picture && picture.wrap !== undefined) whole = Object.assign(out.at(-1)!, { block: line.block })
+      }
+    }
     else if (block.type !== 'break' && isPlacedBlock(block)) {
       const body = bodyOf(block)
       out.push({ top: body.y, bottom: body.y + body.h, ...(block.type === 'ink' ? { id } : {}) })
