@@ -1,0 +1,184 @@
+name: Release
+
+# The Windows installer and the portable copy, made only when a version tag is pushed (v0.2.0), on GitHub's own fresh
+# machine, from that exact commit: the checks and the audits first, then the build from the lockfiles alone, Microsoft
+# Defender's scan, each file's SHA-256, and a record of where the files were built that anyone can check
+# (gh attestation verify). It ends as a draft release, published by hand. Started by hand (Actions, Release, Run
+# workflow), it makes the same files as a download of the run, and releases nothing.
+#
+# The jobs that run the packages' own code (installing, testing, building) can only read: no token that writes and no
+# secret is ever in them, and no cache from an earlier run is used. Only the last job writes, and it runs nothing but
+# GitHub's own tools on the finished files, in the release environment, which can be set to wait for a maintainer.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Audit, typecheck, lint, unit tests and licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # Every action is named by its commit, with its version beside it: a tag can be moved to other code, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The tag is the app's version, and the changelog has notes for it
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/version.mjs --check "$TAG"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      # From the lockfile alone, before anything is installed: no package's code runs. A known fault stops the release.
+      - run: pnpm audit
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Licences of every dependency
+        run: |
+          pnpm licences
+          git diff --exit-code -- apps/web/public/licences/third-party.txt
+
+  rust-audit:
+    name: The Rust packages' known faults
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      # cargo-audit (the RustSec advisories), at the versions its own lockfile names.
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit --file apps/desktop/src-tauri/Cargo.lock
+
+  build:
+    name: The Windows installer and the portable copy
+    needs: [checks, rust-audit]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: rustup toolchain install stable --profile minimal
+      # Tauri's NSIS installer, for the person alone (no administrator); WebView2 is fetched from Microsoft while
+      # installing only where Windows lacks it. Cargo stops rather than take a Rust package its lockfile does not name.
+      - name: The installer
+        run: node apps/desktop/run.mjs release
+      - name: The Rust licence notices are the ones committed
+        run: git diff --exit-code -- apps/desktop/licences/third-party-rust.txt
+      # Names that never change, so that a link to the newest release's ShellNote-Setup.exe always works. The portable
+      # copy is the same program, with the licence, unzipped anywhere and run with nothing installed.
+      - name: The files people download
+        shell: pwsh
+        run: |
+          $built = 'apps/desktop/src-tauri/target/release'
+          $setup = @(Get-ChildItem "$built/bundle/nsis/*-setup.exe")
+          if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)" }
+          New-Item -ItemType Directory -Force release, portable | Out-Null
+          Copy-Item $setup[0].FullName release/ShellNote-Setup.exe
+          Copy-Item "$built/shellnote.exe" portable/ShellNote.exe
+          Copy-Item LICENSE, NOTICE portable/
+          Compress-Archive -Path portable/* -DestinationPath release/ShellNote-portable.zip
+      # With the signatures updated first where Defender allows it. No scan, or anything found, and nothing goes on.
+      - name: Microsoft Defender's scan
+        shell: pwsh
+        run: |
+          $status = Get-MpComputerStatus
+          if (-not $status.AMServiceEnabled) { throw "Microsoft Defender is not running on this machine: nothing can be scanned" }
+          $defender = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $defender -SignatureUpdate
+          if ($LASTEXITCODE -ne 0) { Write-Warning "Defender's signatures were not updated ($LASTEXITCODE): scanning with those of $($status.AntivirusSignatureLastUpdated)" }
+          & $defender -Scan -ScanType 3 -File "$PWD\release" -DisableRemediation
+          if ($LASTEXITCODE -ne 0) { throw "Defender's scan did not pass ($LASTEXITCODE)" }
+      # In the form sha256sum checks, one file a line; PowerShell's Get-FileHash gives the same numbers.
+      - name: Each file's SHA-256
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem release -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          [IO.File]::WriteAllText("$PWD/release/SHA256SUMS.txt", ($lines -join "`n") + "`n")
+          Get-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: shellnote-windows
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: The draft release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Set the release environment to need a maintainer's approval (Settings, Environments): the run waits here for it.
+    environment: release
+    permissions:
+      # The draft release and its files.
+      contents: write
+      # The short-lived certificate that signs the record of where the files were built, and the record itself.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: shellnote-windows
+          path: release
+      - name: The files are the ones the build scanned and summed
+        working-directory: release
+        run: sha256sum --check SHA256SUMS.txt
+      - name: A record of where the files were built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/ShellNote-Setup.exe
+            release/ShellNote-portable.zip
+      - name: The draft release, with the changelog's notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/version.mjs --notes "$TAG" > notes.md
+          cat >> notes.md <<NOTES
+
+          ### Installing and checking it
+
+          - **ShellNote-Setup.exe** installs ShellNote for you alone, with no administrator rights. **ShellNote-portable.zip**
+            runs from any folder with nothing installed, where Windows has Microsoft's WebView2 (every Windows 11 has it).
+          - This testing version is not code-signed yet, so Windows may say "Windows protected your PC": choose
+            **More info**, then **Run anyway**.
+          - Each file's SHA-256 is in \`SHA256SUMS.txt\`. In PowerShell, \`Get-FileHash .\ShellNote-Setup.exe\` shows it.
+          - \`gh attestation verify ShellNote-Setup.exe --repo $GH_REPO\` shows it was built by this repository's release
+            workflow, from the tagged commit.
+          NOTES
+          # A testing version (v0.3.0-beta.1) is never the newest release, so no installed copy is told of it.
+          case "$TAG" in *-*) testing=--prerelease ;; *) testing= ;; esac
+          gh release create "$TAG" --draft $testing --verify-tag --title "ShellNote ${TAG#v}" --notes-file notes.md \
+            release/ShellNote-Setup.exe release/ShellNote-portable.zip release/SHA256SUMS.txt
