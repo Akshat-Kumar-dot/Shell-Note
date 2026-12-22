@@ -46,9 +46,9 @@ export interface Reading {
 
 /**
  * Read a flowchart's code. The chart is what reads of it; it is whole only when there are no problems, so whoever
- * changes a board by it waits until there are none.
+ * changes a board by it waits until there are none. `most`: how many steps it may have; `empty`: it may have none.
  */
-export function readCode(src: string): Reading {
+export function readCode(src: string, { most = MAX_CHART_NODES, empty = false }: { most?: number; empty?: boolean } = {}): Reading {
   const tree = parseFlowchart(src)
   const problems: Problem[] = [...tree.problems]
   const nodes = new Map<string, ChartNode>()
@@ -60,7 +60,7 @@ export function readCode(src: string): Reading {
   const whole = (why: string, at: { from: number; to: number; line: number } = { from: 0, to: 0, line: 0 }): void => void problems.push({ from: at.from, to: at.to, line: at.line, why, whole: true })
 
   if (!tree.first) {
-    whole(`The flowchart is empty. ${START}`)
+    if (!empty) whole(`The flowchart is empty. ${START}`)
     return reading()
   }
   const kind = OTHER_KINDS.exec(src.slice(tree.first.from, tree.first.to))
@@ -82,8 +82,8 @@ export function readCode(src: string): Reading {
       if (ref.shape !== undefined) Object.assign(have, { shape: ref.shape, md: words ?? have.md })
       return true
     }
-    if (nodes.size >= MAX_CHART_NODES) {
-      whole(`A flowchart is read into at most ${MAX_CHART_NODES} steps, and line ${ref.line} names one more. Draw it as several flowcharts.`, ref)
+    if (nodes.size >= most) {
+      whole(`A flowchart is read into at most ${most} steps, and line ${ref.line} names one more. Draw it as several flowcharts.`, ref)
       return false
     }
     nodes.set(ref.key, { key: ref.key, shape: ref.shape ?? 'box', md: words ?? ref.key })
@@ -131,7 +131,7 @@ export function readCode(src: string): Reading {
       }
     }
   }
-  if (nodes.size === 0 && problems.length === 0) whole(`The flowchart has no steps. ${HOW}`)
+  if (nodes.size === 0 && problems.length === 0 && !empty) whole(`The flowchart has no steps. ${HOW}`)
   return reading()
 }
 

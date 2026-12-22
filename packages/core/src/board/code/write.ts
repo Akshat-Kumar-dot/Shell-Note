@@ -41,9 +41,9 @@ function wordsText(md: string): string {
 /** Names a line of code would take for its own words when they stand alone on it. */
 const OWN_WORDS = new Set(['end', 'subgraph', 'direction', 'classDef', 'class', 'style', 'linkStyle', 'click', 'accTitle', 'accDescr'])
 
-/** A step where it is first named: A[Hard]; its name alone for a box whose words are its name. */
-export function stepText({ key, shape, md }: ChartNode): string {
-  if (shape === 'box' && lineOf(md) === key && !OWN_WORDS.has(key)) return key
+/** A step where it is first named: A[Hard]; its name alone for a box whose words are its name, unless `full`. */
+export function stepText({ key, shape, md }: ChartNode, full = false): string {
+  if (!full && shape === 'box' && lineOf(md) === key && !OWN_WORDS.has(key)) return key
   const [open, close] = BRACKETS[shape]
   return `${key}${open}${wordsText(md)}${close}`
 }
@@ -58,7 +58,7 @@ export function arrowOf(link: { line?: 'dotted' | 'thick' | undefined; head?: 'n
 export const linkText = (link: Pick<ChartLink, 'label' | 'line' | 'head'>): string => `${arrowOf(link)}${link.label === undefined ? '' : `|${wordsText(link.label)}|`}`
 
 /** A chart as code: a line for each link, in the order of its steps, and one for each step no link names. */
-export function writeCode({ flow, nodes, links }: Pick<Chart, 'flow' | 'nodes' | 'links'>): string {
+export function writeCode({ flow, nodes, links }: { flow: Flow; nodes: readonly ChartNode[]; links: readonly ChartLink[] }): string {
   const left = new Map(nodes.map((node) => [node.key, node]))
   const from = new Map<string, ChartLink[]>()
   const joined = new Set<string>()
