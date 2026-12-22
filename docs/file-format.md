@@ -139,9 +139,10 @@ An empty caption is removed rather than stored as `""`.
 | 6 | 16 November 2026 | The board: a kind of note with one endless page; `node` blocks, each with the nodes it points to (`to`); ink that belongs to a node (`on`). Nothing in version 5 changes meaning. |
 | 7 | 28 November 2026 | A board's areas: `area` blocks, each a named rectangle on the board's page that prints as one page (see Boards). Nothing in version 6 changes meaning. |
 | 8 | 6 December 2026 | A note's one endless sheet: a long page (`long`, and `wide` for one that grows every way), `break` blocks where a new page starts, and `above` on a block in a frame (see Endless sheets). Nothing in version 7 changes meaning. |
+| 9 | 23 December 2026 | A thing on an endless sheet may be fastened to a text's words, and goes where they go (`tie`, see Endless sheets). Nothing in version 8 changes meaning. |
 | 2 | 10 October 2026 | Words may be underlined, `[words]{.underline}`; written small below or above the line, `H[2]{.sub}O`, `x[2]{.sup}`; or given a size or font of their own, `[words]{size=l}`, `[words]{font=lora}` (Pandoc's span form). A table may hold its column widths, its width and its look (`cols`, `width`, `look`). |
 
-Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
+Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for one with something fastened to words; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
 
 ## Words on a block
 
@@ -230,7 +231,25 @@ A `break` block starts a new page at its height, on paper of another size or sty
 
 A break shows nothing on the sheet. It lies across it at its height (`x` 0, `h` 0), so it moves down with what lies below a text that grows. `above`, on a block in a frame, is room kept above that block, as where a page's foot was when a note's pages were joined into one sheet.
 
-A note of pages becomes one sheet with its pages one below another and nothing on them moved: the empty margins between two pages go, a text that ran from one page to the next becomes one text, and a page that began afresh starts with a break (`joinPages`). A sheet made pages again is cut as it prints (`splitLong`). Either is one change of the note.
+A thing on the sheet may be fastened to the words it was put at, and then goes where they go: handwriting, a picture, a formula, a diagram or another text. Its `tie` says to what, and where it lies from there:
+
+```json
+"k1": {"id":"k1","r":9,"type":"ink","page":"p1","x":5210,"y":3180,"w":1900,"h":700,"strokes":[…],"tie":{"text":"t3","at":"over","char":10,"word":"fox","dx":-150,"dy":-60}}
+```
+
+| Field | What it is |
+|---|---|
+| `text` | The block it is fastened to, one in a frame on the same sheet: a paragraph, or a table, a picture, a formula or a diagram there. |
+| `at` | `over`: on a word. `beside`: level with a line, at any distance from it. `below`: under the paragraph. |
+| `char` | Not with `below`. The letter its word begins with, counted from 0 in the paragraph's words as they are shown, with no Markdown marks. |
+| `word` | Not with `below`. The word itself, at most its first 40 letters, to find it again when two devices changed the note apart. |
+| `dx`, `dy` | Where its top left corner lies from there: `dx` from the word's left edge (`over`) or from the text's left edge, `dy` from the top of the line, or from the paragraph's foot (`below`). |
+
+A fastened thing's `x` and `y` are where that came to on the device that last wrote the note. Each app that draws the note works them out again from its own words (`fastenedPlaces` in [packages/core/src/tie/place.ts](../packages/core/src/tie/place.ts)), so a circle round a word is round it on every device, whatever its fonts; two notes that differ only there are the same note. Whatever reads a note without drawing it may take `x` and `y` as they stand.
+
+The fastening follows its letter as the note changes (`carried` in [packages/core/src/tie/carry.ts](../packages/core/src/tie/carry.ts)): it goes along when letters are typed before it, to the new paragraph when its own is split, and stays between the letters left when its word is taken out. When its paragraph is taken out it is fastened to the nearest words left in that text, and to nothing when none are left. A text fastened to words is never fastened, in the end, to its own.
+
+A note of pages becomes one sheet with its pages one below another and nothing on them moved: the empty margins between two pages go, a text that ran from one page to the next becomes one text, and a page that began afresh starts with a break (`joinPages`). A sheet made pages again is cut as it prints (`splitLong`), and nothing on it is fastened any more. Either is one change of the note.
 
 ## Ink
 
