@@ -279,6 +279,30 @@ test('a small + at the end of a line puts a row or a column there, and shows onl
   expect((await table(page)).rows).toEqual(rows)
 })
 
+test("on A4 pages a table that begins a page has its handle and its + on that page, and a row no taller than the page's writing area", async ({ page }) => {
+  await start(page, [['Name', 'Signed'], ...Array.from({ length: 22 }, (_, i) => [`Person ${i + 1}`, ''])], { heights: [0, ...Array<number>(22).fill(1100)] })
+  // Too tall to follow the line above it on the first page, it begins the second.
+  await expect(page.locator('.nw-page')).toHaveCount(2)
+  const second = (): Promise<Box> => page.locator('.nw-page').nth(1).boundingBox() as Promise<Box>
+  await page.locator(row(1)).scrollIntoViewIfNeeded()
+  await expect.poll(async () => (await box(page, row(1))).y).toBeGreaterThan((await second()).y)
+  await page.locator(`${row(1)} > *`).first().hover()
+  const handle = await box(page, '.nw-table-handle')
+  const first = await box(page, row(1))
+  expect(handle.y).toBeGreaterThan((await second()).y)
+  expect(handle.y + handle.height).toBeLessThan(first.y)
+  const between = await box(page, '.nw-col-border[data-col="0"]')
+  await page.mouse.move(between.x + between.width / 2, between.y - 13, { steps: 4 })
+  await expect(page.locator('.nw-col-border[data-plus]')).toHaveCount(1)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(async () => (await table(page)).rows[0]).toEqual(['Name', '', 'Signed'])
+
+  // Dragged far down the page, a row is as tall as the writing area, the most a page holds.
+  await drag(page, await lineOf(page, 1), { y: 2500 })
+  await expect.poll(async () => (await table(page)).heights?.[0]).toBe(25_700)
+})
+
 test('a table prints as wide, in the columns, the rows and the look it has on the screen', async ({ page }) => {
   await start(page, [['Name', 'Signed'], ['Ann', '']], { cols: [250, 750], width: 600, left: 300, heights: [0, 2000], look: 'banded' })
   const shown = await page.evaluate(() => {

@@ -1096,8 +1096,10 @@ body > div[id^='dnw-diagram-'] {
 }
 .nw-table-handle,
 .nw-object-handle {
-  left: calc(-30px / var(--nw-zoom, 1));
-  top: calc(-30px / var(--nw-zoom, 1));
+  /* Within the box and only drawn above it: a place above it, at a page's top, is the foot of the page before. */
+  left: 0;
+  top: 0;
+  transform: translate(calc(-30px / var(--nw-zoom, 1)), calc(-30px / var(--nw-zoom, 1)));
   width: calc(26px / var(--nw-zoom, 1));
   height: calc(26px / var(--nw-zoom, 1));
   align-items: center;
@@ -1111,8 +1113,9 @@ body > div[id^='dnw-diagram-'] {
   height: calc(16px / var(--nw-zoom, 1));
 }
 .nw-table-corner {
-  right: calc(-6px / var(--nw-zoom, 1));
-  bottom: calc(-6px / var(--nw-zoom, 1));
+  right: 0;
+  bottom: 0;
+  transform: translate(50%, 50%);
   width: calc(12px / var(--nw-zoom, 1));
   height: calc(12px / var(--nw-zoom, 1));
   border-radius: calc(2px / var(--nw-zoom, 1));
@@ -1183,8 +1186,9 @@ body > div[id^='dnw-diagram-'] {
     z-index: 1;
     left: 0;
     right: 0;
-    bottom: calc(-5px / var(--nw-zoom, 1));
+    bottom: 0;
     height: calc(9px / var(--nw-zoom, 1));
+    transform: translateY(50%);
     cursor: row-resize;
   }
 }
@@ -1205,11 +1209,13 @@ body > div[id^='dnw-diagram-'] {
   }
   .ProseMirror .nw-grid tr > :first-child::before {
     left: calc(-22px / var(--nw-zoom, 1));
-    bottom: calc(-9px / var(--nw-zoom, 1));
+    bottom: 0;
+    transform: translateY(50%);
   }
   .nw-frame .nw-col-border:not([data-edge='left'])::before {
     left: calc(50% - 9px / var(--nw-zoom, 1));
-    top: calc(-22px / var(--nw-zoom, 1));
+    top: 0;
+    transform: translateY(calc(-22px / var(--nw-zoom, 1)));
   }
   .ProseMirror .nw-grid tr[data-plus] > :first-child::before,
   .nw-frame .nw-col-border[data-plus]:not([data-edge='left'])::before {
