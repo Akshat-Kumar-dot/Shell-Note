@@ -178,6 +178,52 @@ test('a page put in between the pages of a text is written on in its turn; a pag
   expect(await linesOn(page, '.nw-page')).toEqual(before)
 })
 
+test('two texts either side of a page line are one again with Backspace, or with Delete, as a page break taken out', async ({ page }) => {
+  await open(page)
+  const [text] = await frames(page)
+  await page.getByRole('button', { name: 'Insert a page between pages 1 and 2' }).click()
+  await expect.poll(async () => (await frames(page)).length).toBe(2)
+  await drawn(page)
+  // The blank page taken out again: the text on page 1 and the one that begins page 2 stay two.
+  await page.locator('.nw-page-slot').nth(1).scrollIntoViewIfNeeded()
+  await page.locator('.nw-page-slot').nth(1).hover({ position: { x: 100, y: 300 } })
+  await page.getByRole('button', { name: 'Delete page 2' }).click()
+  await drawn(page)
+  const two = await frames(page)
+  expect(two).toHaveLength(2)
+  const second = two.find((frame) => frame.id !== text!.id)!
+  const first = two.find((frame) => frame.id === text!.id)!
+  const one = async (): Promise<void> => {
+    await expect.poll(async () => (await frames(page)).length).toBe(1)
+    expect((await frames(page))[0]!.kids).toEqual(text!.kids)
+  }
+
+  // Backspace at the start of the second: one text, the caret where it was; then as in any text, the paragraphs join.
+  await page.locator(`.nw-pages [data-id="${second.kids[0]}"]`).click({ position: { x: 5, y: 8 } })
+  await page.keyboard.press('Home')
+  await drawn(page)
+  await page.keyboard.press('Backspace')
+  await one()
+  await drawn(page)
+  expect(await caretIn(page)).toBe(second.kids[0])
+  await page.keyboard.type('Here. ')
+  await expect.poll(() => words(page, second.kids[0]!)).toMatch(/^Here\. /u)
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await frames(page)).length).toBe(2)
+
+  // Delete at the end of the first does the same, the caret at that end.
+  const last = first.kids.at(-1)!
+  await page.locator(`.nw-pages [data-id="${last}"]`).click({ position: { x: 30, y: 8 } })
+  await page.keyboard.press('Control+End')
+  await drawn(page)
+  expect(await caretIn(page)).toBe(last)
+  await page.keyboard.press('Delete')
+  await one()
+  await drawn(page)
+  expect(await caretIn(page)).toBe(last)
+})
+
 test('seamless, the text runs on with no gap where the pages meet, and is written on through it', async ({ page }) => {
   await open(page)
   const lines = await linesOn(page, '.nw-page')

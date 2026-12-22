@@ -20,6 +20,7 @@ import { startObjectDrag } from '../objectDrag.js'
 import { addTable } from '../tables.js'
 import { activeEditor, focusAt, frameDrawn, frameEditors } from './active.js'
 import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
+import { joinAtEdge } from './joins.js'
 import { CHOSEN, frameExtensions, LAST_CARET, OUTSIDE } from './schema.js'
 import { TableMenu } from './TableMenu.js'
 
@@ -71,6 +72,16 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
             setMenu({ x: event.clientX, y: event.clientY })
             return true
           },
+        },
+        // Backspace where a text begins a page, or Delete where one ends, joins it with the text it goes on from or to.
+        handleKeyDown: (view, event) => {
+          if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false
+          const to = joinAtEdge(store, frameId, view, event.key)
+          if (!to) return false
+          const editor = frameEditors.get(to.frame)
+          if (editor) focusAt(editor, to.block, to.offset)
+          else store.focusRequest = to
+          return true
         },
         // Pictures pasted at the caret go into the text there. So does a Markdown
         // pipe table, unless the caret is in a table already or the clipboard
