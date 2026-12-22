@@ -21,6 +21,8 @@ notes on your own device.
 - Your choice of paper for each new note: A4 pages, one A4 sheet that grows down as you write, or one sheet that grows
   every way, left, right and down. An endless sheet is written on anywhere and prints on A4, each line whole on a page,
   a sheet wider than A4 made smaller to fit. Change it any time in the note's menu, with Undo.
+- On an endless sheet, a circle round a word stays round that word, and a tick or a picture stays by its line, however
+  much you type above them. Cut the paragraph, and they go with it.
 
 **A pen that keeps up**
 - Smooth ink with pressure, drawn as fast as the pen moves, however much is already on the page.
