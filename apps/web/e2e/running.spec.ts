@@ -224,6 +224,47 @@ test('two texts either side of a page line are one again with Backspace, or with
   expect(await caretIn(page)).toBe(last)
 })
 
+test('the terminal lists a page by the words that begin on it, and puts in and takes out a page where the text runs', async ({ page }) => {
+  await open(page)
+  const [text] = await frames(page)
+  const pages = await pageCount(page)
+  const second = (await linesOn(page, '.nw-pages .nw-page')).filter((line) => line.page === 1).map((line) => line.id)
+  const begun = (await linesOn(page, '.nw-pages .nw-page')).filter((line) => line.page === 0).map((line) => line.id)
+  const first = text!.kids.find((id) => second.includes(id) && !begun.includes(id))!
+  await page.keyboard.press('Control+Shift+P')
+  const terminal = page.getByRole('dialog', { name: 'Terminal' })
+  const run = async (line: string, wait: string | RegExp): Promise<void> => {
+    await terminal.getByRole('textbox', { name: 'Terminal line' }).fill(line)
+    await page.keyboard.press('Enter')
+    await expect(terminal.getByRole('log')).toContainText(wait)
+    await drawn(page)
+  }
+  await run('blocks 2', `${text!.id} · text frame, goes on here from page 1`)
+  await expect(terminal.getByRole('log')).toContainText(`${first} · `)
+
+  // A page put in where the text runs on: it is parted there, as drawn, a paragraph across the line going on whole, and
+  // every word is kept.
+  await run('page: add after=1', 'added page 2')
+  expect(await pageCount(page)).toBe(pages + 1)
+  const parts = await frames(page)
+  const reaches = text!.kids.findIndex((id) => second.includes(id))
+  expect(parts.find((frame) => frame.kids.includes('p0'))!.kids).toEqual(text!.kids.slice(0, reaches))
+  expect(parts.flatMap((frame) => frame.kids).sort()).toEqual([...text!.kids].sort())
+  // Taking a page out asks first; taken out, the blank page brings nothing with it.
+  await terminal.getByRole('textbox', { name: 'Terminal line' }).fill('page: remove page=2')
+  await page.keyboard.press('Enter')
+  await terminal.getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(terminal.getByRole('log')).toContainText('removed page 2')
+  expect(await pageCount(page)).toBe(pages)
+  expect((await frames(page)).flatMap((frame) => frame.kids).sort()).toEqual([...text!.kids].sort())
+  await page.evaluate(() => {
+    window.__shellnote!.store.undo()
+    window.__shellnote!.store.undo()
+  })
+  await expect.poll(async () => (await frames(page))[0]!.kids).toEqual(text!.kids)
+  expect(await frames(page)).toHaveLength(1)
+})
+
 test('seamless, the text runs on with no gap where the pages meet, and is written on through it', async ({ page }) => {
   await open(page)
   const lines = await linesOn(page, '.nw-page')

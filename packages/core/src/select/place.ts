@@ -1,5 +1,6 @@
 // Placement rules. The AI never outputs coordinates or
 // sizes: code finds a place for a free block.
+import { partsOf, textsOn } from '../pages/run.js'
 import { isEndless, isLong, type Doc, type FreeBlock, type Id } from '../schema/doc.js'
 import { MARGIN } from '../units.js'
 
@@ -17,15 +18,16 @@ export interface Spot {
 /**
  * The first free space at or below `y` in the column [x, x + w) of a page,
  * tall enough for `h`. Undefined when it would run past the bottom margin. A board's endless page has no margins:
- * there is always room further down; nor has a note's long page a bottom margin, below its top one.
+ * there is always room further down; nor has a note's long page a bottom margin, below its top one. A text that runs on
+ * to the page from one before takes the room it takes there.
  */
 export function freeSpace(doc: Doc, page: Id, x: number, y: number, w: number, h: number, ignore: Id[] = []): Spot | undefined {
   const sheet = doc.page[page]
   if (!sheet) return undefined
-  const others = sheet.free
-    .filter((id) => !ignore.includes(id))
-    .map((id) => doc.block.get(id) as FreeBlock)
-    .filter((b) => b.x < x + w && x < b.x + b.w)
+  const placed = sheet.free.map((id) => doc.block.get(id) as FreeBlock).filter((b) => b.type !== 'frame')
+  const texts = textsOn(doc, page).map(({ frame, part }) => ({ id: frame.id, type: frame.type, x: frame.x, y: part.y, w: frame.w, h: part.h }))
+  const others = [...placed, ...texts]
+    .filter((b) => !ignore.includes(b.id) && b.x < x + w && x < b.x + b.w)
     .sort((a, b) => a.y - b.y)
   const endless = isEndless(sheet)
   let top = endless ? y : Math.max(y, MARGIN)
@@ -56,5 +58,7 @@ export function besideFree(doc: Doc, ref: FreeBlock, at: 'after' | 'before', h: 
       if (spot && spot.y + h + GAP <= ref.y) return spot
     }
   }
-  return freeSpace(doc, ref.page, ref.x, ref.y + Math.max(ref.h, 1000) + GAP, ref.w, h, ignore)
+  // Below a text that runs on through pages is below its last line, on the last of them.
+  const { page, y, h: tall } = ref.type === 'frame' ? partsOf(doc, ref).at(-1)! : ref
+  return freeSpace(doc, page, ref.x, y + Math.max(tall, 1000) + GAP, ref.w, h, ignore)
 }

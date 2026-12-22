@@ -5,6 +5,7 @@
 // boxes and tables: a block in the text follows its column.
 import type { Box } from '../ink/geometry.js'
 import { drawnSize } from '../pages/drawn.js'
+import { runsOn, textsOn } from '../pages/run.js'
 import { isEndless, isLong, type Asset, type Block, type Doc, type SizedPage } from '../schema/doc.js'
 import { MARGIN } from '../units.js'
 import type { Drawn } from './picture.js'
@@ -53,14 +54,21 @@ function thirds(word: PlaceWord): { across?: 0 | 1 | 2; down?: 0 | 1 | 2 } {
 export function boxesOn(doc: Doc, pageId: string, drawn: ReadonlyMap<string, Drawn> | undefined, ignore: ReadonlySet<string> = new Set()): Box[] {
   const page = doc.page[pageId]
   if (!page) return []
-  return page.free.flatMap((id): Box[] => {
+  const placed = page.free.flatMap((id): Box[] => {
     const block = doc.block.get(id)
-    if (!block || ignore.has(id) || !('page' in block)) return []
-    if (block.type !== 'frame') return [{ x: block.x, y: block.y, w: block.w, h: block.h }]
-    // A frame's h is a layout cache: as drawn when it is, and at least a line.
-    const seen = drawn?.get(id)
-    return [{ x: block.x, y: block.y, w: block.w, h: Math.max(block.h, seen?.page === undefined || seen.page === pageId ? (seen?.h ?? 0) : 0, 600) }]
+    if (!block || ignore.has(id) || !('page' in block) || block.type === 'frame') return []
+    return [{ x: block.x, y: block.y, w: block.w, h: block.h }]
   })
+  const texts = textsOn(doc, pageId).filter(({ frame }) => !ignore.has(frame.id))
+  return [
+    ...placed,
+    ...texts.map(({ frame, part }): Box => {
+      // A frame's h is a layout cache: as drawn when it is, and at least a line. A text that runs on through pages
+      // takes on each what its height gives it there.
+      const seen = runsOn(doc, frame) ? undefined : drawn?.get(frame.id)
+      return { x: frame.x, y: part.y, w: frame.w, h: Math.max(part.h, seen?.page === undefined || seen.page === pageId ? (seen?.h ?? 0) : 0, 600) }
+    }),
+  ]
 }
 
 /**

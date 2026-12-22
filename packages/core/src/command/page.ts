@@ -10,14 +10,18 @@ import { distance } from '../ai/tier0.js'
 import type { Box } from '../ink/geometry.js'
 import { parseInline, plainText } from '../markdown/inline.js'
 import { waysOut } from '../board/lines.js'
-import { linearise } from '../linearise.js'
-import { isEndless, type Block, type Doc } from '../schema/doc.js'
+import { linearise, type Item } from '../linearise.js'
+import { pageOfBlock, pagesSpan } from '../pages/run.js'
+import { isEndless, type Block, type Doc, type Frame } from '../schema/doc.js'
 import { tieSaid } from '../tie/say.js'
 
 const ROLE: Record<string, string> = { p: 'paragraph', h1: 'heading 1', h2: 'heading 2', h3: 'heading 3', li: 'list item', oli: 'numbered item', todo: 'to-do', quote: 'quote' }
 
 /** How many characters of a block's words a line shows. */
 const WORDS = 48
+
+/** Blocks' boxes as they are drawn, each on the page it is drawn on. */
+type Boxes = ReadonlyMap<string, Box & { page?: string }>
 
 const mm = (units: number): string => String(Math.round(units / 10) / 10)
 
@@ -49,10 +53,12 @@ function boxOf(block: Block, boxes: ReadonlyMap<string, Box> | undefined): Box |
 }
 
 /** What a block is, and its first words. */
-function whatOf(block: Block): string {
+function whatOf(block: Block, doc?: Doc): string {
   switch (block.type) {
-    case 'frame':
-      return `text frame, ${block.kids.length} ${block.kids.length === 1 ? 'block' : 'blocks'}${block.next ? `, flows on into ${block.next}` : ''}`
+    case 'frame': {
+      const span = doc ? pagesSpan(doc, block) : undefined
+      return `text frame, ${block.kids.length} ${block.kids.length === 1 ? 'block' : 'blocks'}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${block.next ? `, flows on into ${block.next}` : ''}`
+    }
     case 'text':
       return `${ROLE[block.role] ?? block.role}${block.indent > 0 ? `, indent ${block.indent}` : ''} · "${short(block.md)}"`
     case 'math':
@@ -75,22 +81,15 @@ function whatOf(block: Block): string {
 }
 
 /** One block as a line: its id, what it is, its words, what it is fastened to, its box. */
-function lineOf(block: Block, boxes: ReadonlyMap<string, Box> | undefined): string {
+function lineOf(doc: Doc, block: Block, boxes: Boxes | undefined): string {
   const box = boxOf(block, boxes)
   const tied = tieSaid(block)
-  return `${block.id} · ${whatOf(block)}${tied === undefined ? '' : ` · ${tied}`}${box ? ` · ${boxWords(box)}` : ''}`
-}
-
-/** The blocks placed on a page, top to bottom. */
-function placedOn(doc: Doc, page: string): Block[] {
-  return doc.block.list()
-    .filter((block) => 'page' in block && block.page === page)
-    .sort((a, b) => ('y' in a && 'y' in b ? a.y - b.y || a.x - b.x : 0))
+  return `${block.id} · ${whatOf(block, doc)}${tied === undefined ? '' : ` · ${tied}`}${box ? ` · ${boxWords(box)}` : ''}`
 }
 
 /** What a page is about: its first heading, else the first words written on it. */
-function aboutOf(doc: Doc, page: string): string | undefined {
-  const texts = placedOn(doc, page).flatMap((block) => (block.type === 'frame' ? block.kids.map((kid) => doc.block.get(kid)) : [block])).filter((block): block is Extract<Block, { type: 'text' }> => block?.type === 'text' && block.md.trim() !== '')
+function aboutOf(items: readonly Item[]): string | undefined {
+  const texts = items.map((item) => item.block).filter((block): block is Extract<Block, { type: 'text' }> => block.type === 'text' && block.md.trim() !== '')
   const first = texts.find((block) => block.role === 'h1' || block.role === 'h2' || block.role === 'h3') ?? texts[0]
   return first ? short(first.md) : undefined
 }
@@ -99,17 +98,30 @@ function aboutOf(doc: Doc, page: string): string | undefined {
  * The note's blocks, page by page, in reading order: top to bottom, a frame's own blocks under it, and what is fastened
  * to one of those under that. With `only`, a page number from 1, that page's alone. `boxes`: blocks' boxes as drawn.
  */
-export function blocksList(doc: Doc, only?: number, boxes?: ReadonlyMap<string, Box>): string {
+export function blocksList(doc: Doc, only?: number, boxes?: Boxes): string {
   if (only !== undefined && (only < 1 || only > doc.pages.length)) throw new Error(`The note has ${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'}: no page ${only}.`)
   const out: string[] = [`note "${plain(doc.title)}" (${doc.id}) · ${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'}`]
+  const drawn = (id: string): string | undefined => boxes?.get(id)?.page
+  const all = new Map<string, Item[]>(doc.pages.map((page) => [page, []]))
+  for (const item of linearise(doc, { ...(only === undefined ? {} : { page: doc.pages[only - 1]! }), drawn })) all.get(item.page)!.push(item)
   doc.pages.forEach((page, index) => {
     if (only !== undefined && index + 1 !== only) return
-    const about = aboutOf(doc, page)
+    const items = all.get(page)!
+    const about = aboutOf(items)
     const size = doc.page[page]
     out.push(`page ${index + 1} (${page})${size ? (isEndless(size) ? ' · endless' : ` · ${mm(size.w)} × ${mm(size.h)} mm`) : ''}${about ? ` · about "${about}"` : ''}`)
-    const items = linearise(doc, { page })
     if (items.length === 0) out.push('  empty')
-    for (const { block, level } of items) out.push(`${'  '.repeat(level + 1)}${lineOf(block, boxes)}`)
+    const named = new Set<string>()
+    for (const { block, level } of items) {
+      // Blocks of a text that began on a page before come under it, named again.
+      if (block.type === 'frame') named.add(block.id)
+      else if ('parent' in block && !named.has(block.parent)) {
+        named.add(block.parent)
+        const from = doc.pages.indexOf((doc.block.get(block.parent) as Frame).page) + 1
+        out.push(`${'  '.repeat(level)}${block.parent} · text frame, goes on here from page ${from}`)
+      }
+      out.push(`${'  '.repeat(level + 1)}${lineOf(doc, block, boxes)}`)
+    }
   })
   return out.join('\n')
 }
@@ -174,17 +186,10 @@ export function blockOf(doc: Doc, written: string): string {
   throw new Error(`No such block in this note: ${written} (no block has that id, or those words).${close.length > 0 ? ` The closest: ${close.join(', ')}.` : ''} note.blocks lists them all.`)
 }
 
-/** The page a block is on: its own, or its frame's. */
-function pageOf(doc: Doc, block: Block): string | undefined {
-  if ('page' in block) return block.page
-  const parent = doc.block.get(block.parent)
-  return parent && 'page' in parent ? parent.page : undefined
-}
-
 /** One block in full: what and where it is (its page, its frame, its box), when it last changed, then all its data. */
-export function blockDetail(doc: Doc, written: string, boxes?: ReadonlyMap<string, Box>): string {
+export function blockDetail(doc: Doc, written: string, boxes?: Boxes): string {
   const block = doc.block.get(blockOf(doc, written))!
-  const page = pageOf(doc, block)
+  const page = pageOfBlock(doc, block.id, (id) => boxes?.get(id)?.page)
   const where: string[] = []
   if (page) where.push(`page ${doc.pages.indexOf(page) + 1} (${page})`)
   if ('parent' in block) {
@@ -195,5 +200,5 @@ export function blockDetail(doc: Doc, written: string, boxes?: ReadonlyMap<strin
   if (tied !== undefined) where.push(tied)
   const box = boxOf(block, boxes)
   where.push(box ? boxWords(box) : 'not drawn now, so no box')
-  return `${block.id} · ${whatOf(block)}\n${where.join(' · ')} · last changed at change ${block.r}\n${JSON.stringify(block)}`
+  return `${block.id} · ${whatOf(block, doc)}\n${where.join(' · ')} · last changed at change ${block.r}\n${JSON.stringify(block)}`
 }

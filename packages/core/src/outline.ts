@@ -4,7 +4,8 @@
 import { linearise, type Item } from './linearise.js'
 import { parseInline, plainText } from './markdown/inline.js'
 import { waysOut } from './board/lines.js'
-import { isEndless, type Block, type Doc, type Id } from './schema/doc.js'
+import { pagesSpan } from './pages/run.js'
+import { isEndless, type Block, type Doc, type Frame, type Id } from './schema/doc.js'
 import { tieSaid } from './tie/say.js'
 
 export interface OutlineOptions {
@@ -23,19 +24,33 @@ export interface OutlineOptions {
  *     t1 h2 Newton's laws
  *     t2 p An object at rest stays at rest unless a force acts on it.
  *       k1 ink (1 stroke) over "force"
+ *
+ * A text that runs on through pages says so where it begins, and again on each page it goes on to, above the blocks
+ * that begin there: `f1 frame, runs on to page 3`, `f1 frame, from page 1`.
  */
 export function outline(doc: Doc, options: OutlineOptions = {}): string {
   const words = options.words ?? 12
   const lines = [preview(doc.title, words) || '(untitled)']
   let page: Id | undefined
+  /** The texts named on the page so far. */
+  let named = new Set<Id>()
   for (const item of linearise(doc, options.page === undefined ? {} : { page: options.page })) {
+    const { block } = item
     if (item.page !== page) {
       page = item.page
+      named = new Set()
       // A board has one page, and it is endless: it is named as what it is, never as page 1 of 1.
       const sheet = doc.page[page]
       lines.push(sheet && isEndless(sheet) ? `board ${page}` : `page ${doc.pages.indexOf(page) + 1}/${doc.pages.length} ${page}`)
     }
-    lines.push(line(item, words))
+    if (block.type === 'frame') named.add(block.id)
+    else if ('parent' in block && !named.has(block.parent)) {
+      const frame = doc.block.get(block.parent) as Frame
+      named.add(frame.id)
+      lines.push(`${'  '.repeat(item.level - 1)}${frame.id} frame, from page ${doc.pages.indexOf(frame.page) + 1}`)
+    }
+    const span = block.type === 'frame' ? pagesSpan(doc, block) : undefined
+    lines.push(`${line(item, words)}${span ? `, runs on to page ${span[1]}` : ''}`)
   }
   return lines.join('\n')
 }

@@ -143,6 +143,54 @@ function partOn(doc: Doc, frame: Frame, at: number): { from: number; to: number 
   return at === 0 ? { from: 0, to: room } : { from: room + (at - 1) * tall, to: room + at * tall }
 }
 
+/**
+ * The page each block of a text begins on. `drawn`: the page a block is drawn on, for the blocks it knows; where the
+ * others begin is estimated from their words, never before a drawn one above them nor after a drawn one below.
+ */
+export function pagesOfKids(doc: Doc, frame: Frame, lay: Lay = estimatedLay(doc), drawn?: (kid: Id) => Id | undefined): Map<Id, Id> {
+  const rows = partsOf(doc, frame).map((part) => part.page)
+  const out = new Map<Id, Id>()
+  if (rows.length === 1) {
+    for (const kid of frame.kids) out.set(kid, frame.page)
+    return out
+  }
+  const seen = frame.kids.map((kid) => rows.indexOf(drawn?.(kid) ?? ''))
+  // The estimate is made only where the drawing leaves one out.
+  const lies = seen.includes(-1) ? lay(frame) : undefined
+  const { to } = partOn(doc, frame, 0)
+  const tall = writingHeight(sizedPage(doc.page[frame.page])!)
+  let from = 0
+  frame.kids.forEach((kid, i) => {
+    let row = seen[i]!
+    if (row === -1) {
+      const top = lies?.get(kid)?.top ?? 0
+      const next = seen.slice(i + 1).find((one) => one !== -1) ?? rows.length - 1
+      row = Math.min(next, top < to ? 0 : 1 + Math.floor((top - to) / tall))
+    }
+    from = Math.max(from, Math.min(row, rows.length - 1))
+    out.set(kid, rows[from]!)
+  })
+  return out
+}
+
+/** The page a block is on: its own; its text's; or, of a text that runs on through pages, the one it begins on. */
+export function pageOfBlock(doc: Doc, id: Id, drawn?: (kid: Id) => Id | undefined): Id | undefined {
+  const block = doc.block.get(id)
+  if (!block) return undefined
+  if ('page' in block) return block.page
+  const frame = doc.block.get(block.parent)
+  if (frame?.type !== 'frame') return undefined
+  return runsOn(doc, frame) ? (drawn?.(id) ?? pagesOfKids(doc, frame).get(id)) : frame.page
+}
+
+/** Which pages a text that runs on goes through, by number, for whoever reads the note without seeing it: [1, 3]. */
+export function pagesSpan(doc: Doc, frame: Frame): [number, number] | undefined {
+  if (!runsOn(doc, frame)) return undefined
+  const first = doc.pages.indexOf(frame.page) + 1
+  const last = first + partsOf(doc, frame).length - 1
+  return last > first ? [first, last] : undefined
+}
+
 /** Whether a page holds nothing of its own: nothing placed on it, no text box, no video's mark. */
 function empty(doc: Doc, id: Id): boolean {
   const page = sizedPage(doc.page[id])

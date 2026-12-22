@@ -7,6 +7,7 @@
 // nor a picture's bytes.
 import { pipeTable } from './markdown/table.js'
 import { waysOut } from './board/lines.js'
+import { pagesSpan } from './pages/run.js'
 import type { Block, Doc, Id } from './schema/doc.js'
 import { tieSaid } from './tie/say.js'
 import { ValidationError } from './validate/errors.js'
@@ -86,7 +87,8 @@ export function readBlocks(doc: Doc, ids: readonly Id[]): string {
       if (!block) throw new ValidationError('unknown_id', `There is no block ${JSON.stringify(String(id).slice(0, 80))} in this note. Use a block id that the outline of this note gives.`, { got: id })
       const content = blockContent(block)
       const tied = tieSaid(block, true)
-      const first = `${block.id} ${about(block)}${tied === undefined ? '' : `, ${tied}`}`
+      const span = block.type === 'frame' ? pagesSpan(doc, block) : undefined
+      const first = `${block.id} ${about(block)}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${tied === undefined ? '' : `, ${tied}`}`
       return content === '' ? first : `${first}\n${content}`
     })
     .join('\n\n')

@@ -1,7 +1,7 @@
 // Search in every note: every word looked for, in any order and anywhere in a word ("photo" finds "photosynthesis"),
 // and words in "quotes" side by side as written. The notes that may hold them come from the words each note keeps
 // (the library's findWords, made as each note is saved), so a search reads only those notes, for their lines.
-import { linearise, parseInline, plainText, type Doc, type NoteKind } from '@shellnote/core'
+import { parseInline, plainText, readingOrder, type Doc, type NoteKind } from '@shellnote/core'
 import { Shared } from '@shellnote/editor'
 import type { Library, LibraryStore } from '@shellnote/library'
 import { folderPath, hidden } from '@shellnote/library/tree'
@@ -65,7 +65,7 @@ export const found = new Shared<Found | undefined>(undefined)
 export function linesOf(doc: Doc): { block: string; frame?: string; text: string }[] {
   const out: { block: string; frame?: string; text: string }[] = []
   const read = (md: string): string => plainText(parseInline(md))
-  for (const { block } of linearise(doc)) {
+  for (const { block } of readingOrder(doc)) {
     let text = ''
     if (block.type === 'text' || block.type === 'node') text = read(block.md)
     else if (block.type === 'table') text = block.rows.map((row) => row.map(read).join(' · ')).join(' / ')

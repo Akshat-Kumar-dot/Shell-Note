@@ -6,6 +6,7 @@
 // boxes the editor measured where the page is drawn (core has no DOM).
 import type { Box } from '../ink/geometry.js'
 import { wordsOf } from '../command/page.js'
+import { pagesOfKids, pagesSpan, runsOn, textsOn } from '../pages/run.js'
 import { isEndless, type Block, type Doc } from '../schema/doc.js'
 
 /** A block's box as drawn, and the page it is drawn on (a frame's text can flow on to the next page). */
@@ -137,10 +138,18 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   const own = doc.page[id]
   if (own && isEndless(own)) throw new Error('This note is a board: its one page is endless, with no top, bottom or edges to place by.')
   const size = own ?? { w: 21000, h: 29700 }
-  // On this page: what is placed on it (frames and free blocks), top to bottom then left to right.
-  const placed = doc.block.list()
-    .filter((block) => 'page' in block && block.page === id)
-    .sort((a, b) => ('y' in a && 'y' in b ? a.y - b.y || a.x - b.x : 0))
+  // On this page: what is placed on it (frames and free blocks), top to bottom then left to right, and the texts that
+  // run on to it from a page before.
+  const texts = new Map(textsOn(doc, id).map(({ frame, part }) => [frame.id, { frame, part }]))
+  const here = (block: Block): Box | undefined => {
+    const text = texts.get(block.id)
+    // A text that runs on lies on each page as far as its height gives it there; drawn, it is one box over them all.
+    return text && runsOn(doc, text.frame) ? { x: text.frame.x, y: text.part.y, w: text.frame.w, h: text.part.h } : boxOf(block, drawn)
+  }
+  const placed = [...doc.page[id]!.free.flatMap((one) => doc.block.get(one) ?? []).filter((block) => block.type !== 'frame'), ...[...texts.values()].map(({ frame }) => frame)]
+    .map((block) => ({ block, at: here(block)! }))
+    .sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
+    .map(({ block }) => block)
   const blocks: Placed[] = []
   const counts = new Map<string, number>()
   const add = (block: Block, frame: string | undefined, where: string): void => {
@@ -155,6 +164,10 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   const emptyFrames: { id: string; where: string }[] = []
   // A frame's own blocks: those drawn on this page (its text may flow on to the next page's frame).
   const kidsHere = (frame: Extract<Block, { type: 'frame' }>): Block[] => {
+    if (runsOn(doc, frame)) {
+      const on = pagesOfKids(doc, frame, undefined, (kid) => drawn?.get(kid)?.page)
+      return frame.kids.flatMap((kid) => (on.get(kid) === id ? (doc.block.get(kid) ?? []) : []))
+    }
     // The frames this one flows from and into share one run of text: its blocks are drawn in whichever has room.
     const chain: Extract<Block, { type: 'frame' }>[] = []
     let first: Extract<Block, { type: 'frame' }> = frame
@@ -169,14 +182,14 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   }
   for (const block of placed) {
     if (block.type === 'frame') {
-      const where = frameWords(boxOf(block, drawn) ?? { x: block.x, y: block.y, w: block.w, h: block.h }, size)
+      const where = frameWords(here(block)!, size)
       const kids = kidsHere(block)
-      if (kids.length === 0) emptyFrames.push({ id: block.id, where })
+      if (kids.length === 0 && block.page === id) emptyFrames.push({ id: block.id, where })
       for (const kid of kids) add(kid, block.id, `in the ${where}`)
-    } else add(block, undefined, placeWords(boxOf(block, drawn)!, size))
+    } else add(block, undefined, placeWords(here(block)!, size))
   }
   // The checks: what overlaps, what runs off the page, how much is empty below the last block.
-  const top = placed.map((block) => ({ id: block.id, box: boxOf(block, drawn)! })).filter((one) => one.box !== undefined)
+  const top = placed.map((block) => ({ id: block.id, box: here(block)! }))
   const overlaps: [string, string][] = []
   for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) if (overlap(top[i]!.box, top[j]!.box)) overlaps.push([top[i]!.id, top[j]!.id])
   // Crowding: closer than 2 mm, not overlapping (step 4).
@@ -198,19 +211,23 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   const off = top.filter(({ box }) => box.x < -NEAR || box.y < -NEAR || box.x + box.w > size.w + NEAR || box.y + box.h > size.h + NEAR).map(({ id }) => id)
   const written = blocks.filter((one) => one.box).map((one) => one.box!.y + one.box!.h)
   const free = top.filter(({ id }) => doc.block.get(id)?.type !== 'frame').map(({ box }) => box.y + box.h)
-  const bottom = Math.max(0, ...written, ...free)
+  // A text that runs on through the page fills it as far as its part goes, a block of it begun there or not.
+  const running = [...texts.values()].flatMap(({ frame, part }) => (runsOn(doc, frame) ? [part.y + part.h] : []))
+  const bottom = Math.max(0, ...written, ...free, ...running)
   // Text in a frame has a place only where the page is drawn, and only pages near the screen are: for one far from it,
   // how much is empty is not known. It was guessed from the blocks placed on the page alone, and a page full of text
   // was called half empty (the review of 24 October 2026): note control puts new words in the empty part.
   const unmeasured = blocks.some((one) => one.frame !== undefined && one.box === undefined)
-  const empty = blocks.length === 0 ? 'all' : unmeasured ? undefined : bottom < size.h / 2 ? 'half' : bottom < (size.h * 2) / 3 ? 'a third' : undefined
+  const empty = blocks.length === 0 && running.length === 0 ? 'all' : unmeasured ? undefined : bottom < size.h / 2 ? 'half' : bottom < (size.h * 2) / 3 ? 'a third' : undefined
   return { page, id, pages: doc.pages.length, blocks, overlaps, crowded, styles, off, emptyFrames, ...(unmeasured ? { measured: false as const } : {}), ...(empty ? { empty } : {}) }
 }
 
-/** The frame a text frame continues from, or on into, on another page. */
-function flowWords(doc: Doc, frame: string): string {
+/** The pages a text frame goes on from and to, seen from `page`; or the frame it continues from, or on into, there. */
+function flowWords(doc: Doc, frame: string, page: number): string {
   const block = doc.block.get(frame)
   if (!block || block.type !== 'frame') return ''
+  const span = pagesSpan(doc, block)
+  if (span) return `${page > span[0] ? `, continued from page ${page - 1}` : ''}${page < span[1] ? `, continues on page ${page + 1}` : ''}`
   const into = block.next ? doc.block.get(block.next) : undefined
   const from = doc.block.list().find((other) => other.type === 'frame' && other.next === frame)
   const pageNo = (other: Block | undefined): number => (other && 'page' in other ? doc.pages.indexOf(other.page) + 1 : 0)
@@ -229,14 +246,14 @@ export function pagePicture(doc: Doc, page: number, drawn?: ReadonlyMap<string, 
   let group: string | undefined
   for (const one of facts.blocks) {
     const inFrame = one.frame !== undefined
-    const label = inFrame ? `${one.where.replace(/^in the /u, '')} (frame ${one.frame}${flowWords(doc, one.frame!)})` : 'placed on the page'
+    const label = inFrame ? `${one.where.replace(/^in the /u, '')} (frame ${one.frame}${flowWords(doc, one.frame!, page)})` : 'placed on the page'
     if (label !== group) {
       out.push(`${label}:`)
       group = label
     }
     out.push(`  ${one.id}  ${one.kind} ${one.nth}${one.level ? `, level ${one.level}` : ''}${one.words ? `  ${one.words}` : ''}${inFrame ? '' : `  · ${one.where}`}`)
   }
-  for (const frame of facts.emptyFrames) out.push(`${frame.where} (frame ${frame.id}${flowWords(doc, frame.id)}): no blocks yet`)
+  for (const frame of facts.emptyFrames) out.push(`${frame.where} (frame ${frame.id}${flowWords(doc, frame.id, page)}): no blocks yet`)
   const checks = [
     ...facts.overlaps.map(([a, b]) => `⚠ ${a} overlaps ${b}`),
     ...facts.off.map((id) => `⚠ ${id} runs off the page`),

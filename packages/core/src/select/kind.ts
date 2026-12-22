@@ -4,6 +4,7 @@
 // request can widen a selection this way, never note content.
 import type { Block, Doc, Id } from '../schema/doc.js'
 import { linearise } from '../linearise.js'
+import { pageOfBlock } from '../pages/run.js'
 import type { Selection } from './selection.js'
 
 const KINDS: [RegExp, (block: Block) => boolean][] = [
@@ -78,18 +79,15 @@ export function singlesOut(instruction: string): boolean {
 
 /** The page the selection is on: its first block's, or the marked place's, or the first page. */
 export function currentPage(doc: Doc, selection: Selection): Id {
-  const pageOf = (id: Id): Id | undefined => {
-    const block = doc.block.get(id)
-    if (!block) return undefined
-    if ('page' in block) return block.page
-    const frame = doc.block.get(block.parent)
-    return frame && 'page' in frame ? frame.page : undefined
-  }
   for (const id of selection.blocks) {
-    const page = pageOf(id)
+    const page = pageOfBlock(doc, id)
     if (page !== undefined) return page
   }
   const here = selection.here
-  if (here) return 'page' in here ? here.page : (pageOf(here.parent) ?? doc.pages[0]!)
-  return doc.pages[0]!
+  if (!here) return doc.pages[0]!
+  if ('page' in here) return here.page
+  // A place in a text is on the page of the block it is before, or of the last.
+  const text = doc.block.get(here.parent)
+  const kids = text?.type === 'frame' ? text.kids : []
+  return pageOfBlock(doc, kids[Math.min(here.at, kids.length - 1)] ?? here.parent) ?? doc.pages[0]!
 }

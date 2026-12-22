@@ -8,6 +8,7 @@ import { compileNote, idTaken, NOTE_COMMANDS, type Doc, type NoteInput, type Pic
 import { boardScreen } from '../board/active.js'
 import { checkDiagram } from '../diagram.js'
 import { logChoice } from './choices.js'
+import { drawnLay } from '../running.js'
 import { drawnBoxes } from './view.js'
 import type { Commands, Places } from './run.js'
 
@@ -65,6 +66,7 @@ export function defineContent(commands: Commands): void {
       const compiled = compileNote(doc, spec.name, { ...(input as NoteInput), ...afterChosen, ...(after ? { after } : {}) }, {
         page: request.page ?? inView(places),
         drawn: drawnBoxes(doc),
+        lay: drawnLay(doc),
         made: request.made.map((ids) => ids[0]!),
         taken: (id) => idTaken(doc, id),
         ...(pictures ? { pictures } : {}),

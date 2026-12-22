@@ -10,7 +10,8 @@ import { readFlowchart } from '../board/mermaid.js'
 import { isEndless, MAX_LABEL, MAX_LINKS, sized, type Block, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type Link, type NodeBlock, type Role, type TextBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { AiOp, AiOpOf, InsertOp, MarkOp, StyleOp } from '../schema/protocol.js'
-import { besideFree, type Spot } from '../select/place.js'
+import { partsOf, textsOn } from '../pages/run.js'
+import { besideFree, freeSpace, type Spot } from '../select/place.js'
 import { cutWords, removalOps } from '../select/remove.js'
 import type { Selection, WordRange } from '../select/selection.js'
 import { MARGIN } from '../units.js'
@@ -497,12 +498,20 @@ function table(content: string): { rows: string[][]; head: boolean } {
   return parsed
 }
 
-/** The top of the next page; a new page is added when the note has none. */
+/**
+ * The top of the page after what `ref` ends on; or, where a text that runs on lies there, the first room after it. A new
+ * page is added at the note's end when there is none.
+ */
 function nextPageSpot(input: CompileInput, ref: FreeBlock, h: number): Spot & { add?: Op } {
   const { doc } = input
-  const index = doc.pages.indexOf(ref.page)
-  const next = doc.pages[index + 1]
-  if (next !== undefined) return { page: next, x: ref.x, y: MARGIN, w: ref.w, h }
+  let index = doc.pages.indexOf(ref.type === 'frame' ? partsOf(doc, ref).at(-1)!.page : ref.page)
+  for (let next = doc.pages[index + 1]; next !== undefined; next = doc.pages[index + 1]) {
+    const texts = textsOn(doc, next).filter(({ frame }) => frame.page !== next)
+    if (texts.length === 0) return { page: next, x: ref.x, y: MARGIN, w: ref.w, h }
+    const spot = freeSpace(doc, next, ref.x, MARGIN, ref.w, h)
+    if (spot) return spot
+    index += 1
+  }
   const page = sized(doc.page[ref.page]!)
   const id = input.newId()
   return {

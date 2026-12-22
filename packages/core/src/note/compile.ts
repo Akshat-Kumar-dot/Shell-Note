@@ -12,6 +12,7 @@ import { isLong, sized, type AnyColor, type Block, type BlockType, type Doc, typ
 import type { Op } from '../schema/ops.js'
 import { MARGIN } from '../units.js'
 import { drawnSize } from '../pages/drawn.js'
+import { estimatedLay, movePageOps, pagesOfKids, partsOf, partTexts, removePageOps, runsOn, textsOn, type Lay } from '../pages/run.js'
 import { texHint, texOf } from './maths.js'
 import { compareRows, definitionMd, featuresOf, qaParts, sectionParts, shapeOf, stepParts, type Features, type Part } from './recipes.js'
 import { boxesOn, placeWord, PLACES, roomyPlaces, sizeOutOfText, spanned, spotIn, spotNear, type PlaceWord, type Span } from './place.js'
@@ -75,6 +76,8 @@ export interface NoteContext extends ReferContext {
   view?: { x: number; y: number; w: number; h: number }
   /** The blocks chosen on the screen, as objects: an area drawn goes round them. */
   chosen?: readonly string[]
+  /** Where the blocks of the note's texts lie in them, as drawn; estimated from their words when not given. */
+  lay?: Lay
 }
 
 /**
@@ -213,6 +216,13 @@ function placeOf(doc: Doc, input: NoteInput, context: NoteContext): Place {
     const index = frame.kids.indexOf(edge.id)
     return end ? { parent: frame.id, at: index + 1, ...(block.type === 'text' ? { after: block } : {}), said: `at the end of page ${page}` } : { parent: frame.id, at: index, said: `at the top of page ${page}` }
   }
+  // A paragraph that began before runs through the whole page: after it, or before it.
+  const through = textsOn(doc, facts.id).find(({ frame }) => frame.page !== facts.id)?.frame
+  if (through) {
+    const on = pagesOfKids(doc, through, undefined, (id) => context.drawn?.get(id)?.page)
+    const index = through.kids.findLastIndex((kid) => doc.pages.indexOf(on.get(kid)!) < page - 1)
+    return { parent: through.id, at: end ? index + 1 : Math.max(0, index), said: `${end ? 'at the end' : 'at the top'} of page ${page}` }
+  }
   const empty = facts.emptyFrames[0]
   if (empty) return { parent: empty.id, at: end ? (doc.block.get(empty.id) as Extract<Block, { type: 'frame' }>).kids.length : 0, said: `on page ${page}` }
   throw new Error(`Page ${page} has no text frame to write in (boxes come with a later step).`)
@@ -244,10 +254,18 @@ function pageIndex(doc: Doc, written: string | number): number {
   return n - 1
 }
 
-/** A block's box as the page has it: its own when placed on the page, else as drawn; and the page it is on. */
-function boxOfBlock(doc: Doc, id: string, context: NoteContext): { box: { x: number; y: number; w: number; h: number }; page: string } {
+/**
+ * A block's box as the page has it: its own when placed on the page, else as drawn; and the page it is on. A text that
+ * runs on through pages: its part on the page the request is about, or, asked for what is below it, its last.
+ */
+function boxOfBlock(doc: Doc, id: string, context: NoteContext, below = false): { box: { x: number; y: number; w: number; h: number }; page: string } {
   const block = doc.block.get(id)!
   if ('page' in block && block.type !== 'frame') return { box: { x: block.x, y: block.y, w: block.w, h: block.h }, page: block.page }
+  if (block.type === 'frame' && runsOn(doc, block)) {
+    const parts = partsOf(doc, block)
+    const part = (below ? parts.at(-1) : parts.find((one) => one.page === doc.pages[context.page - 1])) ?? parts[0]!
+    return { box: { x: block.x, y: part.y, w: block.w, h: part.h }, page: part.page }
+  }
   const seen = context.drawn?.get(id)
   const parent = 'parent' in block ? doc.block.get(block.parent) : block
   const page = seen?.page ?? (parent && 'page' in parent ? parent.page : undefined)
@@ -272,7 +290,7 @@ function spotFor(doc: Doc, input: NoteInput, context: NoteContext, size: { w: nu
     const found = referTo(doc, nearWritten, context)
     if (!found.ok) throw new Error(found.why)
     if (ignore.has(found.id)) throw new Error('A block cannot go beside or below itself.')
-    const { box, page } = boxOfBlock(doc, found.id, context)
+    const { box, page } = boxOfBlock(doc, found.id, context, input.below !== undefined)
     const others = boxesOn(doc, page, context.drawn, ignore)
     const side = input.beside !== undefined ? 'beside' : 'below'
     const spot = spotNear(doc, page, box, side, size, others)
@@ -485,7 +503,7 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (input.beside !== undefined || input.below !== undefined) {
         const found = referTo(doc, (input.beside ?? input.below)!, context)
         if (!found.ok) throw new Error(found.why)
-        const { box, page } = boxOfBlock(doc, found.id, context)
+        const { box, page } = boxOfBlock(doc, found.id, context, input.below !== undefined)
         const near = sized(doc.page[page]!)
         w = input.beside !== undefined ? Math.min(w, Math.max(near.w - MARGIN - (box.x + box.w + 300), box.x - 300 - MARGIN)) : box.w
         if (w < 3000) throw new Error(`There is no room beside ${found.id} for a box: below= puts one under it, to= in a part of the page.`)
@@ -507,7 +525,9 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       const id = fresh()
       // As a new note's page: one empty text frame inside the margins, so text can be written on it.
       const frame: Frame = { id: fresh(), r: 0, type: 'frame', page: id, x: MARGIN, y: MARGIN, w: Math.max(0, like.w - 2 * MARGIN), h: 0, kids: [] }
-      return { ops: [{ op: 'page', add: { id, w: like.w, h: like.h, bg: like.bg, free: [] }, at }, { op: 'add', block: frame }], made: [], said: `added page ${at + 1} (${id}), with an empty text frame (${frame.id}); the note has ${doc.pages.length + 1} pages` }
+      // A text that runs on there is parted, and goes on after the page.
+      const parted = partTexts(doc, at, context.lay ?? estimatedLay(doc), fresh)
+      return { ops: [...parted, { op: 'page', add: { id, w: like.w, h: like.h, bg: like.bg, free: [] }, at }, { op: 'add', block: frame }], made: [], said: `added page ${at + 1} (${id}), with an empty text frame (${frame.id}); the note has ${doc.pages.length + 1} pages` }
     }
     case 'page.move': {
       if (input.page === undefined) throw new Error('Name the page: page= its number.')
@@ -519,17 +539,18 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (target === undefined) throw new Error('Say where: to= its new number, after= or before= another page, or at=top|end.')
       if ((input.after !== undefined && pageIndex(doc, input.after) === from) || (input.before !== undefined && pageIndex(doc, input.before) === from)) throw new Error('A page cannot go after or before itself.')
       if (target === from) return { ops: [], made: [], said: `page ${from + 1} is there already: nothing changed` }
-      return { ops: [{ op: 'page', move: id, to: target }], made: [], said: `moved page ${from + 1} to be page ${target + 1}` }
+      return { ops: movePageOps(doc, id, target, context.lay ?? estimatedLay(doc), fresh), made: [], said: `moved page ${from + 1} to be page ${target + 1}` }
     }
     case 'page.remove': {
       if (input.page === undefined) throw new Error('Name the page: page= its number.')
       if (doc.pages.length === 1) throw new Error('The note has one page: a note keeps at least one.')
       const index = pageIndex(doc, input.page)
       const id = doc.pages[index]!
-      // Text flowing into a frame of the page stops where it is: the frame before it continues no more.
-      const into = doc.block.list().filter((block): block is Frame => block.type === 'frame' && block.page !== id && block.next !== undefined && (doc.block.get(block.next) as Frame | undefined)?.page === id)
-      const count = doc.page[id]!.free.length
-      return { ops: [...into.map((frame): Op => ({ op: 'update', id: frame.id, set: { next: null } })), { op: 'page', remove: id }], made: [], said: `removed page ${index + 1} and the ${count} ${count === 1 ? 'block' : 'blocks'} on it; the note has ${doc.pages.length - 1} pages` }
+      const ops = removePageOps(doc, id, context.lay ?? estimatedLay(doc))
+      // What goes: what is placed on it, but for a text that goes on after it, and the words that begin on it of one
+      // that runs on through it.
+      const count = doc.page[id]!.free.length + ops.reduce((sum, op) => sum + (op.op === 'remove' ? 1 : op.op === 'move' ? -1 : 0), 0)
+      return { ops, made: [], said: `removed page ${index + 1} and the ${count} ${count === 1 ? 'block' : 'blocks'} on it; the note has ${doc.pages.length - 1} pages` }
     }
     case 'page.paper': {
       if (input.paper === undefined) throw new Error('Say the paper: paper=blank|ruled|squares|dots.')
