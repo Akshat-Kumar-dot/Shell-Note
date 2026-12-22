@@ -21,9 +21,14 @@ notes on your own device.
   curly quotes and dashes, in the way of your language; Backspace at once gives back what you typed, and a switch in
   Settings turns it off.
 - `/` on an empty line lists what the line can become: a heading, a list, a table (`/table 4x2`), a picture, a formula.
+- Tables sized as in a word processor: drag a line to make a row taller or a column wider, press the small + between two
+  to add one there, and Size makes rows or columns even or fits them to their words.
+- Pictures as wide as you drag them, on a line of their own, with words running beside them, behind the text or in front
+  of it. Drag one to another place in the text, or out on to the page.
 - Find and replace words anywhere in a note: its text, tables, captions and a board's steps (Ctrl+F, Ctrl+H).
 - A note opens with the caret where you left it.
 - Add a page anywhere, between two pages or at the end, and delete one, with Undo.
+- Text runs on from one page to the next as you type, and back as you delete.
 - Your choice of paper for each new note: A4 pages, one A4 sheet that grows down as you write, or one sheet that grows
   every way, left, right and down. An endless sheet is written on anywhere and prints on A4, each line whole on a page,
   a sheet wider than A4 made smaller to fit. Change it any time in the note's menu, with Undo.

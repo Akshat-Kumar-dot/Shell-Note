@@ -96,6 +96,21 @@ All notable changes to ShellNote are listed here. The format follows
   arrow over a step, its words included, and a cross over a point.
 - With Type, a double-click on bare paper starts a text there, as Word's Click and Type and OneNote do. One click still
   puts the caret on the nearest line.
+- Text on A4 pages runs on: what does not fit on a page goes to the next one as it is typed, two lines of a paragraph at
+  least on each page, and comes back as it is deleted. A page is added when it is needed and goes when it is empty again.
+- Typing as in a word processor: `**bold**`, `# ` and `- ` become what they mean, straight quotes and `--` become curly
+  quotes and dashes (Backspace takes that back, and Settings turns it off), `/` on an empty line lists what it can
+  become, a formula is written in a small box that says what is wrong with it, Alt+Shift+↑ and ↓ move a paragraph, and
+  Ctrl+Shift+V pastes the words alone. A note opens with the caret where it was left.
+- Find, and find and replace, in a note (Ctrl+F, Ctrl+H): its text, tables, captions and a board's steps.
+- Tables sized by hand: a row's lower line drags it taller, an outer edge moves that side alone and the corner the whole
+  table, and a small + on a line adds a row or a column there. Size, in the table's bar and its right-click menu, makes
+  rows or columns even, or fits the table to its words or to the text's width.
+- Pictures laid out as in a word processor: a picture in a text has a width, dragged at its corners, and its layout
+  button puts it on a line of its own, at a side with the words running beside it, behind the text or in front of it. On
+  an endless sheet it moves with the words or stays in its place. A picture in a text is dragged by itself, to another
+  place in it or out on to the page; one on the page goes into a text by its handle. A note that holds any of this is
+  file version 10 ([docs/file-format.md](docs/file-format.md)).
 - Each release of the Windows app comes as an installer that installs it for you alone, with no administrator rights,
   and as a portable copy that runs from any folder with nothing installed. Both are built by GitHub from the released
   code, scanned by Microsoft Defender, and listed with their SHA-256 and a record of where they were built, which
