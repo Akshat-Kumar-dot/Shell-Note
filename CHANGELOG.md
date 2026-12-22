@@ -93,6 +93,10 @@ All notable changes to ShellNote are listed here. The format follows
   and as a portable copy that runs from any folder with nothing installed. Both are built by GitHub from the released
   code, scanned by Microsoft Defender, and listed with their SHA-256 and a record of where they were built, which
   anyone can check.
+- The installed Windows app says when a newer version is out: it looks as it starts, once a day at most, and shows
+  what is new, Update now and Later. Update now fetches it, checks that ShellNote signed it for that very version, keeps
+  your notes, installs it and opens it. An update that is not signed so is thrown away, and a note that could not be
+  kept stops it. The portable copy only says that there is a newer version.
 
 ### Changed
 

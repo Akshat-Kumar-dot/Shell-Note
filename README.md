@@ -77,7 +77,9 @@ notes on your own device.
   are folders. Choose a folder inside OneDrive, Dropbox, Google Drive or iCloud Drive, and the same folder on your
   other computers, and your notes are the same on all of them: what two of them wrote apart is merged, and nothing is
   lost. A change from another computer goes into the note you have open as you type.
-- Nothing is sent anywhere unless you choose a hosted AI model.
+- Nothing is sent anywhere unless you choose a hosted AI model. The installed Windows app asks GitHub, once a day at
+  most, whether there is a newer version, and sends nothing about you or your notes with it. It installs one only when
+  you click Update now, after checking that it was signed by ShellNote, and your notes are kept first.
 
 ## Getting started
 
@@ -158,9 +160,10 @@ On a Mac, use ⌘ in place of Ctrl.
 | `pnpm test` | The unit tests (Vitest) |
 | `pnpm e2e` | The browser tests (Playwright, in Microsoft Edge locally and Chromium on CI) |
 | `pnpm build` | Build the web app |
-| `pnpm desktop:build:check` | Build the check copy of the desktop app, which the three checks below run |
+| `pnpm desktop:build:check` | Build the check copy of the desktop app, which the four checks below run |
 | `pnpm desktop:smoke` | Open the check copy and check that it works |
 | `pnpm desktop:apps` | Check other programs on a panel, in the check copy |
+| `pnpm desktop:update` | Check an update from start to finish, in the check copy, with nothing installed |
 | `pnpm desktop:e2e` | Run the browser tests inside the check copy |
 | `pnpm licences` | Check every dependency's licence and rewrite the notices file |
 

@@ -31,4 +31,7 @@ the release notes unless you prefer not to be.
   (`apps/web/vite.config.ts`), since its host sends no header of the site's own.
 - **The library's folder in the desktop app:** the page may read, write and remove notes and the library's own files
   in the folder you chose, and nothing else there, and nothing outside it (`apps/desktop/src-tauri/src/library.rs`).
+- **Updates of the Windows app:** an update is installed only when you ask for it, from ShellNote's own releases, and
+  only if it is signed, for that very version, with the key whose public half is inside the app
+  (`apps/desktop/src-tauri/src/release.rs` and `update.rs`). No command and no AI agent can start one.
 - **Anything a note file can make the app fetch or open** without a click.
