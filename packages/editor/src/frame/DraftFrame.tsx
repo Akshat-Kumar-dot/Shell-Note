@@ -14,6 +14,7 @@ import { historyInput } from '../shortcuts.js'
 import type { EditorStore } from '../store.js'
 import { draftsOf, keepForms } from './convert.js'
 import { frameExtensions } from './schema.js'
+import { isMadeOfTyped } from './typing.js'
 
 /** Where the frame will be: its page, its top-left corner and its width, in document units. */
 export interface DraftSpot {
@@ -67,7 +68,7 @@ export function DraftFrame({ store, spot, onDone }: { store: EditorStore; spot: 
         if (!transaction.docChanged) return
         const drafts = draftsOf(editor.state.doc)
         const first = drafts[0]
-        const key = first?.type === 'text' ? { key: `type:${first.id}` } : {}
+        const key = first?.type === 'text' && !isMadeOfTyped(transaction) ? { key: `type:${first.id}` } : {}
         try {
           if (exists) {
             // Typed before the frame's own editor took the focus: hand it on.

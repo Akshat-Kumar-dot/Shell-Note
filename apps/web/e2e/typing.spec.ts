@@ -168,3 +168,107 @@ test('a numbered list counts on at any indent, and a sub-list shows letters', as
   await expect(markers).toHaveCount(3)
   expect(await markers.evaluateAll((els) => els.map((el) => getComputedStyle(el, '::before').content))).toEqual(['"1."', '"2."', '"a."'])
 })
+
+test('Markdown typed inside a line becomes its look; Backspace at once, or Undo, gives back what was typed', async ({ page }) => {
+  await startTyping(page)
+  const keys = page.keyboard
+  await keys.type('It is **done** now, (*really*) with ~~no~~ ==some== `x * y * z` and snake_case_names')
+  expect((await blocks(page))[0]!.md).toBe('It is **done** now, (*really*) with ~~no~~ ==some== `x * y * z` and snake_case_names')
+  await keys.press('Enter')
+  await keys.type('so **bold**')
+  await expect(page.locator('.nw-frame .nw-text').nth(1).locator('strong')).toHaveText('bold')
+  await keys.press('Backspace')
+  await expect(page.locator('.nw-frame .nw-text').nth(1)).toHaveText('so **bold**')
+  await expect(page.locator('.nw-frame .nw-text').nth(1).locator('strong')).toHaveCount(0)
+  await keys.type(' so _thin_')
+  await expect(page.locator('.nw-frame .nw-text').nth(1).locator('em')).toHaveText('thin')
+  await keys.press('Control+z')
+  await expect(page.locator('.nw-frame .nw-text').nth(1)).toHaveText('so **bold** so _thin_')
+})
+
+test('quotes, dashes and dots typed plain become the printed ones, never in code; Backspace gives them back', async ({ page }) => {
+  await startTyping(page)
+  const keys = page.keyboard
+  await keys.type(`"Yes," he said--don't wait... run \`echo "hi" --all\``)
+  const text = page.locator('.nw-frame .nw-text')
+  await expect(text.first()).toHaveText('“Yes,” he said—don’t wait… run echo "hi" --all')
+  await keys.press('Enter')
+  await keys.type('5" by 6"')
+  await expect(text.nth(1)).toHaveText('5" by 6"')
+  await keys.press('Enter')
+  await keys.type("it'")
+  await expect(text.nth(2)).toHaveText('it’')
+  await keys.press('Backspace')
+  await expect(text.nth(2)).toHaveText("it'")
+  await keys.type('s')
+  await expect(text.nth(2)).toHaveText("it's")
+})
+
+test('dictated words with a line break in them go on to a line of their own, the caret after them', async ({ page }) => {
+  await startTyping(page)
+  await page.keyboard.type('- milk, ')
+  await page.keyboard.insertText('eggs\nbread')
+  await page.keyboard.type(' too')
+  expect((await blocks(page)).map((b) => [b.role, b.md])).toEqual([
+    ['li', 'milk, eggs'],
+    ['li', 'bread too'],
+  ])
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  expect((await blocks(page)).map((b) => b.md)).toEqual(['milk, '])
+})
+
+test('Alt+Shift with the up and down arrows moves the paragraph, or all those selected, past the next', async ({ page }) => {
+  await startTyping(page)
+  const keys = page.keyboard
+  for (const word of ['one', 'two', 'three', 'four']) {
+    await keys.type(word)
+    if (word !== 'four') await keys.press('Enter')
+  }
+  const words = async (): Promise<string> => (await blocks(page)).map((b) => b.md).join(' ')
+  const ids = (await blocks(page)).map((b) => b.id)
+  await keys.press('Alt+Shift+ArrowUp')
+  expect(await words()).toBe('one two four three')
+  // The paragraphs are the ones they were, and the caret is still in the one moved.
+  expect((await blocks(page)).map((b) => b.id)).toEqual([ids[0], ids[1], ids[3], ids[2]])
+  await keys.type('!')
+  expect(await words()).toBe('one two four! three')
+  await keys.press('Shift+ArrowUp')
+  // The editor hears of the selection a moment after the browser makes it.
+  await page.waitForFunction(() => {
+    const element = document.activeElement?.closest('.ProseMirror') as (Element & { editor?: { state: { selection: { empty: boolean } } } }) | null
+    return element?.editor?.state.selection.empty === false
+  })
+  await keys.press('Alt+Shift+ArrowUp')
+  expect(await words()).toBe('two four! one three')
+  await keys.press('Alt+Shift+ArrowUp')
+  expect(await words()).toBe('two four! one three')
+  await keys.press('Alt+Shift+ArrowDown')
+  await keys.press('Alt+Shift+ArrowDown')
+  expect(await words()).toBe('one three two four!')
+  await keys.press('Control+z')
+  expect(await words()).toBe('one two four! three')
+})
+
+test('Ctrl+Shift+V pastes the words alone, with the look of those around them', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await startTyping(page)
+  const copy = (html: string, text: string): Promise<void> =>
+    page.evaluate(([html, text]) => navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html!], { type: 'text/html' }), 'text/plain': new Blob([text!], { type: 'text/plain' }) })]), [html, text])
+  await copy('<h1>Big</h1><p><b>bold</b> **stars**</p>', 'Big\n\nbold **stars**')
+  await page.keyboard.type('**in bold** ')
+  await page.keyboard.press('Control+v')
+  expect((await blocks(page)).some((b) => b.role === 'h1' || b.md?.includes('**bold**'))).toBe(true)
+  await page.keyboard.press('Control+z')
+  expect((await blocks(page)).map((b) => b.md)).toEqual(['**in bold** '])
+  await page.keyboard.press('Control+Shift+v')
+  expect((await blocks(page)).map((b) => [b.role, b.md])).toEqual([
+    ['p', '**in bold** Big'],
+    ['p', 'bold \\*\\*stars\\*\\*'],
+  ])
+  // A table is its words.
+  await copy('<table><tr><td>a</td><td>b</td></tr></table>', '| a | b |\n|---|---|\n| 1 | 2 |')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+Shift+v')
+  expect((await blocks(page)).map((b) => b.type)).toEqual(['text', 'text', 'text', 'text', 'text'])
+})

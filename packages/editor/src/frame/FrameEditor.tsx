@@ -24,6 +24,7 @@ import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } 
 import { joinAtEdge } from './joins.js'
 import { CHOSEN, frameExtensions, LAST_CARET, OUTSIDE } from './schema.js'
 import { TableMenu } from './TableMenu.js'
+import { isMadeOfTyped, pastesPlain } from './typing.js'
 
 /**
  * One frame's Tiptap editor. React draws only the empty `host`: Tiptap owns everything inside it, made once in the layout
@@ -92,6 +93,8 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
         // pipe table, unless the caret is in a table already or the clipboard
         // holds the table as HTML, which the editor reads itself.
         handlePaste: (view, event) => {
+          // Words alone (typing.ts).
+          if (pastesPlain(view)) return false
           const kids = (store.doc.block.get(frameId) as Frame).kids.length
           const files = pictureFiles(event.clipboardData)
           if (files.length > 0) {
@@ -228,11 +231,11 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
  * Typing in one block merges into one undo step, including the keystroke that
  * made the block (a first letter in an empty frame, or Enter at the end of a
  * line). Anything else is a step of its own, such as a mark put on or taken
- * off by its key (Ctrl+B, Ctrl+U), though it changes the block's text the way
- * typing does.
+ * off by its key (Ctrl+B, Ctrl+U) or by Markdown's signs, quotes made curly, or a paste,
+ * though it changes the block's text the way typing does.
  */
 function typingKey(ops: readonly Op[], transaction: Transaction): { key?: string } {
-  if (transaction.steps.some((step) => step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return {}
+  if (isMadeOfTyped(transaction) || transaction.getMeta('paste') === true || transaction.steps.some((step) => step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return {}
   const only = ops.length === 1 ? ops[0] : undefined
   if (only?.op === 'splice') return { key: `type:${only.id}` }
   if (only?.op === 'add' && only.block.type === 'text') return { key: `type:${only.block.id}` }

@@ -21,6 +21,7 @@ import { listMarker } from '../markers.js'
 import { ownRows, pushedRows } from '../pushed.js'
 import { DiagramView } from './diagramView.js'
 import { MIN_WIDTH, sharesOf, TableView } from './tableView.js'
+import { nextRole, typingExtensions } from './typing.js'
 import { toggleWords } from './words.js'
 
 export interface FrameOptions {
@@ -508,9 +509,7 @@ const Behaviour = Extension.create<FrameOptions>({
         if (LISTS.has(role) && node.content.size === 0) {
           return editor.commands.updateAttributes('textBlock', (node.attrs.indent as number) > 0 ? { indent: (node.attrs.indent as number) - 1 } : { role: 'p', done: false })
         }
-        // After a heading or a quote comes a paragraph; a list carries on.
-        const atEnd = $from.parentOffset === node.content.size
-        const next = (HEADINGS.has(role) || role === 'quote') && atEnd ? 'p' : role
+        const next = nextRole(role, $from.parentOffset === node.content.size)
         return editor.chain().splitBlock().updateAttributes('textBlock', { role: next, done: false, above: null }).run()
       },
       Backspace: () => {
@@ -745,16 +744,19 @@ function pictureClicks(): Plugin {
   })
 }
 
+const NO_RULES = { addInputRules: () => [] }
+
 /** The marks of the inline Markdown subset. */
 function markExtensions(): AnyExtension[] {
   return [
-    Bold,
-    Italic,
+    // What Markdown's signs typed in a line make is typing.ts's, for all the marks alike.
+    Bold.extend(NO_RULES),
+    Italic.extend(NO_RULES),
     // Ctrl+Shift+X, not the library's Ctrl+Shift+S, which saves to a new file.
-    Strike.extend({ addKeyboardShortcuts: () => ({ 'Mod-Shift-x': ({ editor }) => editor.commands.toggleStrike() }) }),
+    Strike.extend({ ...NO_RULES, addKeyboardShortcuts: () => ({ 'Mod-Shift-x': ({ editor }) => editor.commands.toggleStrike() }) }),
     // Core allows marks around code, as in **`x`**.
-    Code.extend({ excludes: '' }),
-    Highlight,
+    Code.extend({ ...NO_RULES, excludes: '' }),
+    Highlight.extend(NO_RULES),
     Underline,
     Subscript,
     Superscript,
@@ -817,6 +819,7 @@ export function frameExtensions(options: FrameOptions): AnyExtension[] {
     TableCaption,
     TableKeys,
     ...markExtensions(),
+    ...typingExtensions(),
     Behaviour.configure(options),
   ]
 }
@@ -851,5 +854,5 @@ const CaptionBehaviour = Extension.create({
 
 /** Everything the caption editor under a picture placed on the page is made of. */
 export function captionExtensions(): AnyExtension[] {
-  return [CaptionDoc, Text, MathInline, ...markExtensions(), CaptionBehaviour]
+  return [CaptionDoc, Text, MathInline, ...markExtensions(), ...typingExtensions(), CaptionBehaviour]
 }

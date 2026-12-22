@@ -11,6 +11,7 @@ import { isInkTool, type EditorStore } from '../store.js'
 import { activeEditor } from './active.js'
 import { inlineJSON, runsOf } from './convert.js'
 import { captionExtensions, OUTSIDE } from './schema.js'
+import { isMadeOfTyped } from './typing.js'
 
 export function CaptionEditor({ id, store }: { id: Id; store: EditorStore }) {
   const host = useRef<HTMLElement>(null)
@@ -40,7 +41,7 @@ export function CaptionEditor({ id, store }: { id: Id; store: EditorStore }) {
         // The same words and marks said another way: keep core's form.
         if (sameRuns(toRuns(before), toRuns(typed))) return
         try {
-          store.apply([spliceFor(id, 'caption', before, typed)], { origin, key: `type:${id}` })
+          store.apply([spliceFor(id, 'caption', before, typed)], { origin, ...(isMadeOfTyped(transaction) ? {} : { key: `type:${id}` }) })
         } catch (error) {
           console.error('shellnote: a caption edit was refused, so the caption was redrawn', error)
           show(editor, captionOf(store.doc, id))

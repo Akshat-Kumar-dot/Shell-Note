@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { activeEditor, focusAt } from '../frame/active.js'
 import { inlineJSON, runsOf } from '../frame/convert.js'
 import { captionExtensions, OUTSIDE } from '../frame/schema.js'
+import { isMadeOfTyped } from '../frame/typing.js'
 import { mm } from '../geometry.js'
 import { historyInput } from '../shortcuts.js'
 import type { EditorStore } from '../store.js'
@@ -58,7 +59,7 @@ export function StepWords({ node, store }: { node: NodeBlock; store: EditorStore
         // The same words and marks said another way: keep core's form.
         if (sameRuns(toRuns(step.md), toRuns(typed))) return
         try {
-          store.apply([spliceFor(id, 'md', step.md, typed), ...fitOps(step, step.shape, typed)], { origin, key: `type:${id}` })
+          store.apply([spliceFor(id, 'md', step.md, typed), ...fitOps(step, step.shape, typed)], { origin, ...(isMadeOfTyped(transaction) ? {} : { key: `type:${id}` }) })
         } catch (error) {
           console.error("shellnote: a step's words were refused, so they were drawn again", error)
           show(editor, wordsOf(store.doc, id))
