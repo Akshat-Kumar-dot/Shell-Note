@@ -5,7 +5,7 @@
 // the page (x and y) is what a device last worked out from this: it is written in the note so that everything that reads
 // where things lie finds it there, and it is no change to the note.
 import type { TextLine } from '../pages/cut.js'
-import { estimatedLines, lineStarts, typeAt, widthOf } from '../pages/estimate.js'
+import { estimated, lineStarts, typeAt, widthOf } from '../pages/estimate.js'
 import { longPageOf, tieOf, type Block, type Doc, type Frame, type Id, type Tie } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { BlockSpan, TextWords } from './fasten.js'
@@ -96,14 +96,14 @@ export function withTies(doc: Doc, ops: readonly Op[]): Doc {
 
 /** Where a note's words lie, estimated from the words themselves (pages/estimate.ts): for what never draws the note. */
 export function estimatedWords(doc: Doc): TextWords {
-  const lines = estimatedLines(doc)
+  const estimates = estimated(doc)
   // Each text's lines, by block, worked out once a text.
   const texts = new Map<Id, Map<Id, TextLine[]>>()
   const linesIn = (frame: Frame): Map<Id, TextLine[]> => {
     let own = texts.get(frame.id)
     if (!own) {
       own = new Map()
-      for (const line of lines(frame)) {
+      for (const line of estimates(frame).lines) {
         const block = own.get(line.block)
         if (block) block.push(line)
         else own.set(line.block, [line])
@@ -126,11 +126,13 @@ export function estimatedWords(doc: Doc): TextWords {
     const own = linesIn(frame).get(id) ?? []
     const words = shownWords(text)
     const { left, half, room } = typeAt(text, frame.w)
-    const starts = lineStarts(words, room)
+    // Beside a picture each line has its own room, and begins past a picture at the left.
+    const set = estimates(frame).beside.get(id)
+    const starts = set?.starts ?? lineStarts(words, room)
     return (char) => {
       const i = Math.max(0, starts.findLastIndex((start) => start <= char))
       const line = own[i] ?? own.at(-1)
-      return line && { x: Math.round(left + widthOf(words.slice(starts[i], char)) * half), top: line.top, bottom: line.bottom }
+      return line && { x: Math.round((set?.left[i] ?? left) + widthOf(words.slice(starts[i], char)) * half), top: line.top, bottom: line.bottom }
     }
   }
   return {

@@ -11,6 +11,7 @@
 import { apply } from '../apply.js'
 import { isLong, sizedPage, type Doc, type Frame, type Id, type SizedPage } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
+import { linesTogether } from './cut.js'
 import { estimatedLines } from './estimate.js'
 import { writingArea } from './settle.js'
 
@@ -122,15 +123,18 @@ export function estimatedLay(doc: Doc): Lay {
     let foot = room > 0 ? room : Infinity
     let head = 0
     let pushed = 0
-    for (const line of lines(frame)) {
-      while (line.top + pushed >= foot || (line.bottom + pushed > foot && line.top + pushed > head)) {
-        pushed += Math.max(0, foot - line.top - pushed)
+    const own = lines(frame)
+    for (const together of linesTogether(doc, own)) {
+      while (together.top + pushed >= foot || (together.bottom + pushed > foot && together.top + pushed > head)) {
+        pushed += Math.max(0, foot - together.top - pushed)
         head = foot
         foot += tall
       }
-      const at = lies.get(line.block)
-      if (at) at.bottom = line.bottom + pushed
-      else lies.set(line.block, { top: line.top + pushed, bottom: line.bottom + pushed })
+      for (const line of own.slice(together.from, together.to + 1)) {
+        const at = lies.get(line.block)
+        if (at) at.bottom = line.bottom + pushed
+        else lies.set(line.block, { top: line.top + pushed, bottom: line.bottom + pushed })
+      }
     }
     return lies
   }

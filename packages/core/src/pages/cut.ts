@@ -7,7 +7,8 @@
 // Where a page would end across something, the page rule: a thing placed on the page (a picture, a formula, a diagram,
 // a video's mark) goes whole to the next page, and all that lies lower goes with it; a text ends the page between two
 // of its lines, with at least two lines of a paragraph on each side, and a heading kept with what follows it; a formula,
-// picture, diagram or table in a text goes whole, and one taller than a page goes on between its lines. Handwriting is
+// picture, diagram or table in a text goes whole, a picture with words beside it with the lines beside it, and one
+// taller than a page goes on between its lines. Handwriting is
 // judged a whole line at a time, the line being what lies level with it: a line most of which is on the page stays on
 // it, what hangs below printing in the bottom margin, when it ends above the paper's foot; else the whole line begins
 // the next page. So one word's tail across the end no longer moves its line. Only what is taller than a page is cut,
@@ -36,6 +37,38 @@ export interface TextLine {
 
 /** A text box's lines from its top down, each block's lines together, in the order of the box's blocks. */
 export type TextLines = (frame: Frame) => readonly TextLine[]
+
+/** Lines of a text no page ends between, line `from` to line `to`: one alone, or a picture's with those beside it. */
+export interface LinesTogether {
+  top: number
+  bottom: number
+  from: number
+  to: number
+}
+
+/**
+ * A text's lines as a page may end between them, in their order: each alone, but a picture with words beside it goes
+ * from page to page whole, its caption and every line beside it with it.
+ */
+export function linesTogether(doc: Doc, lines: readonly TextLine[]): LinesTogether[] {
+  const beside = (line: TextLine): boolean => {
+    const block = doc.block.get(line.block)
+    return block?.type === 'image' && 'parent' in block && block.wrap !== undefined
+  }
+  const out: (LinesTogether & { picture: boolean })[] = []
+  lines.forEach((line, i) => {
+    const now = { top: line.top, bottom: line.bottom, from: i, to: i, picture: beside(line) }
+    // A picture's caption lies under it, not beside it, and is the picture's.
+    let caption = now.picture && lines[i - 1]?.block === line.block
+    for (let last = out.at(-1); last?.picture && (now.top < last.bottom || caption); last = out.at(-1)) {
+      Object.assign(now, { top: Math.min(now.top, last.top), bottom: Math.max(now.bottom, last.bottom), from: last.from, picture: true })
+      out.pop()
+      caption = false
+    }
+    out.push(now)
+  })
+  return out.map(({ top, bottom, from, to }) => ({ top, bottom, from, to }))
+}
 
 /** One page of a long page. */
 export interface CutPage {
@@ -110,7 +143,7 @@ function paperFrom(before: Paper, mark: BreakBlock): Paper {
 /** A text box's lines on the long page, or none when it has no line. */
 function textOn(doc: Doc, frame: Frame, drawn: readonly TextLine[]): Text | undefined {
   if (drawn.length === 0) return undefined
-  const lines = drawn.map((line) => ({ block: line.block, top: frame.y + line.top, bottom: frame.y + line.bottom }))
+  const lines = linesTogether(doc, drawn).map(({ top, bottom, from }) => ({ block: drawn[from]!.block, top: frame.y + top, bottom: frame.y + bottom }))
   const text: Text = { top: lines[0]!.top, bottom: lines.at(-1)!.bottom, lines, first: [], last: [], paragraph: [], heading: [] }
   for (let i = 0; i < lines.length; ) {
     let j = i

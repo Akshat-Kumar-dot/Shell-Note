@@ -2,9 +2,11 @@
 // it can work out the note's pages (cut.ts) close to as the editor does. It takes the editor's type sizes, line heights
 // and spacing (theme.css), every letter as wide as half its type size (a wide one, as in Chinese, as its whole size),
 // and wraps the words as a browser does, at spaces, and anywhere in a word longer than a line. Pictures are as wide as
-// the editor draws them, at most the text's width, and as tall as their shape makes them; formulas, diagrams and table
+// the editor draws them, at most the text's width, and as tall as their shape makes them, with words beside one at one
+// side of its text; formulas, diagrams and table
 // rows of a usual height. Close, not exact: the editor's own measures, where it draws a note, are what it cuts by.
-import type { Asset, ChildBlock, Doc, Frame, Role, TableBlock, TextBlock } from '../schema/doc.js'
+import { BESIDE_WIDTH, type Asset, type ChildBlock, type Doc, type Frame, type Id, type Role, type TableBlock, type TextBlock } from '../schema/doc.js'
+import { SHARE_TOTAL } from '../shares.js'
 import { shownWords } from '../tie/words.js'
 import type { TextLine, TextLines } from './cut.js'
 
@@ -41,6 +43,10 @@ const INDENT = 600
 
 /** The room above and below a picture, a formula or a diagram in a text, and a table, in ems of the body's size. */
 const FIGURE_ROOM = 0.4
+/** The room between a picture at one side of a text and the words beside it. */
+const BESIDE_ROOM = 400
+/** The paragraphs with a mark or a bar at their left. */
+const MARKED: ReadonlySet<string> = new Set(['li', 'oli', 'todo', 'quote'])
 const TABLE_ROOM = 0.5
 /** A formula's box, with its room inside; a diagram's, and a picture's whose size is not known. */
 const MATH_HEIGHT = 1200
@@ -73,12 +79,12 @@ export function widthOf(word: string): number {
 }
 
 /**
- * The letter each line begins with, for words wrapped at spaces into lines `room` half ems wide, each line break
- * starting a line, and a word longer than a line cut where the line is full.
+ * The letter each line begins with, for words wrapped at spaces into lines `room` half ems wide (each line its own, by
+ * its number, beside a picture), each line break starting a line, and a word longer than a line cut where the line is full.
  */
-export function lineStarts(words: string, room: number): number[] {
-  const perLine = Math.max(1, Math.floor(room))
+export function lineStarts(words: string, room: number | ((line: number) => number)): number[] {
   const starts: number[] = []
+  const holds = (): number => Math.max(1, Math.floor(typeof room === 'number' ? room : room(starts.length - 1)))
   let at = 0
   for (const run of words.split('\n')) {
     starts.push(at)
@@ -86,11 +92,12 @@ export function lineStarts(words: string, room: number): number[] {
     for (const word of run.split(' ')) {
       let width = widthOf(word)
       const gap = used > 0 ? 1 : 0
-      if (used + gap + width <= perLine) used += gap + width
+      if (used + gap + width <= holds()) used += gap + width
       else {
         if (used > 0) starts.push(at)
-        for (let from = at; width > perLine; width -= perLine) {
-          from = letterAfter(words, from, perLine)
+        for (let from = at, full = holds(); width > full; full = holds()) {
+          from = letterAfter(words, from, full)
+          width -= full
           starts.push(from)
         }
         used = width
@@ -114,7 +121,7 @@ function letterAfter(words: string, from: number, width: number): number {
 }
 
 /** How many lines words take (lineStarts). */
-export function lineCount(words: string, room: number): number {
+export function lineCount(words: string, room: number | ((line: number) => number)): number {
   return lineStarts(words, room).length
 }
 
@@ -151,10 +158,25 @@ export function typeAt(block: TextBlock, width: number): { left: number; half: n
   return { left, half, room: (width - left) / half }
 }
 
-/** A picture's height in a text `width` wide: as the editor draws it, its own size at most as wide as the text. */
-function pictureHeight(asset: Asset | undefined, width: number): number {
-  if (!asset?.w || !asset.h) return PICTURE_HEIGHT
-  return (Math.min(width, asset.w * PX) * asset.h) / asset.w
+/** A picture's size in a text `width` wide, as the editor draws it: its share of the text, or its own size at most as wide. */
+function pictureSize(picture: { width?: number | undefined; wrap?: string | undefined }, asset: Asset | undefined, width: number): { w: number; h: number } {
+  const most = (width * (picture.width ?? (picture.wrap === undefined ? SHARE_TOTAL : BESIDE_WIDTH))) / SHARE_TOTAL
+  if (!asset?.w || !asset.h) return { w: most, h: PICTURE_HEIGHT }
+  const w = picture.width === undefined ? Math.min(most, asset.w * PX) : most
+  return { w, h: (w * asset.h) / asset.w }
+}
+
+/** A picture at one side of its text: how much of the text's width it takes, the room beside it included, and down to where. */
+interface AtSide {
+  side: 'left' | 'right'
+  across: number
+  foot: number
+}
+
+/** How the words of a paragraph beside a picture are set: the letter each line begins with, and how far across it begins. */
+export interface SetBeside {
+  starts: number[]
+  left: number[]
 }
 
 /** How wide each column of a table needs to be for its words on one line. */
@@ -182,53 +204,99 @@ export function rowHeights(table: TableBlock, width: number): number[] {
 /**
  * A text box's lines, estimated: each block's from the top of the box, the room between two blocks the larger of the
  * room below the one and above the other, as a browser gives it. Room a block keeps above it is drawn as a gap of its
- * own between the two, so there the three are added: the room below the one, the gap, the room above the other.
+ * own between the two, so there the three are added: the room below the one, the gap, the room above the other. Words
+ * after a picture at one side of the text go beside it down to its foot; what is no words begins below it.
  */
-function estimate(doc: Doc, frame: Frame): TextLine[] {
+function estimate(doc: Doc, frame: Frame): Estimated {
   const out: TextLine[] = []
+  const beside = new Map<Id, SetBeside>()
+  let sides: AtSide[] = []
   const figure = FIGURE_ROOM * BODY.size * PT
   const table = TABLE_ROOM * BODY.size * PT
   const width = frame.w
   // Where the last block ended, and the room below it, unrounded: each line is rounded alone, so that none drifts.
   let y = 0
   let below = 0
-  const place = (block: ChildBlock, above: number, after: number, pieces: readonly Piece[]): void => {
-    let at = y + (block.above ? below + block.above + above : Math.max(below, above))
+  const from = (block: ChildBlock, above: number): number => y + (block.above ? below + block.above + above : Math.max(below, above))
+  const put = (block: ChildBlock, top: number, pieces: readonly Piece[]): number => {
+    let at = top
     for (const piece of pieces) {
       at += piece.gap
       out.push({ block: block.id, top: Math.round(at), bottom: Math.round(at + piece.height) })
       at += piece.height
     }
-    y = at
+    return at
+  }
+  const place = (block: ChildBlock, above: number, after: number, pieces: readonly Piece[], top = Math.max(from(block, above), ...sides.map((one) => one.foot))): void => {
+    y = put(block, top, pieces)
     below = after
   }
+  /** How much of the text's width the pictures at one side take at a height. */
+  const taken = (side: AtSide['side'], at: number): number => sides.reduce((most, one) => (one.side === side && one.foot > at ? Math.max(most, one.across) : most), 0)
   for (const id of frame.kids) {
     const block = doc.block.get(id)
     if (!block || !('parent' in block)) continue
     if (block.type === 'text') {
       const type = typeOf(block)
       const em = type.size * PT
-      place(block, type.above * em, type.below * em, lines(lineCount(shownWords(block), typeAt(block, width).room), em * type.line))
+      const top = from(block, type.above * em)
+      sides = sides.filter((one) => one.foot > top)
+      const { left, half, room } = typeAt(block, width)
+      let count: number
+      if (sides.length === 0) count = lineCount(shownWords(block), room)
+      else {
+        // Beside a picture down to its foot; a line with a mark or a bar at its left keeps it, all of it beside.
+        const at = (line: number): number => top + (MARKED.has(block.role) && taken('left', top) > 0 ? 0 : line * em * type.line)
+        const starts = lineStarts(shownWords(block), (line) => room - (taken('left', at(line)) + taken('right', at(line))) / half)
+        beside.set(id, { starts, left: starts.map((_, line) => left + taken('left', at(line))) })
+        count = starts.length
+      }
+      place(block, 0, type.below * em, lines(count, em * type.line), top)
     } else if (block.type === 'image') {
-      place(block, figure, figure, [{ gap: 0, height: pictureHeight(doc.asset[block.asset], width) }, ...captionOf(wordsOf(block.caption ?? ''), width)])
+      const size = pictureSize(block, doc.asset[block.asset], width)
+      const pieces = [{ gap: 0, height: size.h }, ...captionOf(wordsOf(block.caption ?? ''), block.wrap === undefined ? width : size.w)]
+      if (block.wrap === undefined) place(block, figure, figure, pieces)
+      else {
+        // At one side: below the last on that side, and below one across from it that leaves it too little room.
+        if (block.above) {
+          y += below + block.above
+          below = 0
+        }
+        const side = block.wrap
+        const across = size.w + BESIDE_ROOM
+        const top = Math.max(y + below, ...sides.filter((one) => one.side === side || one.across + across > width).map((one) => one.foot)) + figure
+        sides.push({ side, across, foot: put(block, top, pieces) + figure })
+      }
     } else if (block.type === 'math' || block.type === 'diagram') {
       place(block, figure, figure, [{ gap: 0, height: block.type === 'math' ? MATH_HEIGHT : DIAGRAM_HEIGHT }])
     } else if (block.type === 'table') {
       place(block, table, table, [...rowHeights(block, width).map((height) => ({ gap: 0, height })), ...captionOf(wordsOf(block.caption ?? ''), width)])
     }
   }
-  return out
+  return { lines: out, beside }
+}
+
+/** A text box's lines, estimated, and how the words of its paragraphs beside pictures are set. */
+export interface Estimated {
+  lines: TextLine[]
+  beside: ReadonlyMap<Id, SetBeside>
+}
+
+/** A note's text boxes, estimated from their words, each once. */
+export function estimated(doc: Doc): (frame: Frame) => Estimated {
+  const made = new Map<Frame, Estimated>()
+  return (frame) => {
+    let text = made.get(frame)
+    if (!text) {
+      text = estimate(doc, frame)
+      made.set(frame, text)
+    }
+    return text
+  }
 }
 
 /** The lines of a note's text boxes, estimated from their words: for working out its pages where nothing draws it. */
 export function estimatedLines(doc: Doc): TextLines {
-  const made = new Map<Frame, TextLine[]>()
-  return (frame) => {
-    let lines = made.get(frame)
-    if (!lines) {
-      lines = estimate(doc, frame)
-      made.set(frame, lines)
-    }
-    return lines
-  }
+  const texts = estimated(doc)
+  return (frame) => texts(frame).lines
 }

@@ -20,10 +20,10 @@ const formula = (id: string, y: number, h: number): Block => ({ id, r: 0, type: 
 const pageBreak = (id: string, y: number, more: Record<string, unknown> = {}): Block => ({ id, r: 0, type: 'break', page: 'p1', x: 0, y, w: 21000, h: 0, ...more }) as Block
 
 /** A note of these pages and blocks, each placed block listed on its page in the order given. */
-function note(pages: SizedPage[], blocks: readonly Block[]): Doc {
+function note(pages: SizedPage[], blocks: readonly Block[], asset: Record<string, unknown> = {}): Doc {
   const page = Object.fromEntries(pages.map((one) => [one.id, { ...one, free: [] as string[] }]))
   for (const block of blocks) if ('page' in block) page[block.page]!.free.push(block.id)
-  return validateDoc({ v: SCHEMA_VERSION, id: 'd1', title: 'Waves', rev: 7, pages: pages.map((one) => one.id), page, block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset: {}, rules: [] })
+  return validateDoc({ v: SCHEMA_VERSION, id: 'd1', title: 'Waves', rev: 7, pages: pages.map((one) => one.id), page, block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset, rules: [] })
 }
 
 /** A note of one long page, of A4 unless said otherwise, holding these blocks. */
@@ -138,6 +138,24 @@ describe('the pages of a long note', () => {
     // Fifty rows from 262 mm make a table taller than a page: page 1 ends between two of its rows, at 274 mm.
     const tall = long([frame('f', 'p1', 26200, ['t']), table(50)])
     expect(bands(cutPages(tall, stacked(tall, { t: 50 })))[0]).toEqual([0, 27400])
+  })
+
+  it('moves a picture with words beside it whole, the lines beside it with it, and goes on between the lines below it', () => {
+    const picture = { id: 'i', r: 0, type: 'image', parent: 'f', asset: 'ab12', wrap: 'left' } as Block
+    const doc = note([{ id: 'p1', ...A4, bg: 'blank', free: [], long: true }], [frame('f', 'p1', 2000, ['a', 'i', 'b', 'c']), text('a', 'f'), picture, text('b', 'f'), text('c', 'f')], { ab12: { mime: 'image/png', w: 100, h: 100, bytes: 10 } })
+    /** The line above to 256 mm, a picture from there `tall` high, and beside it from its top ten lines of 6 mm, then one of another. */
+    const drawn =
+      (tall: number): TextLines =>
+      () => [
+        { block: 'a', top: 23000, bottom: 23600 },
+        { block: 'i', top: 23600, bottom: 23600 + tall },
+        ...Array.from({ length: 10 }, (_, i) => ({ block: 'b', top: 23600 + i * LINE, bottom: 23600 + (i + 1) * LINE })),
+        { block: 'c', top: 29600, bottom: 30200 },
+      ]
+    // 20 mm of picture ends at 276 mm: page 1 keeps it, and the lines below it go on to the next page.
+    expect(bands(cutPages(doc, drawn(1800)))[0]).toEqual([0, 25600 + 3 * LINE])
+    // 30 mm would lie across 277 mm: it goes with the lines beside it, and nothing of them stays.
+    expect(bands(cutPages(doc, drawn(3000)))[0]).toEqual([0, 25600])
   })
 
   it('ends a page at a break, the pages after it on the break’s paper', () => {

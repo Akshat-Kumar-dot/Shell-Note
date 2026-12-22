@@ -74,6 +74,46 @@ describe('a text’s lines, estimated', () => {
     expect(caption).toMatchObject({ block: 'i', top: Math.round(room + 12750 + 150) })
   })
 
+  it('sets words beside a picture at one side of the text down to its foot, and what is no words below it', () => {
+    // A square picture 40 % of 170 mm across: 68 mm, and 4 mm beside it, leaving 98 mm for the words. Body letters are
+    // 1.94 mm wide, so 50 fit on a line beside it and 87 on one below.
+    const assets = { ab12: { mime: 'image/png', w: 800, h: 800, bytes: 1000 } }
+    const word = 'abcd '
+    const beside = (wrap: string, more: Record<string, unknown>[] = []) => textOf([paragraph('a', 'Above.'), { id: 'i', type: 'image', asset: 'ab12', width: 400, wrap }, paragraph('b', word.repeat(200)), ...more], assets)
+    for (const wrap of ['left', 'right']) {
+      const { doc, box } = beside(wrap)
+      const all = estimatedLines(doc)(box)
+      const [above, picture, first] = all
+      expect(picture!.bottom - picture!.top).toBe(6800)
+      // The words begin where they would with no picture, beside it: below the line above, not below the picture.
+      expect(first!.top).toBe(Math.round(above!.bottom + 0.35 * BODY))
+      const lines = all.filter((line) => line.block === 'b')
+      const foot = picture!.bottom + 0.4 * BODY
+      const narrow = lines.filter((line) => line.top < foot).length
+      expect(narrow).toBe(13)
+      // 10 words to a line beside it, 17 to a line below: 130 there and 70 in 5 lines below.
+      expect(lines).toHaveLength(13 + 5)
+    }
+    // A table begins below the picture, however short the words beside it.
+    const { doc, box } = textOf([{ id: 'i', type: 'image', asset: 'ab12', width: 400, wrap: 'left' }, paragraph('b', 'Short.'), { id: 't', type: 'table', rows: [['One']] }], assets)
+    const [picture, words, row] = estimatedLines(doc)(box)
+    expect(words!.top).toBe(0)
+    expect(row!.top).toBe(Math.round(picture!.bottom + 0.4 * BODY))
+  })
+
+  it('puts two pictures at one side one below the other, and one at each side level', () => {
+    const assets = { ab12: { mime: 'image/png', w: 800, h: 800, bytes: 1000 } }
+    const pair = (wraps: string[]) => {
+      const { doc, box } = textOf([...wraps.map((wrap, i) => ({ id: `i${i}`, type: 'image', asset: 'ab12', width: 300, wrap })), paragraph('b', 'Words.')], assets)
+      return estimatedLines(doc)(box)
+    }
+    const [one, two, words] = pair(['left', 'left'])
+    expect(two!.top).toBeGreaterThan(one!.bottom)
+    expect(words!.top).toBe(0)
+    const [left, right] = pair(['left', 'right'])
+    expect(right!.top).toBe(left!.top)
+  })
+
   it('sets each row of a table as tall as its tallest cell', () => {
     // Two columns of 85 mm, less 3 mm at the sides of each cell: 60 letters take two lines there.
     const { doc, box } = textOf([{ id: 't', type: 'table', rows: [['One', 'Two'], ['a'.repeat(60), 'b']] }])
