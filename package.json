@@ -35,6 +35,7 @@
     "desktop:smoke": "node apps/desktop/run.mjs smoke",
     "desktop:e2e": "node apps/desktop/run.mjs e2e",
     "desktop:apps": "node apps/desktop/run.mjs apps",
+    "desktop:update": "node apps/desktop/run.mjs update",
     "companion": "node apps/vscode-companion/pack.mjs",
     "licences:rust": "node scripts/licences-rust.mjs",
     "mcp:build": "vite build apps/mcp-server"

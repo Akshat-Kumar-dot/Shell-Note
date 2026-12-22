@@ -9,6 +9,7 @@
 //                             lockfile alone: what the release workflow runs (.github/workflows/release.yml)
 //   node run.mjs smoke        opens the check copy and checks it works (smoke.mjs)
 //   node run.mjs apps         other programs on a panel, in the check copy (apps-check.mjs)
+//   node run.mjs update       an update from start to finish, in the check copy (update-check.mjs)
 //   node run.mjs e2e [args]   the browser tests inside the check copy (apps/web/e2e/fixtures.ts); args go to Playwright
 //   node run.mjs web-dev    Tauri's beforeDevCommand: the web app's dev server on port 5194
 //   node run.mjs web-build  Tauri's beforeBuildCommand: the web app built into apps/web/dist-desktop
@@ -34,10 +35,13 @@ const command = process.argv[2]
  * from the environment (a debugging port for the web view, a window's size, a folder for the library: the `checks`
  * feature in src-tauri/Cargo.toml). The copy people run reads none of them, so the checks cannot run on it.
  */
-const forChecks = ['build-check', 'smoke', 'apps', 'e2e'].includes(command)
+const forChecks = ['build-check', 'smoke', 'apps', 'update', 'e2e'].includes(command)
 const target = process.env.SHELLNOTE_TARGET ?? (forChecks ? 'check' : undefined)
 const targetDir = target ? join(here, 'src-tauri/target', target) : join(here, 'src-tauri/target')
 const exe = join(targetDir, 'release/shellnote.exe')
+
+/** The check copy may look for an update on a server of this computer, which has no HTTPS (update-check.mjs); the copy people run never may. */
+const FROM_THIS_COMPUTER = JSON.stringify({ plugins: { updater: { dangerousInsecureTransportProtocol: true } } })
 
 /** The environment with cargo on the PATH, the build's own folder, and where the built app is. */
 function withCargo() {
@@ -72,7 +76,7 @@ if (command === 'dev') {
   node(join(root, 'scripts/licences-rust.mjs'), [], withCargo())
   // The program alone, with no installer: `release` makes that. A copy in a folder of its own is a check copy, with
   // the checks' switches; the copy people run has none.
-  tauri(['build', '--no-bundle', ...(target ? ['--features', 'checks'] : []), ...process.argv.slice(3)])
+  tauri(['build', '--no-bundle', ...(target ? ['--features', 'checks', '--config', FROM_THIS_COMPUTER] : []), ...process.argv.slice(3)])
 } else if (command === 'release') {
   node(join(root, 'scripts/licences-rust.mjs'), [], withCargo())
   // The installer for the person alone (no administrator), as tauri.conf.json sets it; `--locked` makes cargo stop
@@ -81,6 +85,9 @@ if (command === 'dev') {
 } else if (command === 'apps') {
   needCheckCopy()
   node(join(here, 'apps-check.mjs'), process.argv.slice(3), withCargo())
+} else if (command === 'update') {
+  needCheckCopy()
+  node(join(here, 'update-check.mjs'), process.argv.slice(3), withCargo())
 } else if (command === 'smoke') {
   needCheckCopy()
   node(join(here, 'smoke.mjs'), process.argv.slice(3), withCargo())
@@ -105,6 +112,6 @@ if (command === 'dev') {
   mkdirSync(join(OUT, 'licences'), { recursive: true })
   cpSync(join(here, 'licences/third-party-rust.txt'), join(OUT, 'licences/third-party-rust.txt'))
 } else {
-  console.error('Use: node run.mjs dev | build | build-check | release | smoke | apps | e2e | web-dev | web-build')
+  console.error('Use: node run.mjs dev | build | build-check | release | smoke | apps | update | e2e | web-dev | web-build')
   process.exit(1)
 }
