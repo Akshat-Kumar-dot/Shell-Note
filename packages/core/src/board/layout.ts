@@ -335,7 +335,10 @@ const clear = (box: Box, others: readonly Box[], gap = 300): boolean => others.e
  * 0, 0.
  */
 export function emptySpot(doc: Doc, pageId: Id, size: Size, near?: { x: number; y: number }): { x: number; y: number } {
-  const others = boxesOn(doc, pageId)
+  return spotAmong(boxesOn(doc, pageId), size, near)
+}
+
+function spotAmong(others: readonly Box[], size: Size, near?: { x: number; y: number }): { x: number; y: number } {
   const wanted = near ? { x: Math.round(near.x - size.w / 2), y: Math.round(near.y - size.h / 2) } : undefined
   if (others.length === 0) return wanted ?? { x: 0, y: 0 }
   if (wanted && clear({ ...wanted, ...size }, others, CHART_GAP / 2)) return wanted
@@ -343,6 +346,97 @@ export function emptySpot(doc: Doc, pageId: Id, size: Size, near?: { x: number; 
   const top = Math.min(...others.map((o) => o.y))
   return { x: right + CHART_GAP, y: wanted?.y ?? top }
 }
+
+/** Steps joined by links among themselves, either way, directly or not: each group in the order given. */
+function groupsOf<T extends { key: string }>(nodes: readonly T[], links: readonly { from: string; to: string }[]): T[][] {
+  const mates = new Map<string, string[]>(nodes.map((node) => [node.key, []]))
+  for (const { from, to } of links) {
+    if (!mates.has(from) || !mates.has(to)) continue
+    mates.get(from)!.push(to)
+    mates.get(to)!.push(from)
+  }
+  const group = new Map<string, number>()
+  let count = 0
+  for (const { key } of nodes) {
+    if (group.has(key)) continue
+    const todo = [key]
+    group.set(key, count)
+    while (todo.length > 0) {
+      for (const other of mates.get(todo.pop()!)!) {
+        if (group.has(other)) continue
+        group.set(other, count)
+        todo.push(other)
+      }
+    }
+    count++
+  }
+  const out: T[][] = Array.from({ length: count }, () => [])
+  for (const node of nodes) out[group.get(node.key)!]!.push(node)
+  return out
+}
+
+/**
+ * Places for steps new to a board, by their ids: those joined to each other laid out as a chart of their own, after the
+ * step there that leads to one of them, beside where it leads already; or before the one they lead to. Joined to nothing
+ * there, they go where there is room, near `near`, or at `corner` on a board with nothing left on it. The steps there
+ * (`there`, where each is to be) stay where they are, and nothing new lies on anything; what is `going` is not in the way.
+ */
+export function placeNew(
+  doc: Doc,
+  pageId: Id,
+  nodes: readonly ({ key: Id } & Size)[],
+  links: readonly { from: Id; to: Id }[],
+  flow: Flow,
+  there: ReadonlyMap<Id, Box>,
+  going: ReadonlySet<Id>,
+  { near, corner }: { near?: { x: number; y: number }; corner?: { x: number; y: number } } = {},
+): Map<Id, Box> {
+  const out = new Map<Id, Box>()
+  if (nodes.length === 0) return out
+  const { start, end, centre, deep, broad, box, aside } = axes(flow)
+  const except = new Set([...there.keys(), ...going, ...nodes.map((node) => node.key)])
+  // The ink on a step goes with it, so it is no more in the way than the step is.
+  for (const id of [...except]) for (const ink of doc.block.has(id) ? inkOn(doc.block, id) : []) except.add(ink)
+  const others = [...boxesOn(doc, pageId, except), ...there.values()]
+  const at = new Map(there)
+  for (const group of groupsOf(nodes, links)) {
+    const inside = new Set(group.map((node) => node.key))
+    const laid = layoutChart(group, links.filter((link) => inside.has(link.from) && inside.has(link.to)), flow)
+    const whole = { w: Math.max(...[...laid.values()].map((each) => each.x + each.w)), h: Math.max(...[...laid.values()].map((each) => each.y + each.h)) }
+    const into = links.find((link) => at.has(link.from) && inside.has(link.to))
+    const onto = into ? undefined : links.find((link) => inside.has(link.from) && at.has(link.to))
+    let by: { x: number; y: number }
+    if (into) {
+      const from = at.get(into.from)!
+      const first = laid.get(into.to)!
+      const beside = links.flatMap((link) => (link.from === into.from && at.has(link.to) ? [at.get(link.to)!] : [])).filter((each) => start(each) >= end(from) - NEAR)
+      const level = beside.length > 0 ? Math.min(...beside.map(start)) : end(from) + GAP_ALONG
+      const across = beside.length > 0 ? Math.max(...beside.map((each) => centre(each) + broad(each) / 2)) + GAP_ACROSS + broad(first) / 2 : centre(from)
+      const spot = box(level, across, first)
+      by = { x: spot.x - first.x, y: spot.y - first.y }
+    } else if (onto) {
+      const next = at.get(onto.to)!
+      const last = laid.get(onto.from)!
+      const spot = box(start(next) - GAP_ALONG - deep(last), centre(next), last)
+      by = { x: spot.x - last.x, y: spot.y - last.y }
+    } else by = others.length === 0 && corner ? corner : spotAmong(others, whole, near)
+    const { dx, dy } = aside(GAP_ACROSS)
+    const boxes = [...laid].map(([key, each]) => [key, { ...each, x: each.x + by.x, y: each.y + by.y }] as const)
+    const shifted = (tries: number): (readonly [Id, Box])[] => boxes.map(([key, each]) => [key, { ...each, x: each.x + dx * tries, y: each.y + dy * tries }] as const)
+    let tries = 0
+    while (tries < TRIES && !shifted(tries).every(([, each]) => clear(each, others))) tries++
+    // Nowhere aside: past everything there.
+    const settled = tries < TRIES ? shifted(tries) : placedAt([...laid], spotAmong(others, whole))
+    for (const [key, each] of settled) {
+      out.set(key, each)
+      at.set(key, each)
+      others.push(each)
+    }
+  }
+  return out
+}
+
+const placedAt = (boxes: readonly (readonly [Id, Box])[], by: { x: number; y: number }): (readonly [Id, Box])[] => boxes.map(([key, each]) => [key, { ...each, x: each.x + by.x, y: each.y + by.y }] as const)
 
 /** A link as a node keeps it, from one a chart read. */
 const linkOf = (to: Id, link: { label?: string | undefined; line?: 'dotted' | 'thick' | undefined; head?: 'none' | undefined }): Link => ({
