@@ -1,5 +1,5 @@
 // A table's sizes, as in Word: a row's lower line dragged for its height, and a double click there for as tall as its
-// words again; each one undo step, kept in the note, and drawn the same without an editor and in print.
+// words again; an outer edge dragged for its outer column alone; each one undo step, kept in the note, and drawn the same without an editor and in print.
 import { expect, test, type Page } from './fixtures.js'
 
 type Table = { id: string; parent: string; rows: string[][]; cols?: number[]; width?: number; left?: number; heights?: number[]; look?: string }
@@ -26,6 +26,9 @@ async function start(page: Page, rows: string[][], more: Record<string, unknown>
 type Box = { x: number; y: number; width: number; height: number }
 const box = async (page: Page, selector: string): Promise<Box> => (await page.locator(selector).first().boundingBox())!
 const row = (n: number): string => `.ProseMirror .nw-grid tr:nth-child(${n})`
+
+/** The same width on the screen, to a pixel or two: shares are whole thousandths. */
+const near = (width: number, wanted: number): void => expect(Math.abs(width - wanted)).toBeLessThan(2)
 
 async function drag(page: Page, from: { x: number; y: number }, by: { x?: number; y?: number }): Promise<void> {
   await page.mouse.move(from.x, from.y)
@@ -97,6 +100,52 @@ test("a row's lower line drags its height, never below its words; a double click
   await page.getByText('Ann').click()
   await page.keyboard.type('a')
   await expect.poll(async () => (await table(page)).rows[1]![0]).toMatch(/a/u)
+})
+
+test('an outer edge changes its outer column alone, the other side staying where it is; the corner changes them all', async ({ page }) => {
+  await start(page, [['One', 'Two', 'Three'], ['a', 'b', 'c']])
+  const cell = (n: number): string => `${row(1)} > :nth-child(${n})`
+  const across = (await box(page, '.nw-grid')).width
+  const before = [await box(page, cell(1)), await box(page, cell(2)), await box(page, cell(3))]
+  const edge = async (side: 'left' | 'right'): Promise<{ x: number; y: number }> => {
+    const at = await box(page, `.nw-col-border[data-edge="${side}"]`)
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+  }
+
+  await drag(page, await edge('right'), { x: -across / 5 })
+  await expect.poll(async () => (await table(page)).width).toBe(800)
+  expect((await table(page)).left).toBeUndefined()
+  near((await box(page, cell(3))).width, before[2]!.width - across / 5)
+  for (const n of [0, 1]) near((await box(page, cell(n + 1))).width, before[n]!.width)
+
+  const right = await box(page, '.nw-grid')
+  await drag(page, await edge('left'), { x: across / 10 })
+  await expect.poll(async () => (await table(page)).left).toBe(100)
+  expect((await table(page)).width).toBe(700)
+  const now = await box(page, '.nw-grid')
+  expect(now.x + now.width).toBeCloseTo(right.x + right.width, 0)
+  near((await box(page, cell(1))).width, before[0]!.width - across / 10)
+  near((await box(page, cell(2))).width, before[1]!.width)
+  expect((await table(page)).cols!.reduce((sum, share) => sum + share, 0)).toBe(1000)
+
+  // Out past the text's edges it stops; one undo step each.
+  await drag(page, await edge('left'), { x: -across })
+  await expect.poll(async () => (await table(page)).left).toBeUndefined()
+  expect((await table(page)).width).toBe(800)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await table(page)).left).toBe(100)
+
+  // The corner: all of them, no further than the text's right edge.
+  await page.locator(cell(2)).hover()
+  const corner = await box(page, '.nw-table-corner')
+  await drag(page, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: across })
+  await expect.poll(async () => (await table(page)).width).toBe(900)
+  const wide = await box(page, cell(2))
+  near(wide.width, (before[1]!.width * 9) / 7)
+
+  await page.locator('.ProseMirror').first().click({ position: { x: 5, y: 5 } })
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
+  await expect.poll(async () => { const { width, left, cols } = await table(page); return { width, left, cols } }).toEqual({ width: undefined, left: undefined, cols: undefined })
 })
 
 test('a table prints as wide, in the columns, the rows and the look it has on the screen', async ({ page }) => {

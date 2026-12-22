@@ -1,10 +1,10 @@
 // A table in a frame, drawn as Word draws one (Stage 3a): its columns at the
 // widths they were given, as wide as it was made, in its look; and the handles
 // that change it: ⊕ at its top left corner to choose or move it, each border
-// between two columns to drag, each row's lower line for its height, and the
-// bottom right corner for its width. A
-// drag shows the new sizes at once and hands them to the editor on release,
-// so each is one undo step. Widths are shares in thousandths (core's cols and
+// between two columns to drag, its left and right edges for the outer columns,
+// each row's lower line for its height, and the bottom right corner for its
+// width, every column with it. A drag shows the new sizes at once and hands
+// them to the editor on release, so each is one undo step. Widths are shares in thousandths (core's cols and
 // width): a cell keeps its column's share as prosemirror-tables' colwidth, so
 // columns added or taken away keep the others' widths.
 import { columnShares, equalShares, MAX_ROW_HEIGHT, SHARE_TOTAL } from '@shellnote/core'
@@ -29,6 +29,31 @@ export function columnWidths(table: PMNode): number[] | undefined {
     widths.push(colwidth?.[c - map.colCount(pos)] ?? null)
   }
   return widths.some((width) => width !== null) ? columnShares(widths) : undefined
+}
+
+/** The narrowest an outer column can be dragged to by the table's edge, as a share of the frame's width. */
+const MIN_OUTER = 40
+
+/** A table's sizes: its columns' shares of its width, and its width and the room at its left as shares of the frame's. */
+export interface TableSize {
+  shares: readonly number[]
+  width: number
+  left: number
+}
+
+/**
+ * A table whose left or right edge was dragged `by`, in thousandths of its frame's width (to the right when positive):
+ * the outer column there gets wider or narrower, and the others stay as wide as they were, as does the other edge.
+ */
+export function edgeDragged({ shares, width, left }: TableSize, edge: 'left' | 'right', by: number): TableSize {
+  const columns = shares.map((share) => (share * width) / SHARE_TOTAL)
+  const outer = edge === 'left' ? 0 : columns.length - 1
+  const least = Math.max(Math.min(columns[outer]!, MIN_OUTER) - columns[outer]!, MIN_WIDTH - width)
+  const most = edge === 'left' ? left : SHARE_TOTAL - left - width
+  const more = Math.round(Math.min(most, Math.max(least, edge === 'left' ? -by : by)))
+  if (more === 0) return { shares, width, left }
+  columns[outer]! += more
+  return { shares: columnShares(columns), width: width + more, left: edge === 'left' ? left - more : left }
 }
 
 /** The shares a table is drawn with: its own, or equal ones. */
@@ -101,6 +126,8 @@ export class TableView implements NodeView {
   readonly #getPos: () => number | undefined
   readonly #colgroup: HTMLElement
   readonly #borders: HTMLElement
+  /** The borders between columns; the two edges lie after them. */
+  readonly #between: HTMLElement
 
   constructor(node: PMNode, view: EditorView, getPos: () => number | undefined, onHandle?: (id: string, event: PointerEvent) => void) {
     this.#node = node
@@ -115,6 +142,8 @@ export class TableView implements NodeView {
     const handle = part('nw-table-handle', { role: 'button', 'aria-label': 'Choose or move the table', title: 'Click to choose the table, drag to move it' })
     handle.innerHTML = MOVE_ICON
     this.#borders = part('nw-col-borders')
+    this.#between = part('nw-col-between')
+    this.#borders.append(this.#between, ...(['left', 'right'] as const).map((edge) => part('nw-col-border', { 'data-edge': edge, title: `Drag to change the ${edge === 'left' ? 'first' : 'last'} column’s width` })))
     const corner = part('nw-table-corner', { title: "Drag to change the table's width" })
     this.dom.append(table, handle, this.#borders, corner)
     handle.addEventListener('pointerdown', (event) => {
@@ -159,11 +188,19 @@ export class TableView implements NodeView {
     return [...this.contentDOM.children].indexOf(row)
   }
 
+  #size(): TableSize {
+    const { width, left } = this.#node.attrs as { width: number | null; left: number | null }
+    return { shares: sharesOf(this.#node), width: width ?? SHARE_TOTAL, left: left ?? 0 }
+  }
+
+  #showSize({ shares, width, left }: TableSize): void {
+    this.#show(shares)
+    this.dom.style.width = percent(width)
+    this.dom.style.marginLeft = left === 0 ? '' : percent(left)
+  }
+
   #draw(): void {
-    this.#show(sharesOf(this.#node))
-    const width = this.#node.attrs.width as number | null
-    this.dom.style.width = percent(width ?? SHARE_TOTAL)
-    this.dom.style.marginLeft = this.#node.attrs.left === null ? '' : percent(this.#node.attrs.left as number)
+    this.#showSize(this.#size())
     this.dom.dataset.look = (this.#node.attrs.look as string | null) ?? 'grid'
   }
 
@@ -174,9 +211,9 @@ export class TableView implements NodeView {
     while (cols.length < shares.length) this.#colgroup.append(document.createElement('col'))
     shares.forEach((share, i) => ((cols[i] as HTMLElement).style.width = percent(share)))
     const lefts = edges(shares).slice(1)
-    const borders = this.#borders.children
+    const borders = this.#between.children
     while (borders.length > lefts.length) borders[borders.length - 1]!.remove()
-    while (borders.length < lefts.length) this.#borders.append(part('nw-col-border', { title: 'Drag to change the columns’ widths' }))
+    while (borders.length < lefts.length) this.#between.append(part('nw-col-border', { title: 'Drag to change the columns’ widths' }))
     lefts.forEach((left, i) => {
       const border = borders[i] as HTMLElement
       border.dataset.col = String(i)
@@ -188,6 +225,7 @@ export class TableView implements NodeView {
     const border = down.target instanceof Element ? down.target.closest<HTMLElement>('.nw-col-border') : null
     if (!border || down.button !== 0) return
     down.preventDefault()
+    if (border.dataset.edge !== undefined) return this.#dragEdge(down, border, border.dataset.edge as 'left' | 'right')
     const col = Number(border.dataset.col)
     const start = sharesOf(this.#node)
     const pair = start[col]! + start[col + 1]!
@@ -206,6 +244,27 @@ export class TableView implements NodeView {
       (done) => {
         delete this.dom.dataset.resizing
         if (done && shares !== start) this.#setShares(shares)
+        else this.#draw()
+      },
+    )
+  }
+
+  #dragEdge(down: PointerEvent, handle: HTMLElement, edge: 'left' | 'right'): void {
+    const across = this.dom.parentElement?.getBoundingClientRect().width
+    if (!across) return
+    const start = this.#size()
+    let size = start
+    this.dom.dataset.resizing = ''
+    this.#track(
+      handle,
+      down,
+      (event) => {
+        size = edgeDragged(start, edge, ((event.clientX - down.clientX) / across) * SHARE_TOTAL)
+        this.#showSize(size)
+      },
+      (done) => {
+        delete this.dom.dataset.resizing
+        if (done && size.width !== start.width) this.#setShares(size.shares, size)
         else this.#draw()
       },
     )
@@ -254,14 +313,14 @@ export class TableView implements NodeView {
     const frame = this.dom.parentElement?.getBoundingClientRect()
     if (!frame) return
     const left = this.dom.getBoundingClientRect().left
-    const before = (this.#node.attrs.width as number | null) ?? SHARE_TOTAL
+    const { width: before, left: room } = this.#size()
     let width = before
     this.dom.dataset.resizing = ''
     this.#track(
       corner,
       down,
       (event) => {
-        width = Math.min(SHARE_TOTAL, Math.max(MIN_WIDTH, Math.round(((event.clientX - left) / frame.width) * SHARE_TOTAL)))
+        width = Math.min(SHARE_TOTAL - room, Math.max(MIN_WIDTH, Math.round(((event.clientX - left) / frame.width) * SHARE_TOTAL)))
         this.dom.style.width = percent(width)
       },
       (done) => {
@@ -288,13 +347,14 @@ export class TableView implements NodeView {
     handle.addEventListener('pointercancel', finish)
   }
 
-  /** Give every cell its column's new share, in one transaction: one undo step. */
-  #setShares(shares: readonly number[]): void {
+  /** Give every cell its column's new share, and the table its new width and place, in one transaction: one undo step. */
+  #setShares(shares: readonly number[], size?: TableSize): void {
     const pos = this.#getPos()
     if (pos === undefined) return
     const table = this.#node
     const map = TableMap.get(table)
     const tr = this.#view.state.tr
+    if (size) tr.setNodeMarkup(pos, undefined, { ...table.attrs, width: size.width === SHARE_TOTAL ? null : size.width, left: size.left === 0 ? null : size.left })
     for (const cellPos of new Set(map.map)) {
       const cell = table.nodeAt(cellPos)!
       const from = map.colCount(cellPos)

@@ -1146,6 +1146,12 @@ body > div[id^='dnw-diagram-'] {
   pointer-events: auto;
   cursor: col-resize;
 }
+.nw-col-border[data-edge='left'] {
+  left: 0;
+}
+.nw-col-border[data-edge='right'] {
+  left: 100%;
+}
 .nw-col-border:hover,
 .nw-grid[data-resizing] .nw-col-border:active {
   background: linear-gradient(to right, transparent calc(50% - 1px), #1f5fbf calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
