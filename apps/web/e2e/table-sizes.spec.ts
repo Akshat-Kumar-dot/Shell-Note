@@ -223,6 +223,62 @@ test('fitted to words that are too many for one line, a table is as wide as its 
   expect(await page.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.ProseMirror .nw-grid td')!); return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size })).toBe(1)
 })
 
+test('a small + at the end of a line puts a row or a column there, and shows only near it', async ({ page }) => {
+  await start(page, [['One', 'Two'], ['a', 'b']], { heights: [0, 1500] })
+  const plus = page.locator('.ProseMirror .nw-grid [data-plus]')
+  await expect(plus).toHaveCount(0)
+  // In the middle of a row there is none; at the left end of its lower line there is.
+  const first = await box(page, row(1))
+  await page.mouse.move(first.x + 60, first.y + first.height)
+  await expect(plus).toHaveCount(0)
+  await page.mouse.move(first.x + 4, first.y + first.height - 2)
+  await expect(plus).toHaveCount(1)
+  await page.mouse.move(first.x - 13, first.y + first.height, { steps: 4 })
+  await expect(plus).toHaveCount(1)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(async () => (await table(page)).rows).toEqual([['One', 'Two'], ['', ''], ['a', 'b']])
+  // The caret is in it, to type at once.
+  await page.keyboard.type('new')
+  await expect.poll(async () => (await table(page)).rows[1]).toEqual(['new', ''])
+
+  // Under the last row: one as tall as that.
+  const last = await box(page, row(3))
+  await page.mouse.move(last.x - 13, last.y + last.height)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(async () => (await table(page)).rows).toHaveLength(4)
+  // A step of its own to undo, though the words before it were typed only a moment ago.
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await table(page)).rows).toEqual([['One', 'Two'], ['new', ''], ['a', 'b']])
+  await page.keyboard.press('Control+y')
+  await expect.poll(async () => (await table(page)).rows).toHaveLength(4)
+  expect((await table(page)).heights).toEqual([0, 0, 1500, 1500])
+
+  // Above a border between two columns, and after the last.
+  const between = await box(page, '.nw-col-border[data-col="0"]')
+  await page.mouse.move(between.x + between.width / 2, between.y + 40)
+  await expect(plus).toHaveCount(0)
+  await page.mouse.move(between.x + between.width / 2, between.y - 13, { steps: 4 })
+  await expect(plus).toHaveCount(1)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(async () => (await table(page)).rows[0]).toEqual(['One', '', 'Two'])
+  await page.keyboard.type('mid')
+  await expect.poll(async () => (await table(page)).rows[0]).toEqual(['One', 'mid', 'Two'])
+  const edge = await box(page, '.nw-col-border[data-edge="right"]')
+  await page.mouse.move(edge.x + edge.width / 2, edge.y - 13)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(async () => (await table(page)).rows[0]).toEqual(['One', 'mid', 'Two', ''])
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await table(page)).rows[0]).toEqual(['One', 'mid', 'Two'])
+  // A click beside the table, away from its lines, puts no row in.
+  const { rows } = await table(page)
+  await page.mouse.click(first.x - 13, first.y + first.height / 2 - 2)
+  expect((await table(page)).rows).toEqual(rows)
+})
+
 test('a table prints as wide, in the columns, the rows and the look it has on the screen', async ({ page }) => {
   await start(page, [['Name', 'Signed'], ['Ann', '']], { cols: [250, 750], width: 600, left: 300, heights: [0, 2000], look: 'banded' })
   const shown = await page.evaluate(() => {

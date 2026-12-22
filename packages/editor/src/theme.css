@@ -1188,6 +1188,38 @@ body > div[id^='dnw-diagram-'] {
     cursor: row-resize;
   }
 }
+/* A small + where a line begins, left of the table or above it: a row or a column there. The place it shows in is always
+   there for the mouse to come to; the + itself only once the mouse is near (frame/tableView.ts). */
+@media (hover: hover) {
+  .ProseMirror .nw-grid tr > :first-child::before,
+  .nw-frame .nw-col-border:not([data-edge='left'])::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    box-sizing: border-box;
+    width: calc(18px / var(--nw-zoom, 1));
+    height: calc(18px / var(--nw-zoom, 1));
+    border: calc(2px / var(--nw-zoom, 1)) solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .ProseMirror .nw-grid tr > :first-child::before {
+    left: calc(-22px / var(--nw-zoom, 1));
+    bottom: calc(-9px / var(--nw-zoom, 1));
+  }
+  .nw-frame .nw-col-border:not([data-edge='left'])::before {
+    left: calc(50% - 9px / var(--nw-zoom, 1));
+    top: calc(-22px / var(--nw-zoom, 1));
+  }
+  .ProseMirror .nw-grid tr[data-plus] > :first-child::before,
+  .nw-frame .nw-col-border[data-plus]:not([data-edge='left'])::before {
+    background:
+      linear-gradient(#fff, #fff) center / 8px 1.5px no-repeat,
+      linear-gradient(#fff, #fff) center / 1.5px 8px no-repeat,
+      #1f5fbf;
+    background-clip: padding-box;
+  }
+}
 .nw-grid[data-resizing='row'],
 .nw-grid[data-resizing='row'] * {
   cursor: row-resize !important;
