@@ -26,7 +26,7 @@ import { MADE_TYPE, putMade, roomAt } from './layout/side/made.js'
 import { ProgramMarks } from './program/ProgramMarks.js'
 import { VideoMarks } from './video/VideoMarks.js'
 import { caretAt, caretNear, typeAt } from './caret.js'
-import { keepDesk } from './desks.js'
+import { keepDesk, landed } from './desks.js'
 import { activeEditor } from './frame/active.js'
 import { DraftFrame, type DraftSpot } from './frame/DraftFrame.js'
 import { FrameEditor } from './frame/FrameEditor.js'
@@ -599,10 +599,10 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
    */
   /**
    * With Type, a double-click on bare paper starts a text there, the caret in it, as Word's Click and Type and OneNote
-   * do (bq4a): what the free cursor does with one click. One click still puts the caret on the nearest line.
+   * do: what the free cursor does with one click. One click still puts the caret on the nearest line.
    */
   const onPaperTwice = (event: ReactMouseEvent): void => {
-    if (!store || tool !== 'type' || event.button !== 0) return
+    if (!store || tool !== 'type' || event.button !== 0 || !landed(event)) return
     const target = event.target as Element
     if (target.closest('[data-id], [data-free], .nw-draft, button, input, select, textarea, a[href]')) return
     const sheet = sheetAt(target, event.clientY)
@@ -615,7 +615,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
   }
 
   const onPaper = (event: ReactPointerEvent): void => {
-    if (!store || event.button !== 0 || tool === 'select' || isInkTool(tool)) return
+    if (!store || event.button !== 0 || tool === 'select' || isInkTool(tool) || !landed(event)) return
     const target = event.target as Element
     if (target.closest('[data-id], [data-free], .nw-draft')) return
     ;(document.activeElement as HTMLElement | null)?.blur?.()

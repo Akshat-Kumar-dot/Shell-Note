@@ -18,3 +18,11 @@ export function deskOf(store: EditorStore | undefined): HTMLElement | null {
   if (own?.isConnected) return own
   return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.nw-desk')
 }
+
+/**
+ * Whether an event came from inside the element that handles it. React also hands up what happens in a menu drawn over the
+ * whole window for something inside that element, and a press there is no press on the note.
+ */
+export function landed({ currentTarget, target }: { currentTarget: EventTarget; target: EventTarget }): boolean {
+  return !(target instanceof Node && target.isConnected && currentTarget instanceof Node && !currentTarget.contains(target))
+}

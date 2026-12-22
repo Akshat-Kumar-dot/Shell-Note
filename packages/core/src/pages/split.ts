@@ -1,5 +1,5 @@
 // A note that is one long page (version 8) made pages again, as it prints (cut.ts): each page takes the part of the
-// long page the print gives it, on its own paper, and the whole note keeps the one size it prints at (pp8a). Every
+// long page the print gives it, on its own paper, and the whole note keeps the one size it prints at. Every
 // thing lies on its page where the print puts it; handwriting the print keeps whole on a page stays whole there, into
 // its bottom margin. A text running on from page to page stays one text that runs on through them (run.ts); where a
 // paragraph lies lower on its page than the text would bring it, with room kept above it, it begins a text of its own

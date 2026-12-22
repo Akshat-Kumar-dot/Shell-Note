@@ -16,7 +16,7 @@
 // leaves its page blank. So what lay in the margins between two pages of a note joined into a long page (join.ts)
 // begins the page below, and what follows on that page comes as much lower.
 //
-// The whole note prints at one size (pp4a): when something lies past the paper's sides, the long page is printed
+// The whole note prints at one size: when something lies past the paper's sides, the long page is printed
 // smaller, by as much as makes what lies furthest left and right go across the paper, a margin beside each; each page
 // then takes as much more of the long page, and everything keeps its place to everything else. What fits across the
 // paper but lies past one side is only moved across, never made smaller; nothing is ever made larger.

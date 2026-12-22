@@ -22,7 +22,7 @@
 //   Text, a click on the bare board; on a step or a text box                a text box there; types in it
 //   a double-click on a step, a text box or a link                          types its words
 //   Select, a double-click on the bare board                                a step of the shape last used about it,
-//                                                                           the caret in it (bq3a)
+//                                                                           the caret in it
 //   the pen, the highlighter, the eraser                                    write and erase, through the camera, as on
 //                                                                           a page (ink/PenLayer.tsx): a shape held
 //                                                                           still becomes a step, a stroke from a step
@@ -30,10 +30,10 @@
 //                                                                           step its ink (core's board/pen.ts)
 // While a link is drawn, only a straight line from where it began to the pointer shows, and the step it would join
 // shows its points, the one it will use marked: code chooses the sides (bd19a). Points show on the step the pointer is
-// over (bq1a), on the chosen step, on every step while the Step tool is in hand, and at the ends of a chosen link; never
+// over, on the chosen step, on every step while the Step tool is in hand, and at the ends of a chosen link; never
 // with a preview of a step or link to come, nor anything worked out to add, and never in a link's middle (the patents
 // check, rules 1 and 7, rule 1 read again on 18 December); Customise turns them off.
-// Tab adds a step after the chosen one, Enter types its words, and so does a letter typed (bq2a), going in at their
+// Tab adds a step after the chosen one, Enter types its words, and so does a letter typed, going in at their
 // end; Delete removes what is chosen, Escape stops typing and
 // then lets go, the arrows move what is chosen 1 mm (with Shift, 5 mm). Each change is one undo step. Where the view was
 // left is kept on this device, never in the note.
@@ -42,7 +42,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
-import { keepDesk } from '../desks.js'
+import { keepDesk, landed } from '../desks.js'
 import { CORNERS, type Corner } from '../drag.js'
 import { focusAt, frameEditors } from '../frame/active.js'
 import { DraftFrame, type DraftSpot } from '../frame/DraftFrame.js'
@@ -583,7 +583,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   const pinch = useRef<{ distance: number; middle: { x: number; y: number }; camera: Camera } | undefined>(undefined)
   const space = useRef(false)
   const [panning, setPanning] = useState(false)
-  // The step the pointer is over: its points show (bq1a). Set only when it changes, so moving the pointer draws nothing.
+  // The step the pointer is over: its points show. Set only when it changes, so moving the pointer draws nothing.
   const [hovered, setHovered] = useState<Id | undefined>(undefined)
   const hoveredNow = useRef<Id | undefined>(undefined)
   const hover = (id: Id | undefined): void => {
@@ -690,7 +690,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (!cameraRef.current) return
+    if (!cameraRef.current || !landed(event)) return
     const target = event.target as Element
     // The board's own controls, a link inside a step's words, and words being typed keep their presses.
     if (target.closest('button, input, select, textarea, a[href], .ProseMirror')) return
@@ -955,7 +955,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   /** A double-click types: a step's words, a text box's, or a link's in the row. */
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     // With an ink tool, two quick taps are two dots of ink.
-    if (!store || tool === 'hand' || space.current || isInkTool(tool)) return
+    if (!store || tool === 'hand' || space.current || isInkTool(tool) || !landed(event)) return
     // What lies under the pointer: the board held the pointer for the presses before, so the event is its own.
     const target = document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element)
     if (target.closest('button, input, select, textarea, a[href], .ProseMirror, [data-point], [data-corner]')) return
@@ -975,7 +975,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       store.select({ blocks: [block.id] }, 'objects')
       setNaming(block.id)
     } else if (!block && tool === 'select') {
-      // The bare board: a step of the shape last used, about the spot, the caret in its words (bq3a).
+      // The bare board: a step of the shape last used, about the spot, the caret in its words.
       const { board } = where(event)
       const shape = store.stepShape
       const made = fresh()
@@ -1055,7 +1055,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         event.preventDefault()
         return
       }
-      // A letter, a figure or a mark typed with one step chosen goes into its words, at their end (bq2a): its words take
+      // A letter, a figure or a mark typed with one step chosen goes into its words, at their end: its words take
       // the keys at once, so the browser puts the very key typed there. A space stays the board's, to move it.
       if (plain && onBoard && event.key.length === 1 && event.key !== ' ') {
         const step = oneStep()
@@ -1125,7 +1125,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         if (block?.type === 'node' && overlaps(boxOf(block), near)) take(block)
       }
     for (const owner of owners) if (owner.type === 'node') take(owner)
-    // The step the pointer is over, with the arrow or the Step tool in hand (bq1a).
+    // The step the pointer is over, with the arrow or the Step tool in hand.
     if (hovered !== undefined && (tool === 'select' || tool === 'step')) {
       const over = doc.block.get(hovered)
       if (over?.type === 'node') take(over)

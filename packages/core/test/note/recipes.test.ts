@@ -32,7 +32,7 @@ describe('the recipes', () => {
     expect(shapes(run('recipe.summary', { words: 'Waves carry energy\nf = 1/T' }).blocks)).toEqual(['h2 Summary', 'li Waves carry energy', 'li f = 1/T'])
   })
 
-  it('steps: a numbered list, their numbers taken off (st1); definition: a quote, the term in bold (df1)', () => {
+  it('steps: a numbered list, their numbers taken off; definition: a quote, the term in bold', () => {
     expect(shapes(run('recipe.steps', { words: '1. Measure the period\n2) Compute the frequency\nStep 3: Check the units' }).blocks)).toEqual(['oli Measure the period', 'oli Compute the frequency', 'oli Check the units'])
     expect(shapes(run('recipe.definition', { words: 'Wavelength\nThe distance between two crests.' }).blocks)).toEqual(['quote **Wavelength**: The distance between two crests.'])
     expect(shapes(run('recipe.definition', { words: 'Amplitude: the height of a wave from its middle' }).blocks)).toEqual(['quote **Amplitude**: the height of a wave from its middle'])
