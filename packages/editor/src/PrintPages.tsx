@@ -11,6 +11,7 @@ import { ChildView, DrawnDiagrams, FrameView, FreeView, PageBox, type AssetUrls 
 import { mm } from './geometry.js'
 import { sizeName, sizeRules } from './PrintLong.js'
 import { drawnFirst, pictures } from './printed.js'
+import { ownRows, pushDrawn, runMark } from './pushed.js'
 import { drawnFeet, drawnText, frameStyle, inRows, type InRows } from './running.js'
 import { TitleHead } from './TitleHead.js'
 
@@ -61,6 +62,8 @@ export async function layPages(given: Doc, assets: AssetUrls, diagrams?: Readonl
       )
       if (pass === 1) await pictures(host)
       const elements = new Map([...host.querySelectorAll<HTMLElement>('.nw-frame[data-id]')].map((element) => [element.dataset.id!, element] as const))
+      // The pictures are shown now: a browser with no rows of its own pushes the texts over the pages' feet again.
+      if (!ownRows()) for (const text of texts) if (elements.has(text.id)) pushDrawn(doc, text, elements.get(text.id)!)
       let next = doc
       if (pass < PASSES) {
         for (const text of texts) {
@@ -197,7 +200,7 @@ function TextRow({ frame, row, doc, assets, rows, marks }: { frame: Frame; row: 
   const style = { ...frameStyle(doc, frame, '0px').style, top: mm(lead - (row - begins.first) * tall), '--nw-run-start': mm(begins.top) } as CSSProperties
   return (
     <div className="nw-print-row" style={{ top: mm(top - lead), height: mm(tall + lead) }}>
-      <div className="nw-frame nw-free" data-id={frame.id} data-run="" style={style}>
+      <div className="nw-frame nw-free" data-id={frame.id} data-run={runMark(true)} style={style}>
         {kids.map((id) => (
           <ChildView key={id} block={doc.block.get(id) as ChildBlock} doc={doc} assets={assets} mark={marks.get(id) ?? { kind: '', level: 0, number: 0, starts: false }} />
         ))}

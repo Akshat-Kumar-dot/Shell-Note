@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { pictureFiles } from '../assets.js'
 import { withClipboard } from '../fastened.js'
 import { addPictures, caretIndex } from '../pictures.js'
+import { pushesIn, runMark } from '../pushed.js'
 import { frameStyle } from '../running.js'
 import { historyInput } from '../shortcuts.js'
 import { isInkTool, type EditorStore } from '../store.js'
@@ -53,6 +54,10 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
         asset: (hash) => store.doc.asset[hash],
         // A table's or a diagram's ⊕: a click chooses it, a drag moves it.
         objectHandle: (id, event) => startObjectDrag(store, id, event),
+        pushes: () => {
+          const now = store.doc.block.get(frameId)
+          return now?.type === 'frame' && host.current ? pushesIn(store.doc, now, host.current) : new Map()
+        },
       }),
       content: frameJSON(store.doc, frameId),
       editorProps: {
@@ -213,7 +218,7 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
 
   return (
     <>
-      <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={look.run ? '' : undefined} style={look.style} />
+      <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style} />
       {menu && editorRef.current ? <TableMenu editor={editorRef.current} store={store} x={menu.x} y={menu.y} onClose={() => setMenu(null)} /> : null}
     </>
   )

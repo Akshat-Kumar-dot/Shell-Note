@@ -341,3 +341,71 @@ test('a note made before, its text in a box on each page, opens as one text: not
   expect(new Set(lines.map((line) => line.page))).toEqual(new Set([0, 1]))
   expect(new Set(lines.map((line) => line.id)).size).toBe(text!.kids.length)
 })
+
+test.describe('in a browser that cannot break a text over pages by itself', () => {
+  test.beforeEach(async ({ page }) => {
+    // As Safari and Firefox answer: no rows of columns.
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS) as (...asked: string[]) => boolean
+      CSS.supports = ((...asked: string[]) => !/column-(?:height|wrap)/u.test(asked[0]!) && supports(...asked)) as typeof CSS.supports
+    })
+  })
+
+  /** Every line within its page's writing area, every paragraph whole on one page, and no heading left at a page's foot. */
+  const whole = async (page: Page, sheets: string): Promise<Map<string, number>> => {
+    const lines = await linesOn(page, sheets)
+    const on = new Map<string, number>()
+    for (const line of lines) {
+      expect(line.top, `${line.id} on page ${line.page + 1}`).toBeGreaterThan(19)
+      expect(line.top, `${line.id} on page ${line.page + 1}`).toBeLessThan(277 - 4)
+      expect(on.get(line.id) ?? line.page, line.id).toBe(line.page)
+      on.set(line.id, line.page)
+    }
+    const order = [...on]
+    order.forEach(([id, n], i) => {
+      if (Number(id.slice(1)) % 6 === 5 && order[i + 1]) expect(order[i + 1]![1], `${id} stands over what follows it`).toBe(n)
+    })
+    return on
+  }
+
+  test('each paragraph goes whole to the page it fits on, as it is typed in too, and prints as it shows', async ({ page }) => {
+    await open(page)
+    expect(await page.locator('.nw-frame[data-run]').getAttribute('data-run')).toBe('pushed')
+    const [text] = await frames(page)
+    const before = await whole(page, '.nw-pages .nw-page')
+    expect([...before.keys()]).toEqual(text!.kids)
+    expect(new Set(before.values()).size).toBeGreaterThan(2)
+
+    // Four lines typed in at the top: what no longer fits goes on, whole; the arrows go over the page's line.
+    await page.locator('.nw-pages [data-id="p0"]').click({ position: { x: 5, y: 8 } })
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.type('New')
+      await page.keyboard.press('Enter')
+    }
+    await drawn(page)
+    const after = await whole(page, '.nw-pages .nw-page')
+    const last = text!.kids.findLast((id) => after.get(id) === 0)!
+    const first = text!.kids[text!.kids.indexOf(last) + 1]!
+    expect(after.get(first)).toBe(1)
+    await page.locator(`.nw-pages [data-id="${last}"]`).click({ position: { x: 30, y: 8 } })
+    await page.keyboard.press('End')
+    for (let i = 0; i < 6 && (await caretIn(page)) === last; i++) await page.keyboard.press('ArrowDown')
+    expect(await caretIn(page)).toBe(first)
+    for (let i = 0; i < 10 && (await frames(page))[0]!.kids.length > text!.kids.length; i++) await page.keyboard.press('Control+z')
+    await drawn(page)
+    expect((await frames(page))[0]!.kids).toEqual(text!.kids)
+    expect(await whole(page, '.nw-pages .nw-page')).toEqual(before)
+
+    const shown = await linesOn(page, '.nw-pages .nw-page')
+    await page.evaluate(() => {
+      window.print = () => void (document.body.dataset.printed = 'yes')
+    })
+    await page.getByRole('button', { name: 'This note', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Export', exact: true }).click()
+    await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes')
+    await page.emulateMedia({ media: 'print' })
+    const printed = await linesOn(page, '.nw-print .nw-page')
+    expect(printed.map(({ id, page: n }) => `${id} ${n}`)).toEqual(shown.map(({ id, page: n }) => `${id} ${n}`))
+  })
+})

@@ -3,7 +3,7 @@
 // wide as the margins and the gap between the two pages: so its lines break from page to page as a book's do, two lines
 // of a paragraph or more on each side and a heading kept with what follows, and ↑, ↓ and a selection go through the
 // pages as through any text. It is drawn from its own page, over the papers of the pages after it and under what lies
-// on them (PageView.tsx).
+// on them (PageView.tsx). A browser that has no such rows yet has its text pushed over the pages' feet (pushed.ts).
 import { estimatedLay, isLong, MARGIN, partsOf, runsOn, sized, sizedPage, textsOn, writingArea, writingHeight, type Doc, type Feet, type Fold, type Frame, type Id, type Lay } from '@shellnote/core'
 import type { CSSProperties } from 'react'
 import { mm, PAGE_GAP, unitsPerPx } from './geometry.js'
@@ -58,6 +58,12 @@ export const frameElement = (id: Id): HTMLElement | null => document.querySelect
 /** The sheet a page is drawn on, when it is. */
 export const sheetOf = (id: Id): HTMLElement | null => document.querySelector<HTMLElement>(`.nw-page[data-page="${CSS.escape(id)}"]`)
 
+/** The rows of a text that runs on, as drawn; undefined for one that does not. */
+export function rowsIn(doc: Doc, frame: Frame, element: HTMLElement): Rows | undefined {
+  const rows = rowsOf(doc, frame, element)
+  return rows?.pitch === Infinity ? undefined : rows
+}
+
 function rowsOf(doc: Doc, frame: Frame, element: HTMLElement): Rows | undefined {
   const page = sizedPage(doc.page[frame.page])
   const sheet = element.closest('.nw-page')
@@ -87,7 +93,7 @@ function downText(rows: Rows, y: number): number {
 function lastShown(element: HTMLElement): Element | undefined {
   const root = element.querySelector('.ProseMirror') ?? element
   for (let child = root.lastElementChild; child; child = child.previousElementSibling) {
-    if (!child.matches('.ProseMirror-gapcursor, .ProseMirror-separator, .ProseMirror-trailingBreak, .nw-above, .nw-last-caret')) return child
+    if (!child.matches('.ProseMirror-gapcursor, .ProseMirror-separator, .ProseMirror-trailingBreak, .nw-above, .nw-push, .nw-last-caret')) return child
   }
   return undefined
 }

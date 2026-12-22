@@ -4,13 +4,14 @@
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
 import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
-import { createContext, Fragment, memo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
 import { inFrameSize, mm, shownSize } from './geometry.js'
 import { lookOf, strokeRuns, strokeSignature } from './ink/render.js'
 import { safeHref } from './links.js'
 import { listMarker } from './markers.js'
+import { ownRows, pushDrawn, runMark } from './pushed.js'
 import { frameStyle } from './running.js'
 
 /** Where to load each image from, by asset hash (object URLs made by the app). */
@@ -366,8 +367,13 @@ export function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc
  */
 export function FrameView({ frame, doc, assets, look = frameStyle(doc, frame) }: { frame: Frame; doc: Doc; assets: AssetUrls; look?: ReturnType<typeof frameStyle> }) {
   const numbering = listNumbering()
+  const drawn = useRef<HTMLDivElement>(null)
+  // In a browser with no rows of its own, what would lie across a page's foot goes to the next page (pushed.ts).
+  useLayoutEffect(() => {
+    if (drawn.current && !ownRows()) pushDrawn(doc, frame, drawn.current)
+  })
   return (
-    <div className="nw-frame nw-free" data-id={frame.id} data-run={look.run ? '' : undefined} style={look.style}>
+    <div ref={drawn} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style}>
       {frame.kids.map((id) => {
         const kid = doc.block.get(id) as ChildBlock | undefined
         if (!kid) return null

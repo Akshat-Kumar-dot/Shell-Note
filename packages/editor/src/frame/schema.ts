@@ -18,6 +18,7 @@ import { colourAttributes, colourOf } from '../colours.js'
 import { inFrameSize } from '../geometry.js'
 import { safeHref } from '../links.js'
 import { listMarker } from '../markers.js'
+import { ownRows, pushedRows } from '../pushed.js'
 import { DiagramView } from './diagramView.js'
 import { MIN_WIDTH, sharesOf, TableView } from './tableView.js'
 import { toggleWords } from './words.js'
@@ -33,6 +34,8 @@ export interface FrameOptions {
   asset: (hash: string) => Asset | undefined
   /** A press on a table's or a diagram's ⊕ handle, with its id: a click chooses it, a drag moves it (objectDrag.ts). */
   objectHandle?: (id: string, event: PointerEvent) => void
+  /** Where a browser with no rows of its own pushes a text on to the next page, and how far (pushed.ts). */
+  pushes?: () => ReadonlyMap<string, number>
 }
 
 /** Set on transactions that bring the editor up to date with core, so they are not sent back as edits. */
@@ -541,7 +544,8 @@ const Behaviour = Extension.create<FrameOptions>({
   },
 
   addProseMirrorPlugins() {
-    return [idPlugin(this.options), numbersPlugin(), captionsPlugin(), aboveRoom(), chosenPlugin(), lastCaretPlugin(), pictureClicks(), gapCursor(), dropCursor({ color: '#1f5fbf', width: 2 })]
+    const pushes = this.options.pushes && !ownRows() ? [pushedRows(this.options.pushes, OUTSIDE)] : []
+    return [idPlugin(this.options), numbersPlugin(), captionsPlugin(), aboveRoom(), ...pushes, chosenPlugin(), lastCaretPlugin(), pictureClicks(), gapCursor(), dropCursor({ color: '#1f5fbf', width: 2 })]
   },
 })
 

@@ -658,13 +658,21 @@ p.nw-board {
  * and a table's row are never cut. Only its lines take a press: beside and between them is paper.
  */
 .nw-frame[data-run] {
+  row-gap: var(--nw-run-gap);
+  pointer-events: none;
+}
+.nw-frame[data-run=''] {
   column-count: 1;
   column-height: var(--nw-run-tall);
   column-wrap: wrap;
   column-fill: auto;
-  row-gap: var(--nw-run-gap);
   orphans: 2;
   widows: 2;
+}
+/* Where the browser has no such rows: the room left at a page's foot, and the margins, above what goes to the next. */
+.nw-push {
+  margin: 0;
+  padding: 0;
   pointer-events: none;
 }
 .nw-frame[data-run]::before {
