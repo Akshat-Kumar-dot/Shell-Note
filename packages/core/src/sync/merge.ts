@@ -177,6 +177,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     const b = base && base.block.has(w.id) && base.block.get(w.id)!.type === w.type ? (base.block.get(w.id) as Block & Fields) : undefined
     const fw = w as Block & Fields
     const fl = l as Block & Fields
+    const fb = b as (Block & Fields) | undefined
     const out: Fields = { ...w }
     let twice = false
 
@@ -185,10 +186,14 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     // begins with changes as its paragraph is typed in, and is found again in the merged words (below).
     const place = (side: Fields): unknown[] => {
       const tie = side.tie as Tie | undefined
-      return tie ? [side.page, tie.text, tie.at, tie.dx, tie.dy] : [side.page, side.x, side.y, side.parent]
+      // Fastened where it lay, as a note is by being opened, it was not moved: a move on the other side stands.
+      const stayed = tie && fb && fb.tie === undefined && side.page === fb.page && side.x === fb.x && side.y === fb.y
+      return tie && !stayed ? [side.page, tie.text, tie.at, tie.dx, tie.dy] : [side.page, side.x, side.y, side.parent]
     }
     const moved = three(place(fw), place(fl), b && place(b), b !== undefined)
-    const from = moved.clash || same(moved.value, place(fw)) ? fw : fl
+    // Moved by neither, it takes the fastening either gave it.
+    const alike = same(place(fw), place(fl)) && fw.tie === undefined && fl.tie !== undefined
+    const from = !alike && (moved.clash || same(moved.value, place(fw))) ? fw : fl
     if (from.tie !== undefined) tiedIn.set(w.id, from === fw ? W : L)
     for (const key of [...PLACE, ...SIZE]) delete out[key]
     for (const key of PLACE) if (from[key] !== undefined) out[key] = from[key]
