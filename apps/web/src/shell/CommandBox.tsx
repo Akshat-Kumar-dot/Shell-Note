@@ -187,6 +187,8 @@ export function CommandBox({ store }: { store: LibraryStore }) {
   const [library, setLibrary] = useState<Library>()
   const [step, setStep] = useState<Step>()
   const field = useRef<HTMLInputElement>(null)
+  /** Enter pressed before the library was read: the first line is chosen once there is one. */
+  const waiting = useRef(false)
 
   useEffect(() => {
     let live = true
@@ -256,13 +258,20 @@ export function CommandBox({ store }: { store: LibraryStore }) {
     else if (step) go(step.offer, { ...step.input, [step.ask.field]: item.value })
   }
 
+  useEffect(() => {
+    if (!library || !waiting.current) return
+    waiting.current = false
+    choose(items[0])
+  })
+
   const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (items.length > 0) setActive((now) => (now + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      choose(items[active])
+      if (library || step) choose(items[active])
+      else waiting.current = true
     } else if (event.key === 'Escape') {
       event.preventDefault()
       if (step) {
