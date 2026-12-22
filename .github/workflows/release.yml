@@ -7,8 +7,9 @@ name: Release
 # workflow), it makes the same files as a download of the run, and releases nothing.
 #
 # The jobs that run the packages' own code (installing, testing, building) can only read: no token that writes and no
-# secret is ever in them, and no cache from an earlier run is used. Only the last job writes, and it runs nothing but
-# GitHub's own tools on the finished files, in the release environment, which can be set to wait for a maintainer.
+# secret is ever in them, and no cache from an earlier run is used. Only the last job writes, in the release environment,
+# which can be set to wait for a maintainer. It works on the finished files alone, with GitHub's own tools and Tauri's
+# command line, which signs the update: the key is the environment's secret, given to that one step.
 on:
   push:
     tags: ['v*']
@@ -159,6 +160,24 @@ jobs:
           subject-path: |
             release/ShellNote-Setup.exe
             release/ShellNote-portable.zip
+      # The update's signature, which every installed copy checks against the public key inside it before it installs
+      # anything. Tauri's command line alone is installed, from the lockfile, and no package's own script runs.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/desktop
+      - name: The update's signature, for this version
+        env:
+          TAG: ${{ github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node apps/desktop/node_modules/@tauri-apps/cli/tauri.js signer sign --app-version "${TAG#v}" "$PWD/release/ShellNote-Setup.exe"
+      # What installed copies read to find this version. It stops here if the app would refuse the signature.
+      - name: latest.json, the signature checked as the app checks it
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/latest.mjs "$TAG" release/ShellNote-Setup.exe > release/latest.json
       - name: The draft release, with the changelog's notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,8 +189,9 @@ jobs:
 
           ### Installing and checking it
 
-          - **ShellNote-Setup.exe** installs ShellNote for you alone, with no administrator rights. **ShellNote-portable.zip**
-            runs from any folder with nothing installed, where Windows has Microsoft's WebView2 (every Windows 11 has it).
+          - **ShellNote-Setup.exe** installs ShellNote for you alone, with no administrator rights, and says when there is a
+            newer version. **ShellNote-portable.zip** runs from any folder with nothing installed, where Windows has
+            Microsoft's WebView2 (every Windows 11 has it); to update it, unzip the new one over it.
           - This testing version is not code-signed yet, so Windows may say "Windows protected your PC": choose
             **More info**, then **Run anyway**.
           - Each file's SHA-256 is in \`SHA256SUMS.txt\`. In PowerShell, \`Get-FileHash .\ShellNote-Setup.exe\` shows it.
@@ -181,4 +201,4 @@ jobs:
           # A testing version (v0.3.0-beta.1) is never the newest release, so no installed copy is told of it.
           case "$TAG" in *-*) testing=--prerelease ;; *) testing= ;; esac
           gh release create "$TAG" --draft $testing --verify-tag --title "ShellNote ${TAG#v}" --notes-file notes.md \
-            release/ShellNote-Setup.exe release/ShellNote-portable.zip release/SHA256SUMS.txt
+            release/ShellNote-Setup.exe release/ShellNote-portable.zip release/SHA256SUMS.txt release/latest.json

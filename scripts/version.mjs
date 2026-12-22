@@ -24,6 +24,8 @@ export const PLACES = {
   'apps/desktop/src-tauri/Cargo.lock': /(\[\[package\]\]\r?\nname = "shellnote"\r?\nversion = ")([^"]*)(")/u,
 }
 
+const SETTINGS = 'apps/desktop/src-tauri/tauri.conf.json'
+
 /** Whether a version is numbered as releases are. */
 export function isVersion(version) {
   return VERSION.test(version)
@@ -77,9 +79,18 @@ export function notesOf(changelog, version) {
   return notes
 }
 
+/** Whether the app's settings carry the public key its updates are checked with (scripts/latest.mjs signs for it). */
+function hasUpdateKey(settings) {
+  try {
+    return Boolean(JSON.parse(settings).plugins.updater.pubkey)
+  } catch {
+    return false
+  }
+}
+
 /**
- * What keeps a tag from being released, as sentences: a tag that is no version, each file that says another version,
- * and a changelog without notes for it. `files` holds each file of PLACES, and CHANGELOG.md, by its path.
+ * What keeps a tag from being released, as sentences: a tag that is no version, each file that says another version, an
+ * app that could never be updated, having no key to check an update with, and a changelog without notes for it. `files` holds each file of PLACES, and CHANGELOG.md, by its path.
  */
 export function problemsOf(tag, files) {
   const version = tag.replace(/^v/u, '')
@@ -89,6 +100,7 @@ export function problemsOf(tag, files) {
     const said = versionIn(files[file] ?? '', file)
     if (said !== version) problems.push(`${file} says ${said ?? 'no version'}, not ${version}`)
   }
+  if (!hasUpdateKey(files[SETTINGS] ?? '')) problems.push(`${SETTINGS} has no update key (plugins.updater.pubkey): a copy of this version could never update itself`)
   try {
     notesOf(files['CHANGELOG.md'] ?? '', version)
   } catch (error) {

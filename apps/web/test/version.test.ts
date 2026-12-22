@@ -8,7 +8,7 @@ const root = new URL('../../../', import.meta.url)
 const real = (file: string): string => readFileSync(new URL(file, root), 'utf8')
 
 const packageJson = '{\n  "name": "@shellnote/desktop",\n  "version": "0.1.0",\n  "devDependencies": {\n    "x": { "version": "9.9.9" }\n  }\n}\n'
-const tauriConf = '{\n  "productName": "ShellNote",\n  "version": "0.1.0",\n  "plugins": { "y": { "version": "8.8.8" } }\n}\n'
+const tauriConf = '{\n  "productName": "ShellNote",\n  "version": "0.1.0",\n  "plugins": { "updater": { "pubkey": "a key" }, "y": { "version": "8.8.8" } }\n}\n'
 const cargoToml = '[package]\nname = "shellnote"\nversion = "0.1.0"\n\n[build-dependencies]\ntauri-build = { version = "=2.7.2" }\n'
 const cargoLock = '[[package]]\nname = "serde"\nversion = "1.0.0"\n\n[[package]]\nname = "shellnote"\nversion = "0.1.0"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "shellnote-other"\nversion = "3.0.0"\n'
 const changelog = [
@@ -123,6 +123,13 @@ describe('a tag the release workflow may release', () => {
     const mixed = { ...files('0.2.0', released(changelog, '0.2.0', '2026-12-21')), 'apps/desktop/src-tauri/Cargo.lock': cargoLock }
     expect(problemsOf('v0.2.0', mixed)).toEqual(['apps/desktop/src-tauri/Cargo.lock says 0.1.0, not 0.2.0'])
     expect(problemsOf('v0.2.0', files('0.2.0'))).toEqual(['The changelog has no section for 0.2.0'])
+  })
+
+  it('refuses an app with no key to check its updates with: its copies could never be updated', () => {
+    const conf = 'apps/desktop/src-tauri/tauri.conf.json'
+    const good = files('0.2.0', released(changelog, '0.2.0', '2026-12-21'))
+    const without = { ...good, [conf]: good[conf]!.replace('a key', '') }
+    expect(problemsOf('v0.2.0', without)).toEqual([`${conf} has no update key (plugins.updater.pubkey): a copy of this version could never update itself`])
   })
 
   it('refuses a tag that is not a version tag', () => {
