@@ -163,30 +163,32 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
         const rowHeight = size * 1.7
         // Its own width and column widths, and its look, as the page draws them (theme.css).
         const { width: across, edges } = tableColumns(block, w)
+        const from = x + (w * (block.left ?? 0)) / 1000
         const looks = block.look
         const plain: Look = { size, font: 'sans', bold: false, italic: false, color: undefined }
         g.textBaseline = 'top'
+        let top = y
         block.rows.forEach((row, r) => {
-          const top = y + r * rowHeight
+          const tall = Math.max(rowHeight, px(block.heights?.[r] ?? 0))
           const header = r === 0 && looks === 'header'
           const fill = header ? '#1f4e8c' : looks === 'banded' && r % 2 === 1 ? '#eef2f7' : r === 0 && block.head === true && looks !== 'lines' ? '#f1f4f8' : undefined
           if (fill) {
             g.fillStyle = fill
-            g.fillRect(x, top, across, rowHeight)
+            g.fillRect(from, top, across, tall)
           }
           row.forEach((md, c) => {
-            const left = x + edges[c]!
+            const left = from + edges[c]!
             const cell = edges[c + 1]! - edges[c]!
             if (looks === undefined || looks === 'banded') {
               g.strokeStyle = looks === 'banded' ? '#dde2e8' : '#b9c0ca'
-              g.strokeRect(left + 0.5, top + 0.5, cell, rowHeight)
+              g.strokeRect(left + 0.5, top + 0.5, cell, tall)
             }
             // One line of a cell's words, with their marks, cut at the cell's edge.
             const first = layoutRuns(toRuns(md), { ...plain, bold: header || (r === 0 && block.head === true), color: header ? '#ffffff' : undefined }, normal, cell - size * 0.8, measure)[0]
             if (!first) return
             g.save()
             g.beginPath()
-            g.rect(left, top, cell, rowHeight)
+            g.rect(left, top, cell, tall)
             g.clip()
             drawLines([first], top + size * 0.35, () => left + size * 0.4)
             g.restore()
@@ -195,13 +197,14 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
           if (looks === 'lines' || looks === 'header') {
             const rule = (at: number, heavy: boolean): void => {
               g.fillStyle = heavy ? '#1d1d22' : '#c9d0d9'
-              g.fillRect(x, at, across, heavy ? 1.2 : 0.7)
+              g.fillRect(from, at, across, heavy ? 1.2 : 0.7)
             }
             if (r === 0 && looks === 'lines') rule(top, true)
-            rule(top + rowHeight, looks === 'lines' && r === block.rows.length - 1)
+            rule(top + tall, looks === 'lines' && r === block.rows.length - 1)
           }
+          top += tall
         })
-        return block.rows.length * rowHeight + px(300)
+        return top - y + px(300)
       }
       case 'diagram': {
         const height = px(3000)

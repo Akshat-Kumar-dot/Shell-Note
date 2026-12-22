@@ -1,15 +1,18 @@
 // A table in a frame, drawn as Word draws one (Stage 3a): its columns at the
 // widths they were given, as wide as it was made, in its look; and the handles
 // that change it: ⊕ at its top left corner to choose or move it, each border
-// between two columns to drag, and the bottom right corner for its width. A
-// drag shows the new widths at once and hands them to the editor on release,
+// between two columns to drag, each row's lower line for its height, and the
+// bottom right corner for its width. A
+// drag shows the new sizes at once and hands them to the editor on release,
 // so each is one undo step. Widths are shares in thousandths (core's cols and
 // width): a cell keeps its column's share as prosemirror-tables' colwidth, so
 // columns added or taken away keep the others' widths.
-import { columnShares, equalShares, SHARE_TOTAL } from '@shellnote/core'
+import { columnShares, equalShares, MAX_ROW_HEIGHT, SHARE_TOTAL } from '@shellnote/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { TableMap } from '@tiptap/pm/tables'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
+import { mm } from '../geometry.js'
+import { setHeights } from './tableRows.js'
 
 /** The narrowest a column can be dragged to: 5% of the table. */
 export const MIN_SHARE = 50
@@ -53,6 +56,43 @@ function part(className: string, attributes: Record<string, string> = {}): HTMLE
   return element
 }
 
+/** A CSS pixel, in 0.01 mm. */
+const PX = 2540 / 96
+/** How near a row's lower line a press is on it, in screen pixels (theme.css draws the strip as wide). */
+const ON_LINE = 5
+
+/**
+ * A row, at least as tall as it was made. While its lower line is dragged its height is only drawn, which the editor is
+ * not told of: it is a change once the line is let go.
+ */
+export class RowView implements NodeView {
+  readonly dom: HTMLElement
+  readonly contentDOM: HTMLElement
+  #node: PMNode
+
+  constructor(node: PMNode) {
+    this.#node = node
+    this.dom = this.contentDOM = document.createElement('tr')
+    this.#draw()
+  }
+
+  update(node: PMNode): boolean {
+    if (node.type !== this.#node.type) return false
+    this.#node = node
+    this.#draw()
+    return true
+  }
+
+  ignoreMutation(mutation: ViewMutationRecord): boolean {
+    return mutation.type === 'attributes' && mutation.target === this.dom
+  }
+
+  #draw(): void {
+    const height = this.#node.attrs.height as number | null
+    this.dom.style.height = height === null ? '' : mm(height)
+  }
+}
+
 export class TableView implements NodeView {
   readonly dom: HTMLElement
   readonly contentDOM: HTMLElement
@@ -84,6 +124,11 @@ export class TableView implements NodeView {
     })
     this.#borders.addEventListener('pointerdown', (event) => this.#dragBorder(event))
     corner.addEventListener('pointerdown', (event) => this.#dragCorner(event, corner))
+    this.contentDOM.addEventListener('pointerdown', (event) => this.#dragRow(event))
+    this.contentDOM.addEventListener('dblclick', (event) => {
+      const row = this.#lineAt(event)
+      if (row !== undefined) this.#setHeight(row, null)
+    })
     this.#draw()
   }
 
@@ -101,13 +146,24 @@ export class TableView implements NodeView {
 
   /** A press on a handle is the handle's, not a place for the caret. */
   stopEvent(event: Event): boolean {
-    return event.target instanceof Element && event.target.closest('.nw-table-handle, .nw-col-border, .nw-table-corner') !== null
+    if (event.target instanceof Element && event.target.closest('.nw-table-handle, .nw-col-border, .nw-table-corner') !== null) return true
+    return event instanceof MouseEvent && /^(?:pointer|mouse|click|dblclick)/u.test(event.type) && this.#lineAt(event) !== undefined
+  }
+
+  /** The row whose lower line the mouse or the pen is on. A finger is never: it scrolls there, or places the caret. */
+  #lineAt(event: MouseEvent): number | undefined {
+    if (event instanceof PointerEvent && event.pointerType === 'touch') return undefined
+    const cell = event.target instanceof Element ? event.target.closest('td, th') : null
+    const row = cell?.closest('tr')
+    if (!row || row.parentElement !== this.contentDOM || Math.abs(event.clientY - row.getBoundingClientRect().bottom) > ON_LINE) return undefined
+    return [...this.contentDOM.children].indexOf(row)
   }
 
   #draw(): void {
     this.#show(sharesOf(this.#node))
     const width = this.#node.attrs.width as number | null
     this.dom.style.width = percent(width ?? SHARE_TOTAL)
+    this.dom.style.marginLeft = this.#node.attrs.left === null ? '' : percent(this.#node.attrs.left as number)
     this.dom.dataset.look = (this.#node.attrs.look as string | null) ?? 'grid'
   }
 
@@ -153,6 +209,43 @@ export class TableView implements NodeView {
         else this.#draw()
       },
     )
+  }
+
+  #dragRow(down: PointerEvent): void {
+    const index = down.button === 0 ? this.#lineAt(down) : undefined
+    if (index === undefined) return
+    down.preventDefault()
+    const row = this.contentDOM.children[index] as HTMLElement
+    const start = row.getBoundingClientRect().height
+    // Screen pixels to a CSS pixel, as the page is zoomed; and how tall its words make it.
+    const scale = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1
+    const own = row.style.height
+    row.style.height = ''
+    const words = row.getBoundingClientRect().height
+    row.style.height = own
+    let height: number | null | undefined
+    this.dom.dataset.resizing = 'row'
+    this.#track(
+      down.target as HTMLElement,
+      down,
+      (event) => {
+        const tall = start + event.clientY - down.clientY
+        height = tall <= words ? null : Math.min(MAX_ROW_HEIGHT, Math.round((tall / scale) * PX))
+        row.style.height = height === null ? '' : mm(height)
+      },
+      (done) => {
+        delete this.dom.dataset.resizing
+        if (done && height !== undefined) this.#setHeight(index, height)
+        else row.style.height = own
+      },
+    )
+  }
+
+  #setHeight(row: number, height: number | null): void {
+    const pos = this.#getPos()
+    if (pos === undefined || row >= this.#node.childCount) return
+    const tr = setHeights(this.#view.state.tr, pos + 1, this.#node, new Map([[row, height]]))
+    if (tr.docChanged) this.#view.dispatch(tr)
   }
 
   #dragCorner(down: PointerEvent, corner: HTMLElement): void {

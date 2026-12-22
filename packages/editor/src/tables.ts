@@ -6,7 +6,8 @@
 import { idTaken, newId, type Block, type Doc, type Id, type Op, type PipeTable } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import type { Command } from '@tiptap/pm/state'
-import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, isInTable, selectedRect, tableNodeTypes } from '@tiptap/pm/tables'
+import { addColumnAfter, addColumnBefore, deleteColumn, deleteRow, isInTable, selectedRect, tableNodeTypes } from '@tiptap/pm/tables'
+import { rowAbove, rowBelow } from './frame/tableRows.js'
 import type { EditorStore } from './store.js'
 
 /** The largest table the grid offers: 10 columns by 8 rows, as in Word. */
@@ -82,8 +83,8 @@ export const TABLE_ACTIONS: readonly { action: TableAction; label: string }[] = 
 ]
 
 const COMMANDS: Record<Exclude<TableAction, 'deleteTable'>, Command> = {
-  above: addRowBefore,
-  below: addRowAfter,
+  above: rowAbove,
+  below: rowBelow,
   left: addColumnBefore,
   right: addColumnAfter,
   deleteRow,

@@ -61,7 +61,7 @@ export function blockJSON(block: ChildBlock): JSONContent {
       return { type: 'mathBlock', attrs: { id: block.id, above, tex: block.tex, value: block.value ?? null } }
     case 'image': {
       const caption = inlineJSON(block.caption ?? '')
-      return { type: 'imageBlock', attrs: { id: block.id, above, asset: block.asset, alt: block.alt ?? null }, ...(caption.length > 0 ? { content: caption } : {}) }
+      return { type: 'imageBlock', attrs: { id: block.id, above, asset: block.asset, alt: block.alt ?? null, ...('parent' in block ? { width: block.width ?? null, wrap: block.wrap ?? null } : {}) }, ...(caption.length > 0 ? { content: caption } : {}) }
     }
     case 'diagram':
       return { type: 'diagramBlock', attrs: { id: block.id, above, src: block.src } }
@@ -79,8 +79,8 @@ export function blockJSON(block: ChildBlock): JSONContent {
         content: [
           {
             type: 'table',
-            attrs: { width: block.width ?? null, look: block.look ?? null },
-            content: block.rows.map((row, r) => ({ type: 'tableRow', content: row.map((md, c) => cell(md, r === 0 && block.head === true, c)) })),
+            attrs: { width: block.width ?? null, left: block.left ?? null, look: block.look ?? null },
+            content: block.rows.map((row, r) => ({ type: 'tableRow', ...(block.heights?.[r] ? { attrs: { height: block.heights[r] } } : {}), content: row.map((md, c) => cell(md, r === 0 && block.head === true, c)) })),
           },
           { type: 'tableCaption', ...(caption.length > 0 ? { content: caption } : {}) },
         ],
@@ -153,6 +153,8 @@ function draftOf(node: PMNode): ChildDraft | undefined {
         asset: node.attrs.asset as string,
         ...(node.attrs.alt === null ? {} : { alt: node.attrs.alt as string }),
         ...(caption === '' ? {} : { caption }),
+        ...(node.attrs.width === null ? {} : { width: node.attrs.width as number }),
+        ...(node.attrs.wrap === null ? {} : { wrap: node.attrs.wrap as 'left' | 'right' }),
       }
       break
     }
@@ -237,6 +239,8 @@ function tableDraft(node: PMNode): ChildDraft {
   const cols = columnWidths(table)
   const width = table.attrs.width as number | null
   const look = table.attrs.look as TableLook | null
+  const left = table.attrs.left as number | null
+  const heights = Array.from({ length: map.height }, (_, r) => (table.child(r).attrs.height as number | null) ?? 0)
   return {
     id: node.attrs.id as string,
     type: 'table',
@@ -247,6 +251,8 @@ function tableDraft(node: PMNode): ChildDraft {
     ...(cols === undefined ? {} : { cols }),
     ...(width === null ? {} : { width }),
     ...(look === null ? {} : { look }),
+    ...(heights.some((height) => height > 0) ? { heights } : {}),
+    ...(left === null ? {} : { left }),
   }
 }
 

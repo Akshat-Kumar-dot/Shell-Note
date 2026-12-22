@@ -1142,12 +1142,34 @@ body > div[id^='dnw-diagram-'] {
   bottom: 0;
   width: calc(9px / var(--nw-zoom, 1));
   transform: translateX(-50%);
+  z-index: 2;
   pointer-events: auto;
   cursor: col-resize;
 }
 .nw-col-border:hover,
 .nw-grid[data-resizing] .nw-col-border:active {
   background: linear-gradient(to right, transparent calc(50% - 1px), #1f5fbf calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+/* Each row's lower line, to drag for its height: a strip that is part of the row, so it lies right at any zoom and on
+   any page. Not under a finger, which scrolls or places the caret there. */
+@media (any-pointer: fine) {
+  .ProseMirror .nw-grid :is(td, th) {
+    position: relative;
+  }
+  .ProseMirror .nw-grid :is(td, th)::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    bottom: calc(-5px / var(--nw-zoom, 1));
+    height: calc(9px / var(--nw-zoom, 1));
+    cursor: row-resize;
+  }
+}
+.nw-grid[data-resizing='row'],
+.nw-grid[data-resizing='row'] * {
+  cursor: row-resize !important;
 }
 /* A table chosen whole: outlined, as a picture is. */
 .nw-frame .nw-table[data-chosen] {

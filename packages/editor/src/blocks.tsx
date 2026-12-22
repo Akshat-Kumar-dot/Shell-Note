@@ -211,26 +211,41 @@ export function ImageView({ block, doc, assets, caption }: { block: Extract<Bloc
   )
 }
 
-/** A table: its cells as formatted words, the first row as a header when it is one, and its caption under it. */
+/** A share of a width, in thousandths, for CSS. */
+const share = (thousandths: number): string => `${thousandths / 10}%`
+
+/**
+ * A table: its cells as formatted words, the first row as a header when it is one, and its caption under it; as wide, in
+ * the columns, the rows and the look it was given, as the editor draws it (frame/tableView.ts).
+ */
 export function TableView({ block }: { block: TableBlock }) {
   return (
     <figure className="nw-table" data-id={block.id}>
-      <table aria-description={block.alt}>
-        <tbody>
-          {block.rows.map((row, r) => (
-            <tr key={r}>
-              {row.map((md, c) => {
-                const Cell = r === 0 && block.head ? 'th' : 'td'
-                return (
-                  <Cell key={c}>
-                    <InlineView nodes={parseInline(md)} />
-                  </Cell>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="nw-grid" data-look={block.look ?? 'grid'} style={{ width: share(block.width ?? 1000), ...(block.left === undefined ? {} : { marginLeft: share(block.left) }) }}>
+        <table aria-description={block.alt}>
+          {block.cols ? (
+            <colgroup>
+              {block.cols.map((width, c) => (
+                <col key={c} style={{ width: share(width) }} />
+              ))}
+            </colgroup>
+          ) : null}
+          <tbody>
+            {block.rows.map((row, r) => (
+              <tr key={r} style={block.heights?.[r] ? { height: mm(block.heights[r]) } : undefined}>
+                {row.map((md, c) => {
+                  const Cell = r === 0 && block.head ? 'th' : 'td'
+                  return (
+                    <Cell key={c}>
+                      <InlineView nodes={parseInline(md)} />
+                    </Cell>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {block.caption ? (
         <figcaption className="nw-caption">
           <InlineView nodes={parseInline(block.caption)} />

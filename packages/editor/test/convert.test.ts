@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { FIXTURES, MIXED, PHYSICS } from '../../core/test/fixtures/index.js'
 import { blockJSON, draftsOf, frameJSON, keepForms } from '../src/frame/convert.js'
 import { frameExtensions } from '../src/frame/schema.js'
+import { rowAbove, rowBelow } from '../src/frame/tableRows.js'
 
 const schema = getSchema(frameExtensions({ takenElsewhere: () => false, newId: () => 'unused', assetUrl: () => undefined, asset: () => undefined }))
 
@@ -79,6 +80,35 @@ describe('a frame in the editor', () => {
     const read = draftsOf(schema.nodeFromJSON(frameJSON(doc, 'f1')))
     expect(read.at(-1)).toEqual({ id: 'tb', type: 'table', rows: [['A', '**b**'], ['1', '']], head: true, caption: 'Ages' })
     expect(frameOps(doc, 'f1', keepForms(read, doc))).toEqual([])
+  })
+
+  it("reads a table's row heights and the room at its left, and how a picture lies in its text, back as written", () => {
+    const table = { id: 'tb', r: 0, type: 'table', parent: 'f1', rows: [['A', 'B'], ['1', '2'], ['3', '4']], width: 600, heights: [0, 1200, 0], left: 200 } as ChildBlock
+    const picture = { id: 'im', r: 0, type: 'image', parent: 'f1', asset: 'abcd1234', width: 400, wrap: 'right' } as ChildBlock
+    const doc = apply(PHYSICS, [{ op: 'asset', hash: 'abcd1234', meta: { mime: 'image/png', bytes: 1 } }, { op: 'add', block: table }, { op: 'add', block: picture }]).doc
+    const read = draftsOf(schema.nodeFromJSON(frameJSON(doc, 'f1')))
+    expect(read.slice(-2)).toEqual([
+      { id: 'tb', type: 'table', rows: [['A', 'B'], ['1', '2'], ['3', '4']], width: 600, heights: [0, 1200, 0], left: 200 },
+      { id: 'im', type: 'image', asset: 'abcd1234', width: 400, wrap: 'right' },
+    ])
+    expect(frameOps(doc, 'f1', keepForms(read, doc))).toEqual([])
+  })
+
+  it('makes a new row as tall as the one it is put beside, and one of its words beside one of its words', () => {
+    const block = { id: 'tb', r: 0, type: 'table', parent: 'f1', rows: [['A'], ['1'], ['2']], heights: [0, 1200, 0] } as ChildBlock
+    const heightsAfter = (row: number, command: Command): number[] | undefined => {
+      const doc = schema.node('doc', null, [schema.nodeFromJSON(blockJSON(block))])
+      // Past the block, the grid, the rows before, the row and the cell.
+      let at = 2
+      for (let r = 0; r < row; r++) at += doc.child(0).child(0).child(r).nodeSize
+      let state = EditorState.create({ doc, selection: TextSelection.create(doc, at + 2) })
+      expect(command(state, (tr) => (state = state.apply(tr)))).toBe(true)
+      return (draftsOf(state.doc)[0] as { heights?: number[] }).heights
+    }
+    expect(heightsAfter(1, rowBelow)).toEqual([0, 1200, 1200, 0])
+    expect(heightsAfter(1, rowAbove)).toEqual([0, 1200, 1200, 0])
+    expect(heightsAfter(0, rowBelow)).toEqual([0, 0, 1200, 0])
+    expect(heightsAfter(2, rowBelow)).toEqual([0, 1200, 0, 0])
   })
 
   it("reads a table's column widths, width and look back as written", () => {

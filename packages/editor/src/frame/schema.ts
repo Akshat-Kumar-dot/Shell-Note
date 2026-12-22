@@ -1,7 +1,7 @@
 // The Tiptap schema for a frame: one node per kind of child block, marks for
 // the inline Markdown subset, and the behaviour of a note editor. It mirrors
 // core's model one to one, so the adapter only translates.
-import { listNumbering, Role, SHARE_TOTAL, TableLook, type Asset, type Block } from '@shellnote/core'
+import { listNumbering, MAX_ROW_HEIGHT, Role, SHARE_TOTAL, TableLook, type Asset, type Block } from '@shellnote/core'
 import { Extension, InputRule, Mark, mergeAttributes, Node, type AnyExtension } from '@tiptap/core'
 import Bold from '@tiptap/extension-bold'
 import Code from '@tiptap/extension-code'
@@ -12,15 +12,16 @@ import { dropCursor } from '@tiptap/pm/dropcursor'
 import { gapCursor } from '@tiptap/pm/gapcursor'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Command } from '@tiptap/pm/state'
-import { addRowAfter, CellSelection, goToNextCell, isInTable, selectedRect, tableEditing } from '@tiptap/pm/tables'
+import { CellSelection, goToNextCell, isInTable, selectedRect, tableEditing } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { colourAttributes, colourOf } from '../colours.js'
-import { inFrameSize } from '../geometry.js'
+import { inFrameSize, mm } from '../geometry.js'
 import { safeHref } from '../links.js'
 import { listMarker } from '../markers.js'
 import { ownRows, pushedRows } from '../pushed.js'
 import { DiagramView } from './diagramView.js'
-import { MIN_WIDTH, sharesOf, TableView } from './tableView.js'
+import { rowBelow } from './tableRows.js'
+import { MIN_WIDTH, RowView, sharesOf, TableView } from './tableView.js'
 import { nextRole, typingExtensions } from './typing.js'
 import { toggleWords } from './words.js'
 
@@ -179,7 +180,15 @@ const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset'>>({
   isolating: true,
   selectable: true,
   addOptions: () => ({ assetUrl: () => undefined, asset: () => undefined }),
-  addAttributes: () => ({ id: idAttribute, above: aboveAttribute, asset: { default: '' }, alt: { default: null } }),
+  addAttributes: () => ({
+    id: idAttribute,
+    above: aboveAttribute,
+    asset: { default: '' },
+    alt: { default: null },
+    // How it lies in the text (version 10): its width, a share of the text's; and the side it stands on, words beside it.
+    width: { default: null, rendered: false },
+    wrap: { default: null, rendered: false },
+  }),
   parseHTML: () => [
     {
       tag: 'figure.nw-image[data-asset]',
@@ -263,6 +272,16 @@ const Table = Node.create<Pick<FrameOptions, 'objectHandle'>>({
       parseHTML: (el) => (TableLook.safeParse(el.dataset.look).success ? el.dataset.look : null),
       renderHTML: (attrs) => (attrs.look ? { 'data-look': attrs.look } : {}),
     },
+    /** The room at its left, a share of the frame's width too (version 10): only beside a width that leaves it. */
+    left: {
+      default: null,
+      parseHTML: (el) => {
+        const left = Number(el.dataset.left)
+        const width = Number(el.dataset.width)
+        return Number.isInteger(left) && left > 0 && width >= MIN_WIDTH && left + width <= SHARE_TOTAL ? left : null
+      },
+      renderHTML: (attrs) => (attrs.left ? { 'data-left': attrs.left } : {}),
+    },
   }),
   parseHTML: () => [{ tag: 'table' }],
   // As copied: the widths go along, so a table pasted back looks the same.
@@ -275,8 +294,22 @@ const Table = Node.create<Pick<FrameOptions, 'objectHandle'>>({
 const TableRow = Node.create({
   name: 'tableRow',
   content: '(tableCell | tableHeader)*',
+  // Its height, in 0.01 mm, when it was given one (version 10): at least so tall, as Word makes a row dragged taller.
+  addAttributes: () => ({
+    height: {
+      default: null,
+      parseHTML: (el) => {
+        const height = Number(el.dataset.height)
+        return Number.isInteger(height) && height > 0 && height <= MAX_ROW_HEIGHT ? height : null
+      },
+      renderHTML: (attrs) => (attrs.height ? { 'data-height': attrs.height, style: `height: ${mm(attrs.height as number)}` } : {}),
+    },
+  }),
   parseHTML: () => [{ tag: 'tr' }],
-  renderHTML: () => ['tr', 0],
+  renderHTML: ({ HTMLAttributes }) => ['tr', HTMLAttributes, 0],
+  addNodeView() {
+    return ({ node }) => new RowView(node)
+  },
 })
 
 const TableCell = Node.create({
@@ -321,7 +354,7 @@ const TableKeys = Extension.create({
     const inCell = (): boolean => isInTable(editor.state) && TABLE_ROLES[editor.state.selection.$from.parent.type.name] !== undefined
     const down = (): boolean => {
       if (!inCell()) return false
-      if (selectedRect(editor.state).bottom === selectedRect(editor.state).map.height) run(addRowAfter)
+      if (selectedRect(editor.state).bottom === selectedRect(editor.state).map.height) run(rowBelow)
       const rect = selectedRect(editor.state)
       const cell = rect.tableStart + rect.map.positionAt(rect.bottom, rect.left, rect.table)
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, cell + 1)).scrollIntoView())
@@ -341,7 +374,7 @@ const TableKeys = Extension.create({
       return false
     }
     return {
-      Tab: () => inCell() && (run(goToNextCell(1)) || (run(addRowAfter) && run(goToNextCell(1)))),
+      Tab: () => inCell() && (run(goToNextCell(1)) || (run(rowBelow) && run(goToNextCell(1)))),
       'Shift-Tab': () => inCell() && run(goToNextCell(-1)),
       Enter: down,
       Backspace: removeTable,
