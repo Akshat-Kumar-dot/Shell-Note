@@ -39,6 +39,10 @@ export type TokenKind =
   | 'label'
   | 'and'
   | 'semi'
+  /** In ShellNote's own code (own.ts): a place or a size, a colour by its code, and what a step or a link looks like. */
+  | 'number'
+  | 'color'
+  | 'look'
   | 'bad'
 
 export interface Token {
