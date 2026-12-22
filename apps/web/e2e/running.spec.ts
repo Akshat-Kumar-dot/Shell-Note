@@ -342,6 +342,36 @@ test('a note made before, its text in a box on each page, opens as one text: not
   expect(new Set(lines.map((line) => line.id)).size).toBe(text!.kids.length)
 })
 
+test('on smaller pages, and wider ones again, the text finds the pages it needs, each line on paper; Undo gives the pages back', async ({ page }) => {
+  await open(page)
+  const [text] = await frames(page)
+  const pages = await pageCount(page)
+  const size = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name: 'This note', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Page', exact: true }).click()
+    await page.getByRole('menuitemradio', { name, exact: true }).click()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+  }
+  await size('Pages A5')
+  await expect.poll(() => pageCount(page)).toBeGreaterThan(pages + 1)
+  await drawn(page)
+  const small = await page.evaluate(() => {
+    const { doc } = window.__shellnote!
+    return { sizes: [...new Set(doc.pages.map((id) => (doc.page[id] as { w: number }).w))], bare: doc.pages.filter((id) => (doc.page[id] as { free: string[] }).free.length === 0).length }
+  })
+  expect(small.sizes).toEqual([14800])
+  // Every page's place, drawn now or not.
+  const lines = await linesOn(page, '.nw-pages .nw-page-slot')
+  expect([...new Set(lines.map((line) => line.id))]).toEqual(text!.kids)
+  // Heights of a page's 297 mm: an A5 page's writing area is from its margin to as far from its foot.
+  for (const line of lines) expect(line.top, `${line.id} on page ${line.page + 1}`).toBeLessThan(297 * (1 - 20 / 210))
+  expect(Math.max(...lines.map((line) => line.page))).toBe((await pageCount(page)) - 1)
+  await page.evaluate(() => window.__shellnote!.store.undo())
+  await expect.poll(() => pageCount(page)).toBe(pages)
+  expect((await frames(page))[0]!.kids).toEqual(text!.kids)
+})
+
 test.describe('in a browser that cannot break a text over pages by itself', () => {
   test.beforeEach(async ({ page }) => {
     // As Safari and Firefox answer: no rows of columns.

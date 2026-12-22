@@ -4,7 +4,7 @@
 // by line at the page's own sizes, with its marks (textLayout.ts), pictures
 // from their bytes, tables as grids, handwriting as its strokes, and a diagram
 // as a box: enough to know a page at a glance.
-import { sizedPage, toRuns, type Block, type Color, type Doc, type TextBlock } from '@shellnote/core'
+import { runsOn, sizedPage, toRuns, writingArea, type Block, type Color, type Doc, type TextBlock } from '@shellnote/core'
 import { NAMED_HEX } from '@shellnote/editor'
 import { drawBoardPicture } from './boardPicture.js'
 import { fontStyle, layoutRuns, LINE, SIZE_FACTOR, tableColumns, type Line, type Look } from './textLayout.js'
@@ -221,12 +221,19 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
     const w = px(block.w)
     const h = px(block.h)
     if (block.type === 'frame') {
+      // A text that runs on to page 2 stops at page 1's foot, as on the page.
+      const foot = runsOn(doc, block) ? px(writingArea(page).bottom) : canvas.height
+      g.save()
+      g.beginPath()
+      g.rect(0, 0, canvas.width, foot)
+      g.clip()
       let at = y
       for (const kid of block.kids) {
         const inner = doc.block.get(kid)
-        if (!inner || at > canvas.height) break
+        if (!inner || at > foot) break
         at += await child(inner, x, at, w)
       }
+      g.restore()
     } else if (block.type === 'image') {
       await picture(block.asset, x, y, w, h)
     } else if (block.type === 'math') {
