@@ -11,10 +11,11 @@
 import { apply } from '../apply.js'
 import { isLong, sizedPage, type Doc, type Frame, type Id, type SizedPage } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
+import { estimatedLines } from './estimate.js'
 import { writingArea } from './settle.js'
 
 /** A text box runs on only from where at least this much of its page's writing area is left for it: 10 mm. */
-const LEAST_ROOM = 1000
+export const LEAST_ROOM = 1000
 
 /** A page's part of a text: where it begins on the page, and how far down it goes there. */
 export interface TextPart {
@@ -25,6 +26,12 @@ export interface TextPart {
 
 /** Where each block of a text lies in it, from the top of the box, counted as the box's height is: through the writing areas. */
 export type Lay = (frame: Frame) => ReadonlyMap<Id, { top: number; bottom: number }>
+
+/**
+ * What a text leaves at the foot of each page it runs on from, its first page's first: how much room is left there
+ * below its last line, and the block that begins the next page, when a block does and not a later line of one.
+ */
+export type Feet = (frame: Frame) => readonly { left: number; next?: Id | undefined }[]
 
 /** How tall a page's writing area is. */
 export function writingHeight(page: Pick<SizedPage, 'h'>): number {
@@ -84,6 +91,49 @@ export function runningTexts(doc: Doc): Frame[] {
     }
   }
   return out
+}
+
+/** The text boxes with a part on a page: those placed on it, back to front, then those that run on to it from pages before. */
+export function textsOn(doc: Doc, id: Id): { frame: Frame; part: TextPart }[] {
+  const out: { frame: Frame; part: TextPart }[] = []
+  const own = sizedPage(doc.page[id])
+  for (const free of own?.free ?? []) {
+    const block = doc.block.get(free)
+    if (block?.type === 'frame') out.push({ frame: block, part: partsOf(doc, block)[0]! })
+  }
+  for (const frame of runningTexts(doc)) {
+    const part = frame.page === id ? undefined : partsOf(doc, frame).find((one) => one.page === id)
+    if (part) out.push({ frame, part })
+  }
+  return out
+}
+
+/**
+ * Where each block of a text lies in it, estimated from its words, for what never draws the note (the MCP server, the
+ * agent): a line that would pass the foot of a page goes to the top of the next.
+ */
+export function estimatedLay(doc: Doc): Lay {
+  const lines = estimatedLines(doc)
+  return (frame) => {
+    const lies = new Map<Id, { top: number; bottom: number }>()
+    const page = sizedPage(doc.page[frame.page])
+    const room = roomOnPage(doc, frame)
+    const tall = page && room > 0 ? writingHeight(page) : Infinity
+    let foot = room > 0 ? room : Infinity
+    let head = 0
+    let pushed = 0
+    for (const line of lines(frame)) {
+      while (line.top + pushed >= foot || (line.bottom + pushed > foot && line.top + pushed > head)) {
+        pushed += Math.max(0, foot - line.top - pushed)
+        head = foot
+        foot += tall
+      }
+      const at = lies.get(line.block)
+      if (at) at.bottom = line.bottom + pushed
+      else lies.set(line.block, { top: line.top + pushed, bottom: line.bottom + pushed })
+    }
+    return lies
+  }
 }
 
 /** Where a text box's part on a page begins and ends, in the box, `at` the page's place after the box's own page. */
@@ -245,7 +295,7 @@ export function joinParts(doc: Doc, id: Id): Op[] {
       ops.push({ op: 'remove', id: part.id })
       if (part.kids.length > 0) {
         const pages = doc.pages.indexOf(part.page) - doc.pages.indexOf(text.page)
-        h = room + (pages - 1) * writingHeight(own) + Math.max(1, Math.min(part.h, writingHeight(own)))
+        h = room + (pages - 1) * writingHeight(own) + Math.max(1, part.h)
       }
       count += part.kids.length
       joined = true
@@ -262,6 +312,14 @@ export function joinParts(doc: Doc, id: Id): Op[] {
   }
   close()
   return ops
+}
+
+/** joinParts for every text of a note that a box on each page holds: none for a note made since. */
+export function joinAllParts(doc: Doc): Op[] {
+  const next = new Set<Id>()
+  const linked = doc.block.list().filter((block): block is Frame => block.type === 'frame' && block.next !== undefined)
+  for (const frame of linked) next.add(frame.next!)
+  return linked.filter((frame) => !next.has(frame.id)).flatMap((frame) => joinParts(doc, frame.id))
 }
 
 /**

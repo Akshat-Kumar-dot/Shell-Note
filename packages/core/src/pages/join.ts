@@ -2,8 +2,12 @@
 // them, the empty margins between two pages folded away (folds.ts), so each thing stays where it was on the sheet, and
 // its pages, worked out again, are the pages it had.
 //
-// A text that ran over pages (frames joined by `next`) becomes one text box: the paragraphs of each part move into the
-// first, keeping their ids, and the parts go. Where a part began lower than the one before it ended (a paragraph that
+// A text that runs on through pages (run.ts) is one text box already, and its lines follow each other without the pages:
+// the room it left at the foot of a page is folded away with the margin where nothing else lies in it, and else kept
+// above the paragraph that began the next page, so that what was written beside its words still lies beside them.
+//
+// A text that ran over pages in a note made before (frames joined by `next`) becomes one text box: the paragraphs of
+// each part move into the first, keeping their ids, and the parts go. Where a part began lower than the one before it ended (a paragraph that
 // had been pushed whole onto the next page left room at the foot of the page above), that room is kept above the
 // part's first paragraph (`above`), so the words below stay beside what was written by them. Parts moved apart (another
 // x or width, an earlier page, or a page between) stay texts of their own, and so does a part on paper of another size
@@ -19,8 +23,9 @@
 // it agree, and their later changes merge.
 import { Blocks } from '../blocks.js'
 import { isEndless, longPageOf, MAX_BLOCKS, sized, type Block, type BreakBlock, type Doc, type Frame, type Id, type SizedPage } from '../schema/doc.js'
-import { foldsOf } from './folds.js'
-import { marginOf } from './settle.js'
+import { foldsOf, MARK_HEIGHT } from './folds.js'
+import { partsOf, runningTexts, type Feet } from './run.js'
+import { bodyOf, isPlacedBlock, marginOf } from './settle.js'
 
 /** Where a note's pages lie on the long page they make, one below another, the folds between them taken out. */
 export interface Placing {
@@ -30,31 +35,70 @@ export interface Placing {
   tops: number[]
   /** For each page, in page order: the height on the long page where its writing area ends, above its bottom margin. */
   ends: number[]
+  /** For each text that runs on through pages: how much room is kept at each page's foot it runs on from. */
+  kept: Map<Id, number[]>
 }
 
+/** What a text leaves at its pages' feet when nobody has measured it: nothing. */
+const FULL: Feet = () => []
+
 /** Where each of a note's pages lies on the long page they make. */
-export function placing(doc: Doc): Placing {
+export function placing(doc: Doc, feet: Feet = FULL): Placing {
   const folds = foldsOf(doc)
+  const kept = new Map<Id, number[]>()
+  // The room that texts running on from a page all leave at its foot goes with its margin, as far as nothing lies there.
+  const texts = runningTexts(doc).map((text) => ({ text, first: doc.pages.indexOf(text.page), parts: partsOf(doc, text), feet: feet(text) }))
+  const more = doc.pages.map((id, i) => {
+    const on = texts.filter(({ first, parts }) => i >= first && i < first + parts.length - 1)
+    const page = sized(doc.page[id]!)
+    const margin = marginOf(page)
+    if (on.length === 0 || folds[i]!.bottom < margin) return 0
+    let room = Math.min(...on.map(({ first, feet }) => Math.max(0, feet[i - first]?.left ?? 0)))
+    const clear = (foot: number): void => {
+      room = Math.min(room, Math.max(0, page.h - margin - foot))
+    }
+    for (const { first, parts } of texts) if (first + parts.length - 1 === i) clear(parts.at(-1)!.y + parts.at(-1)!.h)
+    for (const blockId of page.free) {
+      const block = doc.block.get(blockId)
+      if (!block || !('page' in block) || on.some(({ text }) => text.id === blockId)) continue
+      const box = isPlacedBlock(block) ? bodyOf(block) : block
+      clear(box.y + box.h)
+    }
+    for (const clip of doc.clips ?? []) if (clip.page === id) clear(clip.y + MARK_HEIGHT)
+    return room
+  })
+  for (const { text, first, parts, feet } of texts) {
+    kept.set(
+      text.id,
+      parts.slice(0, -1).map((_, k) => {
+        const [i, page, next] = [first + k, sized(doc.page[parts[k]!.page]!), sized(doc.page[parts[k + 1]!.page]!)]
+        return Math.max(0, feet[k]?.left ?? 0) - more[i]! + (marginOf(page) - folds[i]!.bottom) + (marginOf(next) - folds[i + 1]!.top)
+      }),
+    )
+  }
+  folds.forEach((fold, i) => (fold.bottom += more[i]!))
   const offsets: number[] = []
   const ends: number[] = []
   let below = 0
   doc.pages.forEach((id, i) => {
     const page = sized(doc.page[id]!)
     offsets.push(below)
-    ends.push(below + page.h - marginOf(page) - folds[i]!.top)
-    below += page.h - folds[i]!.top - folds[i]!.bottom
+    const next = below + page.h - folds[i]!.top - folds[i]!.bottom
+    ends.push(Math.min(next, below + page.h - marginOf(page) - folds[i]!.top))
+    below = next
   })
-  return { offsets, tops: folds.map((fold) => fold.top), ends }
+  return { offsets, tops: folds.map((fold) => fold.top), ends, kept }
 }
 
 /**
  * The note's pages joined into one long page. A board, a note that is one long page already, and a note that would
- * then hold more blocks than a note may are given back as they are.
+ * then hold more blocks than a note may are given back as they are. `feet`: what the texts that run on through its pages
+ * leave at the pages' feet, as drawn.
  */
-export function joinPages(doc: Doc): Doc {
+export function joinPages(doc: Doc, feet: Feet = FULL): Doc {
   if (doc.kind === 'board' || longPageOf(doc) || doc.pages.some((id) => isEndless(doc.page[id]!))) return doc
   const pages = doc.pages.map((id) => sized(doc.page[id]!))
-  const { offsets, tops, ends } = placing(doc)
+  const { offsets, tops, ends, kept } = placing(doc, feet)
   const index = new Map(doc.pages.map((id, i) => [id, i] as const))
   const sheetY = (page: Id, y: number): number => {
     const i = index.get(page)!
@@ -114,6 +158,24 @@ export function joinPages(doc: Doc): Doc {
       }
       close()
     }
+  }
+
+  // A text that runs on through pages: as tall as its lines, one after another, with the room kept between some.
+  for (const text of runningTexts(doc)) {
+    const parts = partsOf(doc, text)
+    const feetOf = feet(text)
+    const first = index.get(text.page)!
+    let h = text.h
+    kept.get(text.id)!.forEach((left, k) => {
+      h -= Math.max(0, feetOf[k]?.left ?? 0)
+      const next = feetOf[k]?.next
+      if (next !== undefined && left > 0) {
+        room.set(next, left)
+        h += left
+      }
+    })
+    grown.set(text.id, { kids: text.kids, h: Math.max(1, Math.round(h)) })
+    for (let k = 1; k < parts.length; k++) if (samePaper(first + k)) runOn.add(first + k)
   }
 
   // A page break where a page began fresh, or on paper other than the page before's (where no text runs on), at the

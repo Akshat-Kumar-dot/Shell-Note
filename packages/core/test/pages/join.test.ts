@@ -61,6 +61,35 @@ describe('a note’s pages joined into one long page', () => {
     expect(at(joined, 'b1')).toMatchObject({ above: 1700 + 1300 })
   })
 
+  describe('a text that runs on through the pages', () => {
+    // From 20 mm on page 1, 257 mm of it there, and 50 mm on page 2: a2's words go on from one to the other, b1 begins
+    // page 2 or not as the feet say.
+    const RUNS = (more: Block[] = []): Doc => note([page('p1'), page('p2')], [frame('f1', 'p1', 2000, 25700 + 5000, ['a1', 'a2', 'b1']), text('a1', 'f1'), text('a2', 'f1'), text('b1', 'f1'), ink('circle', 'p2', 3000, 5000, 3000, 1000), ...more])
+
+    it('is one text as tall as its lines, with no page break', () => {
+      const joined = joinPages(RUNS())
+      expect(at(joined, 'f1')).toMatchObject({ page: 'p1', y: 2000, h: 30700, kids: ['a1', 'a2', 'b1'] })
+      expect(at(joined, 'circle')).toMatchObject({ y: 25700 + 5000 })
+      expect(joined.block.list().some((block) => block.type === 'break')).toBe(false)
+    })
+
+    it('folds the room it leaves at the foot of page 1 away with the margin, so that what is beside its words stays there', () => {
+      // 9 mm left below its last line on page 1, a paragraph going on across.
+      const joined = joinPages(RUNS(), () => [{ left: 900 }])
+      expect(at(joined, 'f1')).toMatchObject({ h: 30700 - 900 })
+      expect(at(joined, 'circle')).toMatchObject({ y: 30700 - 900 })
+      expect(at(joined, 'b1')).not.toHaveProperty('above')
+    })
+
+    it('keeps that room above the paragraph that began page 2 when something else lies in it', () => {
+      const joined = joinPages(RUNS([ink('foot', 'p1', 500, 26000, 800, 1400)]), () => [{ left: 900, next: 'b1' }])
+      // The handwriting ends 3 mm above the writing area's foot: that much is folded away, 6 mm kept above b1.
+      expect(at(joined, 'circle')).toMatchObject({ y: 30700 - 300 })
+      expect(at(joined, 'b1')).toMatchObject({ above: 600 })
+      expect(at(joined, 'f1')).toMatchObject({ h: 30700 - 300 })
+    })
+  })
+
   it('keeps parts moved apart as texts of their own, and starts a page there', () => {
     const doc = note([page('p1'), page('p2')], WORKED.block.list().map((block) => (block.id === 'f2' ? { ...(block as Frame), x: 3000 } : block)))
     const joined = joinPages(doc)

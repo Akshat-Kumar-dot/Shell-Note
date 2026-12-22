@@ -1,10 +1,10 @@
 // A note that is one long page made pages again, as it prints: each page the part the print gives it, every thing where
-// the print puts it, a text over pages in parts joined by `next`, a break's page taking its id and paper, and the whole
+// the print puts it, a text over pages one text that runs on through them, a break's page taking its id and paper, and the whole
 // note made smaller by the print's fit when something lies past the paper's sides. A4 here: 210 × 297 mm, margins of
 // 20 mm, so page 1 takes the long page's first 277 mm, and page 2 begins 20 mm down its paper.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, become, cutPages, estimatedLines, isLong, joinPages, merge, SCHEMA_VERSION, settleMerged, splitLong, validateDoc, type Block, type ChildBlock, type Doc, type Frame, type InkBlock, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
+import { apply, become, cutPages, estimatedLines, isLong, joinPages, merge, partsOf, roomOnPage, SCHEMA_VERSION, settleMerged, splitLong, validateDoc, type Block, type ChildBlock, type Doc, type Frame, type InkBlock, type SizedPage, type TextLine, type TextLines } from '../../src/index.js'
 import { content } from '../helpers.js'
 import { Namer, planTransaction, transactions, type Seed } from '../arbitraries.js'
 import { EMPTY, MIXED, PHYSICS } from '../fixtures/index.js'
@@ -47,7 +47,7 @@ describe('a long note made pages', () => {
     expect(placed(pages, 'f')).toMatchObject({ page: 'p1', x: 2000, y: 2000, w: 17000, kids: ['a', 'b'] })
   })
 
-  it('puts each thing on the page it prints on, where it prints there, and a text over pages in parts joined by next', () => {
+  it('puts each thing on the page it prints on, where it prints there, and a text over pages runs on through them', () => {
     // Fifty paragraphs of one line from 20 mm: page 1 ends after the 42nd, at 272 mm; handwriting at 400 mm is on page 2,
     // 20 + 400 − 272 = 148 mm down.
     const kids = Array.from({ length: 50 }, (_, i) => `t${i}`)
@@ -62,13 +62,23 @@ describe('a long note made pages', () => {
     const [one, two] = pages.pages.map((id) => pages.page[id]!)
     expect(one!.id).toBe('p1')
     expect(placed(pages, 'i')).toMatchObject({ page: two!.id, y: 2000 + 40000 - 27200 })
-    const first = pages.block.get('f') as Frame
-    const rest = pages.block.get(first.next!) as Frame
-    expect(first.kids).toEqual(kids.slice(0, 42))
-    expect(rest).toMatchObject({ page: two!.id, x: 2000, w: 17000, y: 2000, kids: kids.slice(42) })
-    expect(rest.next).toBeUndefined()
-    for (const kid of kids.slice(42)) expect((pages.block.get(kid) as ChildBlock).parent).toBe(rest.id)
-    expect(two!.free).toEqual([rest.id, 'i'])
+    // One text: all the room of page 1, then eight lines of page 2.
+    const box = pages.block.get('f') as Frame
+    expect(box).toEqual({ id: 'f', r: 0, type: 'frame', page: 'p1', x: 2000, y: 2000, w: 17000, h: 25700 + 8 * LINE, kids })
+    expect(partsOf(pages, box)).toEqual([
+      { page: 'p1', y: 2000, h: 25700 },
+      { page: two!.id, y: 2000, h: 8 * LINE },
+    ])
+    expect(two!.free).toEqual(['i'])
+  })
+
+  it('counts a paragraph taller than a page through the pages it goes through', () => {
+    // One paragraph of 100 lines: 42 on page 1, 42 on page 2 (the page ends between two lines), 16 on page 3.
+    const doc = long([frame('f', 2000, ['a']), text('a', 'f')])
+    const pages = splitLong(doc, stacked({ a: 100 }))
+    expect(pages.pages).toHaveLength(3)
+    expect(pages.block.get('f')).toMatchObject({ h: 25700 * 2 + 16 * LINE, kids: ['a'] })
+    expect(partsOf(pages, pages.block.get('f') as Frame).map((part) => part.page)).toEqual(pages.pages)
   })
 
   it('gives the page a break begins the break’s id and paper', () => {
@@ -103,8 +113,8 @@ describe('a long note made pages', () => {
     expect(j.x + j.w).toBeLessThanOrEqual(21000 - Math.round(2000 * fit))
   })
 
-  it('begins a part where a paragraph has room kept above it, as low as it was', () => {
-    // Room of 30 mm above b: its first line at 6 + 30 = 36 mm below the text's top, as the first line of a part.
+  it('begins a text of its own where a paragraph has room kept above it, as low as it was', () => {
+    // Room of 30 mm above b: its first line at 6 + 30 = 36 mm below the text's top, as the first line of a text.
     const doc = long([frame('f', 2000, ['a', 'b', 'c']), text('a', 'f'), { ...text('b', 'f'), above: 3000 } as Block, text('c', 'f')])
     const lines: TextLines = (box) =>
       box.kids.map((kid, i) => {
@@ -113,8 +123,9 @@ describe('a long note made pages', () => {
       })
     const pages = splitLong(doc, lines)
     const first = pages.block.get('f') as Frame
-    const rest = pages.block.get(first.next!) as Frame
+    const rest = pages.block.get((pages.block.get('b') as ChildBlock).parent) as Frame
     expect(first).toMatchObject({ page: 'p1', y: 2000, kids: ['a'] })
+    expect(first.next).toBeUndefined()
     expect(rest).toMatchObject({ page: 'p1', x: 2000, w: 17000, y: 2000 + LINE + 3000, kids: ['b', 'c'] })
     expect(pages.block.get('b')).not.toHaveProperty('above')
     expect((pages.block.get('c') as ChildBlock).parent).toBe(rest.id)
@@ -169,17 +180,20 @@ describe('long notes made pages, at random', () => {
         }
         const order = (note: Doc): string[] =>
           note.pages.flatMap((id) => note.page[id]!.free.map((free) => note.block.get(free)!)).flatMap((block) => (block.type === 'frame' ? (block as Frame).kids : []))
-        const texts = (note: Doc): string[] => {
-          // Each text from its first part on, part after part.
-          const parts = new Set(note.block.list().flatMap((block) => (block.type === 'frame' && block.next !== undefined ? [block.next] : [])))
-          return note.block.list().flatMap((block) => {
-            if (block.type !== 'frame' || parts.has(block.id)) return []
-            const out: string[] = []
-            for (let part: Frame | undefined = block; part; part = part.next === undefined ? undefined : (note.block.get(part.next) as Frame)) out.push(...part.kids)
-            return [out.join(',')]
-          })
+        // A text begins another only where room is kept above a paragraph, or on other paper, or on the page after one too
+        // low on its own to run on: each is a run of the paragraphs of one before.
+        const boxes = (note: Doc): Frame[] => note.block.list().filter((block): block is Frame => block.type === 'frame')
+        for (const box of boxes(pages)) {
+          expect(box.next).toBeUndefined()
+          const was = boxes(doc).find((one) => one.id === box.id || one.kids.includes(box.kids[0]!))!
+          const from = box.kids.length === 0 ? 0 : was.kids.indexOf(box.kids[0]!)
+          expect(box.kids).toEqual(was.kids.slice(from, from + box.kids.length))
+          if (from > 0 && (doc.block.get(box.kids[0]!) as ChildBlock).above === undefined) {
+            const before = boxes(pages).find((one) => one.kids.at(-1) === was.kids[from - 1])!
+            const [on, own] = [pages.page[box.page] as SizedPage, pages.page[before.page] as SizedPage]
+            expect(on.w !== own.w || on.h !== own.h || roomOnPage(pages, before) === 0).toBe(true)
+          }
         }
-        expect(texts(pages).sort()).toEqual(texts(doc).sort())
         expect(order(pages).sort()).toEqual(order(doc).sort())
         // One change, through the operations: Undo can take it back.
         expect(become(doc, pages).doc.pages).toEqual(pages.pages)
