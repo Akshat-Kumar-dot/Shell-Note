@@ -5,6 +5,8 @@
 //   node run.mjs dev        the app in a window, reloading as code changes (the web app on port 5194)
 //   node run.mjs build        the Rust licence check, then the app built for release: the copy people run
 //   node run.mjs build-check  the same, as the copy the checks run: in a folder of its own, with the checks' switches
+//   node run.mjs release      the installer people download (src-tauri/target/release/bundle/nsis), from the Rust
+//                             lockfile alone: what the release workflow runs (.github/workflows/release.yml)
 //   node run.mjs smoke        opens the check copy and checks it works (smoke.mjs)
 //   node run.mjs apps         other programs on a panel, in the check copy (apps-check.mjs)
 //   node run.mjs e2e [args]   the browser tests inside the check copy (apps/web/e2e/fixtures.ts); args go to Playwright
@@ -68,8 +70,14 @@ if (command === 'dev') {
   tauri(['dev'])
 } else if (command === 'build' || command === 'build-check') {
   node(join(root, 'scripts/licences-rust.mjs'), [], withCargo())
-  // A copy in a folder of its own is a check copy, with the checks' switches; the copy people run has none.
-  tauri(['build', ...(target ? ['--features', 'checks'] : []), ...process.argv.slice(3)])
+  // The program alone, with no installer: `release` makes that. A copy in a folder of its own is a check copy, with
+  // the checks' switches; the copy people run has none.
+  tauri(['build', '--no-bundle', ...(target ? ['--features', 'checks'] : []), ...process.argv.slice(3)])
+} else if (command === 'release') {
+  node(join(root, 'scripts/licences-rust.mjs'), [], withCargo())
+  // The installer for the person alone (no administrator), as tauri.conf.json sets it; `--locked` makes cargo stop
+  // rather than take any Rust package the lockfile does not name.
+  tauri(['build', '--ci', '--bundles', 'nsis', '--', '--locked'])
 } else if (command === 'apps') {
   needCheckCopy()
   node(join(here, 'apps-check.mjs'), process.argv.slice(3), withCargo())
@@ -97,6 +105,6 @@ if (command === 'dev') {
   mkdirSync(join(OUT, 'licences'), { recursive: true })
   cpSync(join(here, 'licences/third-party-rust.txt'), join(OUT, 'licences/third-party-rust.txt'))
 } else {
-  console.error('Use: node run.mjs dev | build | build-check | smoke | apps | e2e | web-dev | web-build')
+  console.error('Use: node run.mjs dev | build | build-check | release | smoke | apps | e2e | web-dev | web-build')
   process.exit(1)
 }
