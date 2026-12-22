@@ -466,6 +466,12 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // An undo or a redo, with one fewer left to redo: the undone correction was redone.
       if (taught && !change.recorded && store.history.undone.length === taught.redoable - 1) forgetUndone(taught.example)
       const last = corrected.current
+      // Fastened things drawn where their words are: the note is the one just corrected.
+      if (change.placed) {
+        if (last?.doc === before) last.doc = change.doc
+        lesson = taught
+        return
+      }
       // Only an undo of the correction itself, straight after it: anything undone or redone before then lets it go.
       if (!last || change.recorded) return
       corrected.current = undefined

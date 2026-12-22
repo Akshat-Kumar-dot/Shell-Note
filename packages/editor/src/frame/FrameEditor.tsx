@@ -11,6 +11,7 @@ import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { pictureFiles } from '../assets.js'
+import { withClipboard } from '../fastened.js'
 import { mm } from '../geometry.js'
 import { addPictures, caretIndex } from '../pictures.js'
 import { historyInput } from '../shortcuts.js'
@@ -55,6 +56,10 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
       editorProps: {
         handleDOMEvents: {
           beforeinput: historyInput(store),
+          // What is fastened to a paragraph cut goes with it, and comes back where it is pasted (fastened.ts).
+          cut: () => (withClipboard('cut'), false),
+          copy: () => (withClipboard('copy'), false),
+          paste: () => (withClipboard('paste'), false),
           // A right-click in a table opens its menu, as in Word, acting on the cell clicked.
           contextmenu: (view, event) => {
             if (!(event.target as Element).closest('td, th')) return false

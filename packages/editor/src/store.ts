@@ -3,7 +3,7 @@
 // it comes from typing, the toolbar, undo, or later an AI edit, and each
 // listener hears which blocks changed and who made the change, so the frame
 // being typed in does not redraw what it already shows.
-import { apply, become, emptyHistory, merge, rebase, record, redo, settle, settleMerged, undo, type Applied, type Doc, type History, type Id, type NodeShape, type Op, type Selection } from '@shellnote/core'
+import { apply, become, emptyHistory, merge, rebase, record, redo, settle, settleMerged, undo, withPlaces, withTies, type Applied, type Doc, type History, type Id, type NodeShape, type Op, type PlacedSpot, type Selection } from '@shellnote/core'
 import { AssetStore } from './assets.js'
 
 export interface Change {
@@ -14,6 +14,8 @@ export interface Change {
   origin: string | undefined
   /** True for a new change, recorded in the history; false for undo and redo. */
   recorded: boolean
+  /** Only where things fastened to words are drawn changed, as their words moved: the note is the same (place). */
+  placed?: boolean
 }
 
 export interface StoreApplyOptions {
@@ -91,6 +93,11 @@ export class EditorStore {
    * pushed into.
    */
   focusRequest: FocusRequest | undefined
+  /**
+   * What a change does besides to things fastened to words on a note's long page: set by the view that draws the words, as
+   * only it knows where they lie (fastened.ts). `before` is the note the change was made to, `origin` who made it.
+   */
+  fasten: ((before: Doc, after: Doc, changed: readonly Id[], origin: string | undefined) => Op[]) | undefined
 
   constructor(doc: Doc, assets: AssetStore = new AssetStore()) {
     this.#doc = doc
@@ -183,12 +190,20 @@ export class EditorStore {
     if (ops.length === 0) return { doc: this.#doc, inverse: [], changed: [] }
     let result = apply(this.#doc, ops, options.baseRev === undefined ? {} : { baseRev: options.baseRev })
     let done = ops
-    // What the change put across a page's line goes to its place (core's settle), in the same undo step.
-    const more = settledOps(result)
-    if (more.length > 0) {
-      const settled = apply(result.doc, more)
-      result = { doc: settled.doc, inverse: [...settled.inverse, ...result.inverse], changed: [...new Set([...result.changed, ...settled.changed])] }
-      done = [...ops, ...more]
+    const follow = (more: Op[]): void => {
+      if (more.length === 0) return
+      const next = apply(result.doc, more)
+      result = { doc: next.doc, inverse: [...next.inverse, ...result.inverse], changed: [...new Set([...result.changed, ...next.changed])] }
+      done = [...done, ...more]
+    }
+    // What the change put across a page's line goes to its place (core's settle), and what it put by words is fastened to
+    // them, in the same undo step.
+    follow(settledOps(result))
+    try {
+      if (options.origin !== 'layout' && this.fasten) follow(this.fasten(this.#doc, result.doc, result.changed, options.origin))
+    } catch (error) {
+      // The change itself stands, whatever becomes of what it would do besides.
+      console.warn('shellnote: what is fastened to words could not follow a change', error)
     }
     this.#doc = result.doc
     this.#history = record(this.#history, done, result.inverse, {
@@ -246,6 +261,26 @@ export class EditorStore {
     return true
   }
 
+  /**
+   * Things fastened to words drawn where their words are now. The note is the same: no undo step, nothing to save, and
+   * nothing another device hears of (core's withPlaces).
+   */
+  place(places: ReadonlyMap<Id, PlacedSpot>): void {
+    if (places.size === 0) return
+    this.#doc = withPlaces(this.#doc, places)
+    this.#emit([...places.keys()], undefined, false, true)
+  }
+
+  /**
+   * Things of a note as it was opened fastened to the words they lie at (`ops`, core's fastenOps), as an older app left
+   * them fastened to nothing. Opening a note changes nothing in it: this is kept with the next change made.
+   */
+  hold(ops: readonly Op[]): void {
+    if (ops.length === 0) return
+    this.#doc = withTies(this.#doc, ops)
+    this.#emit(ops.flatMap((op) => (op.op === 'update' ? [op.id] : [])), undefined, false, true)
+  }
+
   /** Listen for changes. Returns the function that stops listening. */
   subscribe = (listener: (change: Change) => void): (() => void) => {
     this.#listeners.add(listener)
@@ -255,8 +290,8 @@ export class EditorStore {
   /** The document now, for React's useSyncExternalStore. */
   snapshot = (): Doc => this.#doc
 
-  #emit(changed: readonly Id[], origin: string | undefined, recorded: boolean): void {
-    const change: Change = { doc: this.#doc, changed: new Set(changed), origin, recorded }
+  #emit(changed: readonly Id[], origin: string | undefined, recorded: boolean, placed = false): void {
+    const change: Change = { doc: this.#doc, changed: new Set(changed), origin, recorded, ...(placed ? { placed } : {}) }
     for (const listener of [...this.#listeners]) listener(change)
   }
 }
