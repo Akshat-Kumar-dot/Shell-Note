@@ -256,3 +256,33 @@ test('a note an older app wrote, opened: what lies at its words goes with them, 
   expect(await ties(page)).toEqual(tie)
   await near(page, 'Thursday', was)
 })
+
+test('in a window as wide as a phone the whole sheet is shown smaller: the same lines, every mark at its word, and nothing written', async ({ page }) => {
+  await sheetOf(page, LINES)
+  await chooseTool(page, 'pen')
+  await draw(page, ring(await wordAt(page, 'Thursday')))
+  await expect.poll(async () => (await ties(page)).length).toBe(1)
+  await chooseTool(page, 'type')
+  const note = (): Promise<string> => page.evaluate(() => JSON.stringify([window.__shellnote!.doc, window.__shellnote!.doc.block.list()]))
+  /** The mark's box and its word's, in millimetres of the sheet, and how much of the sheet's width shows. */
+  const seen = async (): Promise<{ mark: number[]; word: number[]; lines: number; across: number }> => {
+    const [mark, word] = [(await inkAt(page))[0]!, await wordAt(page, 'Thursday')]
+    const sheet = await page.locator('.nw-page').evaluate((el) => {
+      const { left, top, width } = el.getBoundingClientRect()
+      const lines = (el.querySelector('[data-id="t1"]') as HTMLElement).getClientRects().length
+      return { left, top, lines, per: Number.parseFloat((el as HTMLElement).style.width) / width, width, desk: el.closest('.nw-desk')!.clientWidth }
+    })
+    const mm = (box: Rect): number[] => [box.left - sheet.left, box.top - sheet.top, box.right - sheet.left, box.bottom - sheet.top].map((at) => Math.round(at * sheet.per))
+    return { mark: mm(mark), word: mm(word), lines: sheet.lines, across: sheet.width / sheet.desk }
+  }
+  const [before, was] = [await note(), await seen()]
+  for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 1000 }]) {
+    await page.setViewportSize(size)
+    await expect.poll(async () => (await seen()).across).toBeLessThanOrEqual(1)
+    await page.waitForTimeout(900)
+    const now = await seen()
+    expect(now.lines).toBe(was.lines)
+    for (const [is, then] of [[now.mark, was.mark], [now.word, was.word]] as const) is.forEach((at, i) => expect(Math.abs(at - then[i]!)).toBeLessThanOrEqual(1))
+    expect(await note()).toBe(before)
+  }
+})
