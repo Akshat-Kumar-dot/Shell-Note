@@ -17,7 +17,7 @@ const tied = apply(long, [add(ink('i1', { tie: over }))]).doc
 
 describe('file format version 9', () => {
   it('is the version, and opens a version 8 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(9)
+    expect(SCHEMA_VERSION).toBe(10)
     expect(parseDoc({ ...asJson(long), v: 8 })).toEqual(long)
     expect(parseDoc({ ...asJson(PHYSICS), v: 8 })).toEqual(PHYSICS)
   })

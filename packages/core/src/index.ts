@@ -30,6 +30,7 @@ export {
 export { lettersOf, markRange, replaceMatches, replaceRange, textLength, type MarkChange } from './markdown/range.js'
 export { fromRuns, sameRuns, toRuns, type Marks, type Run } from './markdown/runs.js'
 export { parsePipeTable, pipeTable, type PipeTable } from './markdown/table.js'
+export { heightsFrom, heightsKept } from './rows.js'
 export { columnShares, equalShares, SHARE_TOTAL } from './shares.js'
 export { frameOps, type ChildDraft } from './frame.js'
 export * from './schema/protocol.js'

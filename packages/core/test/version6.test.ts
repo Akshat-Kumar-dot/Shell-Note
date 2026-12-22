@@ -11,7 +11,7 @@ const node = (id: string, more: Record<string, unknown> = {}): Block => ({ id, r
 
 describe('file format version 6', () => {
   it('is followed by versions 7 and 8, which only add (a board’s areas; the long page), and is the version a note with neither is written as', () => {
-    expect(SCHEMA_VERSION).toBe(9)
+    expect(SCHEMA_VERSION).toBe(10)
     expect(writtenVersion(PHYSICS)).toBe(6)
     expect(writtenVersion(BOARD)).toBe(6)
   })

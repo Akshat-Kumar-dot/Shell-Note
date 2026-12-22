@@ -21,6 +21,7 @@ import { tieProblem } from '../tie/check.js'
 import { MARGIN } from '../units.js'
 import { has } from '../util.js'
 import { same, sameBlock, stable } from './diff.js'
+import { heightsKept } from '../rows.js'
 import { mergeList, mergeText } from './text.js'
 import { Blocks } from '../blocks.js'
 
@@ -47,6 +48,22 @@ export interface Merged {
 }
 
 type Fields = Record<string, unknown>
+
+/** A block without what it cannot have where it now is: the other side moved it from a frame to a page, or into a frame. */
+function fitPlace(block: Fields): void {
+  if ('page' in block) {
+    delete block.above
+    if (block.type === 'image') {
+      delete block.width
+      delete block.wrap
+    }
+    // One side fixed it in its place, the other moved it with its words: it stays in its place.
+    if (block.fixed === true) delete block.tie
+  } else {
+    delete block.behind
+    delete block.fixed
+  }
+}
 
 /** Fields whose words are merged, word by word. */
 const TEXT = new Set(['md', 'caption', 'text'])
@@ -258,8 +275,16 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
       else delete out.value
     }
     if (out.type === 'table' && Array.isArray(out.cols) && out.cols.length !== (out.rows as string[][])[0]?.length) delete out.cols
-    // Room above a block is kept in a frame only: one side put the block on the page, and it leaves the room there.
-    if ('page' in out) delete out.above
+    // Row heights go with the rows of the side they are from: a row the other side put in is as tall as its words.
+    if (out.type === 'table' && Array.isArray(out.heights) && out.heights.length !== (out.rows as string[][]).length) {
+      const from = [fw, fl, b].find((side) => side !== undefined && same(side.heights, out.heights))
+      const kept = from && heightsKept(out.heights as number[], from.rows as string[][], out.rows as string[][])
+      if (kept) out.heights = kept
+      else delete out.heights
+    }
+    // One side drew the left edge in, the other made the table wider: it is as wide as asked, from the text's edge.
+    if (out.type === 'table' && out.left !== undefined && (out.left as number) + ((out.width as number | undefined) ?? 1000) > 1000) delete out.left
+    fitPlace(out)
 
     if (twice && l.type !== 'frame' && l.type !== 'ink') {
       const id = idFrom(stable({ ...l, r: 0 }))
@@ -268,7 +293,6 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
         for (const key of [...PLACE, ...SIZE]) delete copy[key]
         if ('parent' in out) copy.parent = out.parent
         else {
-          delete copy.above
           Object.assign(copy, { page: out.page, x: (out.x as number) + COPY_STEP, y: (out.y as number) + COPY_STEP, w: fl.w ?? out.w, h: fl.h ?? out.h })
           const tie = out.tie as Tie | undefined
           if (tie) {
@@ -276,6 +300,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
             tiedIn.set(id, tiedIn.get(w.id)!)
           }
         }
+        fitPlace(copy)
         copies.push({ after: w.id, copy: copy as Block })
       }
     }

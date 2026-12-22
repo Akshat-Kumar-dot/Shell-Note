@@ -5,6 +5,7 @@
 // Speed"), never by an offset.
 import { parseInline, plainText } from '../markdown/inline.js'
 import { parsePipeTable } from '../markdown/table.js'
+import { heightsFrom } from '../rows.js'
 import type { Block } from '../schema/doc.js'
 import { common, rewriteMd } from './rewrite.js'
 
@@ -75,6 +76,27 @@ function colsAfter(table: Table, from: readonly (number | undefined)[]): number[
   return sharesOf(from.map((old) => (old === undefined ? mean : table.cols![old]!)))
 }
 
+/** The row heights after rows change, to be set with them: nothing for a table with none. `from[i]`: the row new row i was, or takes its height from. */
+export function heightsAfter(table: Table, from: readonly (number | undefined)[]): { heights?: number[] | null } {
+  return table.heights === undefined ? {} : { heights: heightsFrom(table.heights, from) ?? null }
+}
+
+/** Which old row each of a table's new rows is: equal rows first, by their words, then the rows between them paired in order. */
+export function rowsFrom(old: readonly (readonly string[])[], rows: readonly (readonly string[])[]): (number | undefined)[] {
+  const key = (row: readonly string[]): string => row.map(plainCell).join(' | ')
+  const pairs = common(old.map(key), rows.map(key))
+  const rowFrom: (number | undefined)[] = Array<number | undefined>(rows.length).fill(undefined)
+  let i = 0
+  let j = 0
+  for (const [oi, nj] of [...pairs, [old.length, rows.length] as [number, number]]) {
+    for (let k = 0; k < Math.min(oi - i, nj - j); k++) rowFrom[j + k] = i + k
+    if (nj < rows.length) rowFrom[nj] = oi
+    i = oi + 1
+    j = nj + 1
+  }
+  return rowFrom
+}
+
 /**
  * A table rewritten whole: the new rows against the old, so a row whose words stayed is the old row, byte for
  * byte, and in a changed row each cell keeps its marks where its words did (rewriteMd). Columns are paired by
@@ -93,18 +115,8 @@ export function rewriteTable(table: Table, written: { rows: string[][]; head?: t
     from = Array<number | undefined>(width).fill(undefined)
     for (const [i, j] of common(old[0]!.map(plainCell), rows[0]!.map(plainCell))) from[j] = i
   }
-  // Which old row each new one is: equal rows first, then the rows between them paired in order.
   const key = (row: readonly string[]): string => row.map(plainCell).join(' | ')
-  const pairs = common(old.map(key), rows.map(key))
-  const rowFrom: (number | undefined)[] = Array<number | undefined>(rows.length).fill(undefined)
-  let i = 0
-  let j = 0
-  for (const [oi, nj] of [...pairs, [old.length, rows.length] as [number, number]]) {
-    for (let k = 0; k < Math.min(oi - i, nj - j); k++) rowFrom[j + k] = i + k
-    if (nj < rows.length) rowFrom[nj] = oi
-    i = oi + 1
-    j = nj + 1
-  }
+  const rowFrom = rowsFrom(old, rows)
   const out = rows.map((row, r) => {
     const was = rowFrom[r]
     return row.map((cell, c) => {
@@ -114,6 +126,10 @@ export function rewriteTable(table: Table, written: { rows: string[][]; head?: t
   })
   const set: Record<string, unknown> = {}
   if (JSON.stringify(out) !== JSON.stringify(old)) set.rows = out
+  if (set.rows !== undefined) {
+    const { heights } = heightsAfter(table, rowFrom)
+    if (JSON.stringify(heights) !== JSON.stringify(table.heights)) set.heights = heights
+  }
   if (written.head && !table.head) set.head = true
   // The header row left out, and no line of dashes to say another is one: the table has no header now (Gemma 4 E4B,
   // asked for no header row, wrote the table without it; round 1 of the note test, 25 October 2026).
@@ -173,7 +189,9 @@ export function addRows(table: Table, cells: readonly string[][], after?: number
   if (wide) throw new Error(`The table has ${width} columns, and a new row has ${wide.length} cells: write ${width}, or add a column first (table: add column).`)
   const made = cells.map((row) => [...row, ...Array<string>(width - row.length).fill('')])
   const at = after === undefined ? table.rows.length : after + 1
-  return { rows: [...table.rows.slice(0, at), ...made, ...table.rows.slice(at)] }
+  const old = table.rows.map((_, r) => r)
+  // Each as tall as the row it goes after, as in Word.
+  return { rows: [...table.rows.slice(0, at), ...made, ...table.rows.slice(at)], ...heightsAfter(table, [...old.slice(0, at), ...made.map(() => at - 1), ...old.slice(at)]) }
 }
 
 /** A column added after the column at `after` (left out: at the end): its cells top to bottom, the rest left empty. */
@@ -190,7 +208,7 @@ export function addColumn(table: Table, cells: readonly string[], after?: number
 /** The row at `index` taken out; the header row taken out leaves the next a plain row. */
 export function removeRow(table: Table, index: number): Record<string, unknown> {
   if (table.rows.length === 1) throw new Error('The table has one row left: block: remove takes the whole table away.')
-  return { rows: table.rows.filter((_, r) => r !== index), ...(index === 0 && table.head ? { head: null } : {}) }
+  return { rows: table.rows.filter((_, r) => r !== index), ...heightsAfter(table, table.rows.map((_, r) => r).filter((r) => r !== index)), ...(index === 0 && table.head ? { head: null } : {}) }
 }
 
 /** The column at `index` taken out, the others keeping their widths between them. */

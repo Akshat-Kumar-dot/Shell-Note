@@ -17,8 +17,10 @@ import { isWellFormed } from '../util.js'
  * it points to; ink that belongs to a node. Version 7, 28 November 2026: a board's areas, each printing as one page.
  * Version 8, 6 December 2026: a note's one long page, its pages worked out from it; page breaks; space above a block
  * in a frame. Version 9, 23 December 2026: a thing on a note's long page fastened to the words of a text there.
+ * Version 10, 23 December 2026: a table's row heights and the room at its left; a picture's width in a text and the side
+ * it stands on there, and on a page a picture under the words, or one that stays in its place.
  */
-export const SCHEMA_VERSION = 9
+export const SCHEMA_VERSION = 10
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -187,6 +189,15 @@ const Paper = z.enum(['blank', 'ruled', 'grid', 'dots'])
 const mathContent = { tex: Str, value: Str.optional() }
 /** alt: a plain description for screen readers and the AI. caption: shown under the picture, as inline Markdown. */
 const imageContent = { asset: Hash, alt: Str.optional(), caption: Str.optional() }
+/** The narrowest a picture in a text is, in thousandths of the text's width. */
+export const MIN_PICTURE = 50
+/**
+ * A picture in a text (version 10): `width`, its width as a share of the text's, in thousandths (missing: its own size,
+ * at most as wide as the text); and `wrap`, the side it stands on with the words beside it (missing: on a line of its own).
+ */
+const pictureInText = { width: z.int().min(MIN_PICTURE).max(1000).optional(), wrap: z.enum(['left', 'right']).optional() }
+/** A picture on a page (version 10): `behind`, drawn under the words there; `fixed`, it stays in its place, fastened to no words. */
+const pictureOnPage = { behind: z.literal(true).optional(), fixed: z.literal(true).optional() }
 const diagramContent = { lang: z.literal('mermaid'), src: Str }
 
 const frame = z.strictObject({
@@ -214,8 +225,10 @@ const text = z
   })
 const mathFree = z.strictObject({ ...base, type: z.literal('math'), ...free, ...mathContent, ...fastened })
 const mathChild = z.strictObject({ ...base, type: z.literal('math'), ...child, ...mathContent })
-const imageFree = z.strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent, ...fastened })
-const imageChild = z.strictObject({ ...base, type: z.literal('image'), ...child, ...imageContent })
+const imageFree = z
+  .strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent, ...pictureOnPage, ...fastened })
+  .refine((block) => block.fixed === undefined || block.tie === undefined, { error: 'A picture that stays in its place (fixed) is fastened to no words: leave out tie.' })
+const imageChild = z.strictObject({ ...base, type: z.literal('image'), ...child, ...imageContent, ...pictureInText })
 const diagramFree = z.strictObject({ ...base, type: z.literal('diagram'), ...free, ...diagramContent, ...fastened })
 const diagramChild = z.strictObject({ ...base, type: z.literal('diagram'), ...child, ...diagramContent })
 const ink = z.strictObject({
@@ -317,10 +330,12 @@ export const TableLook = z.enum(['lines', 'banded', 'header'])
 export type TableLook = z.infer<typeof TableLook>
 /** Shares are in thousandths: whole numbers, so a saved file holds no floats. */
 const SHARES = 1000
+/** The tallest a table's row is made: 1 m, in 0.01 mm. */
+export const MAX_ROW_HEIGHT = 100_000
 
 /**
  * A table sits in a frame. head: the first row is a header. alt and caption
- * as on a picture. From version 2, a person may size and style it, as in Word.
+ * as on a picture. From version 2, a person may size and style it, as in Word; from version 10, its rows too.
  */
 const table = z
   .strictObject({
@@ -336,10 +351,18 @@ const table = z
     /** The table's width as a share of its frame's, in thousandths, from 200 to 1000. The frame's whole width when missing. */
     width: z.int().min(200).max(SHARES).optional(),
     look: TableLook.optional(),
+    /** Each row's least height, in 0.01 mm: 0 for a row as tall as its words. Every row as its words when missing. */
+    heights: z.array(z.int().min(0).max(MAX_ROW_HEIGHT)).optional(),
+    /** The room at the table's left, as a share of its frame's width, in thousandths. None when missing. */
+    left: z.int().min(1).max(800).optional(),
   })
   .refine((block) => block.cols === undefined || !Array.isArray(block.rows) || (block.cols.length === block.rows[0]?.length && block.cols.reduce((sum, share) => sum + share, 0) === SHARES), {
     error: 'cols holds one share for each column, in thousandths, adding up to 1000.',
   })
+  .refine((block) => block.heights === undefined || !Array.isArray(block.heights) || !Array.isArray(block.rows) || (block.heights.length === block.rows.length && block.heights.some((height) => height > 0)), {
+    error: 'heights holds one height for each row, in 0.01 mm, 0 for a row as tall as its words: leave it out when every row is.',
+  })
+  .refine((block) => block.left === undefined || block.left + (block.width ?? SHARES) <= SHARES, { error: "left and width together are at most 1000, the whole of the frame's width: give a table with room at its left a width." })
 
 /**
  * Any block. Math, image and diagram blocks can be free or children, so they
@@ -640,16 +663,25 @@ export function plainOf(doc: Doc): PlainDoc {
 /** The document-level fields that `update` may set. */
 export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: true, rules: true, pen: true, media: true, clips: true, programs: true })
 
+/** Whether a block holds something only version 10 has. */
+function needsTen(block: Block): boolean {
+  if (block.type === 'table') return block.heights !== undefined || block.left !== undefined
+  if (block.type !== 'image') return false
+  return 'page' in block ? block.behind !== undefined || block.fixed !== undefined : block.width !== undefined || block.wrap !== undefined
+}
+
 /**
  * The version a note is written as when it leaves the app (its file, the library's copies): the lowest that holds
  * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
  * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
- * still opens it; version 9 adds only what is fastened to words. Read again, it is brought up to the current version as any older note is.
+ * still opens it; version 9 adds only what is fastened to words, and version 10 only a table's row heights and room at its
+ * left, and how a picture lies in its text or under it. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
-  if (blocks.some((block) => tieOf(block) !== undefined)) return SCHEMA_VERSION
+  if (blocks.some(needsTen)) return 10
+  if (blocks.some((block) => tieOf(block) !== undefined)) return 9
   if (doc.pages.some((id) => isLong(doc.page[id]))) return 8
   if (blocks.some((block) => block.type === 'break' || ('above' in block && block.above !== undefined))) return 8
   return blocks.some((block) => block.type === 'area') ? 7 : 6

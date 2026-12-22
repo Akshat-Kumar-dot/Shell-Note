@@ -42,9 +42,9 @@ export interface TextWords extends WordPlaces {
   foot(text: Frame): number
 }
 
-/** The things a person puts on a page and moves about, a text box apart: the pieces of a drawing. */
+/** The things a person puts on a page and moves about, a text box apart: the pieces of a drawing. A picture told to stay in its place is none. */
 type Piece = Exclude<FreeBlock, { type: 'frame' | 'node' | 'area' | 'break' }>
-const isPiece = (block: Block | undefined): block is Piece => block !== undefined && 'page' in block && (block.type === 'ink' || block.type === 'image' || block.type === 'math' || block.type === 'diagram')
+const isPiece = (block: Block | undefined): block is Piece => block !== undefined && 'page' in block && (block.type === 'ink' || (block.type === 'image' && !block.fixed) || block.type === 'math' || block.type === 'diagram')
 
 /** How far under a line's words something still lies on them, as part of the line's height: an underline does. */
 const UNDER = 1 / 3

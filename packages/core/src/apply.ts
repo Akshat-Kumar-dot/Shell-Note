@@ -3,6 +3,7 @@
 // edit checkable and undoable with no extra code.
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
+import { heightsKept } from './rows.js'
 import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock, type SizedPage, type Tie } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
 import { carried, sameTie } from './tie/carry.js'
@@ -214,11 +215,14 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   image: ['asset', 'alt', 'caption'],
   diagram: ['src'],
   ink: ['text', 'on'],
-  table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
+  table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look', 'heights', 'left'],
   node: ['shape', 'md', 'color', 'to'],
   area: ['name'],
   break: ['paper', 'bg'],
 }
+/** What a picture has only in a text, and only on a page (version 10): it leaves them behind as it goes from one to the other. */
+const PICTURE_IN_TEXT = ['width', 'wrap']
+const PICTURE_ON_PAGE = ['behind', 'fixed']
 /** What may be fastened to words, placed on a note's long page. */
 const FASTENED: ReadonlySet<BlockType> = new Set(['frame', 'math', 'image', 'diagram', 'ink'])
 /**
@@ -238,6 +242,9 @@ const BLOCK_ELSEWHERE: Record<string, string> = {
   y: MOVED,
   above: 'Room above a block is kept only for a block in a frame: a block on a page is placed by x and y.',
   tie: "Only what a person writes, draws or puts on a note's page (ink, a picture, a formula, a diagram, a frame) is fastened to words: not a block in a frame, which stays in its text already.",
+  wrap: "The side a picture stands on in a text, for a picture in a frame: on a page, say whether it is drawn behind the words (behind).",
+  behind: 'Drawn under the words, for a picture placed on a page: in a frame, say which side it stands on (wrap).',
+  fixed: 'Fastened to no words, for a picture placed on a page: one in a frame stays with its text.',
   kids: "Use add, remove and move to change a frame's children.",
   strokes: 'Use stroke to add or remove strokes.',
   id: 'Ids never change.',
@@ -312,13 +319,18 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
 
   const block = needBlock(draft, op.id)
   draft.checkFresh(block.id)
-  const allowed = [...BLOCK_FIELDS[block.type], ...('page' in block ? ['w', 'h', ...(FASTENED.has(block.type) ? ['tie'] : [])] : ['above'])]
+  const picture = block.type !== 'image' ? [] : 'page' in block ? PICTURE_ON_PAGE : PICTURE_IN_TEXT
+  const allowed = [...BLOCK_FIELDS[block.type], ...picture, ...('page' in block ? ['w', 'h', ...(FASTENED.has(block.type) ? ['tie'] : [])] : ['above'])]
   checkFields(op.set, allowed, BLOCK_ELSEWHERE, `Block ${block.id} (${block.type})`)
   const set = { ...op.set }
   // `value` caches the result of `tex`, so a new tex clears it unless a value comes with it.
   if (block.type === 'math' && has(set, 'tex') && !has(set, 'value') && block.value !== undefined) set.value = null
   // Only to-do items can be ticked, so a block that stops being one loses its tick.
   if (block.type === 'text' && block.done && has(set, 'role') && set.role !== 'todo' && !has(set, 'done')) set.done = null
+  // Rows added or taken away with no word of their heights: those that stayed keep theirs.
+  if (block.type === 'table' && block.heights !== undefined && Array.isArray(set.rows) && set.rows.length !== block.rows.length && !has(set, 'heights')) set.heights = heightsKept(block.heights, block.rows, set.rows) ?? null
+  // A picture that stays in its place is fastened to nothing.
+  if (block.type === 'image' && set.fixed === true && tieOf(block) !== undefined && !has(set, 'tie')) set.tie = null
   // A node that points nowhere has no `to`: an empty list takes it away.
   if (block.type === 'node' && Array.isArray(set.to) && set.to.length === 0) set.to = null
   const { next, undo } = patch(block, set)
@@ -387,13 +399,15 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     }
     needFrame(draft, to.parent)
     // In a text it stays with its words by being among them.
-    const moved = checkedPlace(placed(retied(block, undefined), { parent: to.parent }))
+    const { rest, left } = 'page' in block ? without(retied(block, undefined), PICTURE_ON_PAGE) : { rest: block, left: undefined }
+    const moved = checkedPlace(placed(rest, { parent: to.parent }))
     detach(draft, block, index)
     const frame = needFrame(draft, to.parent) // read again: detaching may have changed it
     // `to.at` counts in the list without the block, as it now stands.
     checkIndex(to.at, frame.kids.length, `Frame ${frame.id}`)
     draft.insert(frame.id, to.at, block.id)
     draft.putBlock(moved)
+    if (left) return [...back, { op: 'update', id: block.id, set: left }]
   } else {
     if (!shapes.free) {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which sits inside a frame. Move it with { parent, at }.`)
@@ -404,10 +418,10 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
       fail('bad_shape', `Block ${block.id} comes out of a frame, so give its size too: { page, x, y, w, h }.`)
     }
     if (!draft.page(to.page)) missing('page', to.page)
-    // Room above a block is kept in a frame only: a block put on a page leaves it there, and its undo gives it back.
-    const { above, ...rest } = block as Block & { above?: number }
+    // What a block has only in a frame (room above it; a picture's width and side there) it leaves there, and its undo gives it back.
+    const { rest, left } = 'parent' in block ? without(block, ['above', ...(block.type === 'image' ? PICTURE_IN_TEXT : [])]) : { rest: block, left: undefined }
     const further = tie && 'page' in block ? { ...tie, dx: tie.dx + to.x - block.x, dy: tie.dy + to.y - block.y } : undefined
-    const moved = checkedPlace(placed(tie ? retied(rest as Block, further) : (rest as Block), { page: to.page, x: to.x, y: to.y, w, h }))
+    const moved = checkedPlace(placed(tie ? retied(rest, further) : rest, { page: to.page, x: to.x, y: to.y, w, h }))
     detach(draft, block, index)
     const page = draft.page(to.page)!
     const samePage = 'page' in block && block.page === to.page
@@ -416,9 +430,21 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     checkIndex(at, page.free.length, `Page ${page.id}`)
     draft.insert(page.id, at, block.id)
     draft.putBlock(moved)
-    if (above !== undefined) return [...back, { op: 'update', id: block.id, set: { above } }]
+    if (left) return [...back, { op: 'update', id: block.id, set: left }]
   }
   return back
+}
+
+/** A block without some of its fields, and those it had, to be given back; `left` undefined when it had none. */
+function without(block: Block, fields: readonly string[]): { rest: Block; left: Record<string, unknown> | undefined } {
+  const rest: Record<string, unknown> = { ...block }
+  const left: Record<string, unknown> = {}
+  for (const field of fields) {
+    if (rest[field] === undefined) continue
+    left[field] = rest[field]
+    delete rest[field]
+  }
+  return { rest: rest as Block, left: Object.keys(left).length > 0 ? left : undefined }
 }
 
 /** A block fastened as `tie` says, or to nothing. */

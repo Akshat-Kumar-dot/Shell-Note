@@ -163,13 +163,13 @@ function rowHeights(table: TableBlock, width: number): number[] {
   const half = (BODY.size * PT) / 2
   const across = (width * (table.width ?? 1000)) / 1000
   const columns = table.rows[0]?.length ?? 1
-  return table.rows.map((row) => {
+  return table.rows.map((row, r) => {
     let most = 1
     row.forEach((cell, i) => {
       const share = table.cols?.[i] ?? 1000 / columns
       most = Math.max(most, lineCount(wordsOf(cell), ((across * share) / 1000 - CELL_SIDES) / half))
     })
-    return most * line + CELL_ROOM
+    return Math.max(most * line + CELL_ROOM, table.heights?.[r] ?? 0)
   })
 }
 

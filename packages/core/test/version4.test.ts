@@ -21,7 +21,7 @@ const stroke = (extra: Partial<Stroke> = {}): Stroke => ({ pts: [0, 0, 128, 500,
 
 describe('file format version 4', () => {
   it('is followed by versions 5, 6, 7 and 8, which only add (a note’s kind, view and cover; the board; its areas; the long page)', () => {
-    expect(SCHEMA_VERSION).toBe(9)
+    expect(SCHEMA_VERSION).toBe(10)
   })
 
   it('opens a version 3 note unchanged but for its version', () => {

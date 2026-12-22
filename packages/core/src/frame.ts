@@ -17,9 +17,10 @@ export type ChildDraft = Draft<ChildBlock>
  * whole; a block that moved, here or from another frame, is moved; a text
  * block whose words, role, indent, style or tick changed gets a splice and an
  * update, and so does a picture's or table's caption, typed under it. A table
- * whose cells, header, column widths, width or look changed gets an update of
- * them. Math and diagram blocks, and a picture's asset and description, keep
- * their content: the editor does not change them. Room kept above a block
+ * whose cells, header, column widths, row heights, width, room at its left or
+ * look changed gets an update of them, and so does a picture given another
+ * width or side. Math and diagram blocks, and a picture's asset and description,
+ * keep their content: the editor does not change them. Room kept above a block
  * that the editor no longer has is taken off it.
  */
 export function frameOps(doc: Doc, frameId: Id, next: readonly ChildDraft[]): Op[] {
@@ -76,6 +77,15 @@ function draftChanges(old: Block, draft: ChildDraft): Op[] {
     if (JSON.stringify(draft.cols ?? null) !== JSON.stringify(old.cols ?? null)) set.cols = draft.cols ?? null
     if (draft.width !== old.width) set.width = draft.width ?? null
     if (draft.look !== old.look) set.look = draft.look ?? null
+    if (JSON.stringify(draft.heights ?? null) !== JSON.stringify(old.heights ?? null)) set.heights = draft.heights ?? null
+    if (draft.left !== old.left) set.left = draft.left ?? null
+    if (Object.keys(set).length > 0) ops.push({ op: 'update', id: draft.id, set })
+  }
+  if (old.type === 'image' && draft.type === 'image' && 'parent' in old) {
+    const set: Record<string, unknown> = {}
+    const next = draft as Extract<ChildDraft, { type: 'image' }> & { width?: number; wrap?: string }
+    if (next.width !== old.width) set.width = next.width ?? null
+    if (next.wrap !== old.wrap) set.wrap = next.wrap ?? null
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id: draft.id, set })
   }
   if ((old.type === 'image' && draft.type === 'image') || (old.type === 'table' && draft.type === 'table')) {

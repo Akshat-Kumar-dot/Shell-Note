@@ -7,6 +7,7 @@
 // Anything less plain, such as "add a row for Mars, which has 2 moons" or "add
 // a column for rings", goes on to the model.
 import { parseInline, plainText, serializeInline } from '../markdown/inline.js'
+import { heightsAfter } from '../note/table.js'
 import type { Doc } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { columnShares } from '../shares.js'
@@ -41,6 +42,9 @@ export function tableEditOps(instruction: string, input: { doc: Doc; aliases: Al
   if (!result || JSON.stringify(result.rows) === JSON.stringify(table.rows)) return undefined
   const set: Record<string, unknown> = { rows: result.rows }
   if (result.cols !== undefined) set.cols = result.cols
+  // Rows sorted, added or taken out: each that stayed is the same list as before, and a new one is as tall as the one above it.
+  const from = result.rows.map((row) => table.rows.indexOf(row))
+  if (from.some((at) => at >= 0)) Object.assign(set, heightsAfter(table, from.map((at, i) => (at >= 0 ? at : i > 0 ? from[i - 1] : undefined))))
   return { ops: [{ op: 'update', id, set } as Op], ai: [{ op: 'rewrite', id: alias }] }
 }
 

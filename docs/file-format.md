@@ -140,9 +140,10 @@ An empty caption is removed rather than stored as `""`.
 | 7 | 28 November 2026 | A board's areas: `area` blocks, each a named rectangle on the board's page that prints as one page (see Boards). Nothing in version 6 changes meaning. |
 | 8 | 6 December 2026 | A note's one endless sheet: a long page (`long`, and `wide` for one that grows every way), `break` blocks where a new page starts, and `above` on a block in a frame (see Endless sheets). Nothing in version 7 changes meaning. |
 | 9 | 23 December 2026 | A thing on an endless sheet may be fastened to a text's words, and goes where they go (`tie`, see Endless sheets). Nothing in version 8 changes meaning. |
+| 10 | 23 December 2026 | A table may hold its rows' heights and room at its left (`heights`, `left`, see Tables); a picture in a text its width and the side it stands on (`width`, `wrap`), and one on a page whether it lies under the words or stays in its place (`behind`, `fixed`, see Pictures). Nothing in version 9 changes meaning. |
 | 2 | 10 October 2026 | Words may be underlined, `[words]{.underline}`; written small below or above the line, `H[2]{.sub}O`, `x[2]{.sup}`; or given a size or font of their own, `[words]{size=l}`, `[words]{font=lora}` (Pandoc's span form). A table may hold its column widths, its width and its look (`cols`, `width`, `look`). |
 
-Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for one with something fastened to words; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
+Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for one with something fastened to words, 10 only for one with the table and picture fields of version 10; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
 
 ## Words on a block
 
@@ -168,10 +169,25 @@ A table block sits in a frame and holds its cells row by row:
 | `cols` | From version 2. Each column's share of the table's width, in thousandths: whole numbers, one for each column, adding up to 1000, such as `[500, 300, 200]`. Missing: equal columns. |
 | `width` | From version 2. The table's width as a share of its frame's, in thousandths, from 200 to 1000. Missing: the frame's whole width. |
 | `look` | From version 2. `lines` (lines between rows only), `banded` (every other row shaded) or `header` (the first row filled). Missing: a grid. |
+| `heights` | From version 10. Each row's least height in 0.01 mm: whole numbers, one for each row, 0 for a row as tall as its words, such as `[0, 1200, 0]`. A row whose words need more is taller. Missing: every row as tall as its words. |
+| `left` | From version 10. The room at the table's left as a share of its frame's width, in thousandths, from 1 to 800; `left` and `width` together are at most 1000. Missing: none. |
 
-People size a table and choose its look; the AI does not. A table's width is `width`, not `w`, which on a block placed on a page is a size in 0.01 mm.
+When rows are added or taken away with no word of `heights`, those that stayed at the top and at the foot keep theirs, and the new ones are as tall as their words. People size a table and choose its look; the AI does not. A table's width is `width`, not `w`, which on a block placed on a page is a size in 0.01 mm.
 
 The Markdown export writes a table as a pipe table, the same form a model writes one in; widths and looks have no Markdown form and are left out.
+
+## Pictures
+
+A picture (an `image` block) shows an asset (`asset`), with a hidden description (`alt`) and a caption (`caption`). It sits in a frame, on a line of its own among the words, or lies on a page at `x`, `y`, `w` by `h`. From version 10 it may also hold:
+
+| Field | Where | Meaning |
+|---|---|---|
+| `width` | In a frame | Its width as a share of the frame's, in thousandths, from 50 to 1000. Missing: its own size, at most as wide as the frame. |
+| `wrap` | In a frame | `left` or `right`: the side it stands on, with the words after it running beside it. Missing: on a line of its own. |
+| `behind` | On a page | Present and `true` when it is drawn under the words. |
+| `fixed` | On a page | Present and `true` when it stays in its place on an endless sheet: it is fastened to no words, so it has no `tie`. |
+
+Moved from a frame to a page, a picture leaves `width` and `wrap` behind; moved into a frame, `behind` and `fixed`.
 
 ## Boards
 

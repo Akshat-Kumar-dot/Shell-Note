@@ -75,7 +75,7 @@ const FIELDS: Record<Block['type'], readonly string[]> = {
   image: ['asset', 'alt', 'caption'],
   diagram: ['src'],
   ink: ['text', 'on'],
-  table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look'],
+  table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look', 'heights', 'left'],
   node: ['shape', 'md', 'color', 'to'],
   area: ['name'],
   break: ['paper', 'bg'],
@@ -306,8 +306,10 @@ export function difference(from: Doc, to: Doc): Op[] {
   for (const after of to.block.list()) {
     const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
-    // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8).
-    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after ? (sized.has(after.id) ? ['tie'] : ['w', 'h', 'tie']) : ['above'])])
+    // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8). A picture has fields of its own in each (version 10).
+    const placed = 'page' in after ? (sized.has(after.id) ? ['tie'] : ['w', 'h', 'tie']) : ['above']
+    const picture = after.type !== 'image' ? [] : 'page' in after ? ['behind', 'fixed'] : ['width', 'wrap']
+    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...picture, ...placed])
     // A move takes a fastened thing further from its words: what it is fastened to, and how far, is said after it.
     if (sized.has(after.id) && tieOf(before)) set.tie = tieOf(after) ?? null
     // apply() clears a math block's cached value when its tex changes, unless the value comes too.

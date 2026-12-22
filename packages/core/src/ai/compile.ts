@@ -10,6 +10,7 @@ import { readFlowchart } from '../board/mermaid.js'
 import { isEndless, MAX_LABEL, MAX_LINKS, sized, type Block, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type Link, type NodeBlock, type Role, type TextBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { AiOp, AiOpOf, InsertOp, MarkOp, StyleOp } from '../schema/protocol.js'
+import { heightsAfter, rowsFrom } from '../note/table.js'
 import { partsOf, textsOn } from '../pages/run.js'
 import { besideFree, freeSpace, type Spot } from '../select/place.js'
 import { cutWords, removalOps } from '../select/remove.js'
@@ -240,6 +241,7 @@ function rewrite(op: AiOpOf<'rewrite'>, input: CompileInput): Op[] {
       if (JSON.stringify(rows) === JSON.stringify(block.rows) && head === (block.head === true)) return []
       const set: Record<string, unknown> = { rows, head: head ? true : null }
       if (block.cols !== undefined && block.cols.length !== rows[0]!.length) set.cols = null
+      Object.assign(set, heightsAfter(block, rowsFrom(block.rows, rows)))
       return [{ op: 'update', id: block.id, set }]
     }
     case 'frame':

@@ -120,7 +120,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
           : type === 'diagram'
             ? { lang: 'mermaid', src: s.text }
             : type === 'table'
-              ? { rows: cellsFrom(s), ...(s.flag ? { head: true } : {}) }
+              ? { ...sizedRows(s), ...(s.flag ? { head: true } : {}) }
               : assets.length > 0
                 ? { asset: pick(assets, s.c)!, ...(s.flag ? { alt: s.text } : {}) }
                 : undefined
@@ -129,10 +129,10 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       // A table sits only in a frame.
       if (type === 'table' && !frame) return undefined
       if (frame && (s.d % 2 === 0 || type === 'table')) {
-        const block = { id: namer.id(doc), r: 0, type, parent: frame.id, ...content } as Block
+        const block = { id: namer.id(doc), r: 0, type, parent: frame.id, ...content, ...(type === 'image' ? inTextFrom(s) : {}) } as Block
         return { op: 'add', block, at: s.c % (frame.kids.length + 1) }
       }
-      return { op: 'add', block: { id: namer.id(doc), r: 0, type, ...freePlace(), ...content } as Block }
+      return { op: 'add', block: { id: namer.id(doc), r: 0, type, ...freePlace(), ...content, ...(type === 'image' ? onPageFrom(s) : {}) } as Block }
     }
     case 2:
       return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'frame', ...freePlace(), kids: [] } as Block }
@@ -312,13 +312,19 @@ function fieldsFor(block: Block, s: Seed, assets: string[], long: boolean): Reco
     case 'math':
       return [...size, { tex: s.text }, { value: optional(s.text) }, { tex: s.text, value: '1' }]
     case 'image':
-      return [...size, { alt: optional(s.text) }, { asset: pick(assets, s.c) }]
+      return [
+        ...size,
+        { alt: optional(s.text) },
+        { asset: pick(assets, s.c) },
+        // Its width and side in a text; on a page, under the words or in its place (version 10).
+        ...('page' in block ? [{ behind: s.flag ? null : true }, { fixed: s.flag ? null : true }] : [{ width: s.flag ? null : 50 + (s.c % 951) }, { wrap: s.flag ? null : s.c % 2 === 0 ? 'left' : 'right' }]),
+      ]
     case 'diagram':
       return [...size, { src: s.text }]
     case 'ink':
       return [...size, { text: optional(s.text) }]
     case 'table':
-      return [...size, { rows: cellsFrom(s) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
+      return [...size, { rows: cellsFrom(s) }, sizedRows(s), { heights: s.flag ? null : block.rows.map((_, i) => 1 + ((s.c + i) % 3000)) }, { width: s.flag ? null : 200 + (s.c % 300), left: s.flag ? null : 1 + (s.d % 500) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
     case 'node':
       return [...size, { shape: pick(SHAPES, s.c) }, { md: s.text }, { color: s.flag ? null : pick(COLORS, s.d) }]
     // An area is never sized to nothing.
@@ -329,6 +335,16 @@ function fieldsFor(block: Block, s: Seed, assets: string[], long: boolean): Reco
       return [{ w: len(s.c) }, { bg: s.flag ? null : pick(BGS, s.c) }, { paper: s.flag ? null : { w: 1 + len(s.c), h: 1 + len(s.d) } }]
   }
 }
+
+/** A table's rows from a seed, some with heights of their own (version 10). */
+function sizedRows(s: Seed): { rows: string[][]; heights?: number[] } {
+  const rows = cellsFrom(s)
+  return { rows, ...(s.c % 3 === 0 ? { heights: rows.map((_, i) => (i === 0 ? 1 + (s.b % 3000) : 0)) } : {}) }
+}
+
+/** How a picture lies in a text, and on a page (version 10). */
+const inTextFrom = (s: Seed): Record<string, unknown> => ({ ...(s.c % 2 === 0 ? { width: 50 + (s.b % 951) } : {}), ...(s.c % 3 === 0 ? { wrap: s.flag ? 'left' : 'right' } : {}) })
+const onPageFrom = (s: Seed): Record<string, unknown> => ({ ...(s.c % 2 === 0 ? { behind: true } : {}), ...(s.c % 3 === 0 ? { fixed: true } : {}) })
 
 /** Table cells from a seed: one to three rows of one to three cells, each on one line. */
 function cellsFrom(s: Seed): string[][] {
