@@ -361,6 +361,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'diagram.rewrite': ['rewrite', 'change', 'edit', 'update', 'fix', 'correct', 'replace', 'revise', 'redo', 'redraw', 'add a step', 'add a node'],
   'picture.add': [...MAKE, 'insert', 'put', 'put in', 'place', 'bring in', 'use', 'copy', 'paste', 'include', 'embed'],
   'picture.caption': ['caption', 'add a caption', 'write a caption', 'set the caption', 'change the caption', 'label', 'title', 'subtitle'],
+  'picture.layout': ['layout', 'lay out', 'wrap', 'wrap text', 'text wrapping', 'behind', 'behind the text', 'in front', 'in front of the text', 'in line', 'beside', 'float', 'anchor', 'pin', 'send behind', 'bring in front', 'background picture', 'watermark'],
   'picture.describe': ['describe', 'description', 'alt', 'alt text', 'add alt text', 'write a description', 'set the description', 'say what it shows', 'explain'],
 
   // ----- places on a page, boxes and pages (note control, step 4) -----

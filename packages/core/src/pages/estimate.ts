@@ -159,7 +159,7 @@ export function typeAt(block: TextBlock, width: number): { left: number; half: n
 }
 
 /** A picture's size in a text `width` wide, as the editor draws it: its share of the text, or its own size at most as wide. */
-function pictureSize(picture: { width?: number | undefined; wrap?: string | undefined }, asset: Asset | undefined, width: number): { w: number; h: number } {
+export function pictureSize(picture: { width?: number | undefined; wrap?: string | undefined }, asset: Asset | undefined, width: number): { w: number; h: number } {
   const most = (width * (picture.width ?? (picture.wrap === undefined ? SHARE_TOTAL : BESIDE_WIDTH))) / SHARE_TOTAL
   if (!asset?.w || !asset.h) return { w: most, h: PICTURE_HEIGHT }
   const w = picture.width === undefined ? Math.min(most, asset.w * PX) : most

@@ -294,6 +294,13 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
     input: inputs(['block', 'words']),
     example: { block: 'the picture', words: 'Ripples spreading from a dipper in a shallow tank' },
   },
+  {
+    name: 'picture.layout',
+    does: 'How a picture lies: in the text on a line of its own (layout=text), at one side with the words beside it (left, right), or on the page behind the words or in front of them (behind, front); on an endless sheet, whether it stays in its place or moves with the text (stay=on|off)',
+    says: ['put the picture behind the text', 'wrap the text round the picture', 'put the picture at the left with the words beside it', 'move the picture in front of the text', 'put the picture back in the text'],
+    input: inputs(['block'], ['layout', 'stay']),
+    example: { block: 'the picture', layout: 'right' },
+  },
   // ----- a board's flowchart (the Board, step 2): steps named by id or in words; code does every place -----
   {
     name: 'board.add',

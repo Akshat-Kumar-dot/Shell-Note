@@ -18,6 +18,7 @@ import { compareRows, definitionMd, featuresOf, qaParts, sectionParts, shapeOf, 
 import { boxesOn, placeWord, PLACES, roomyPlaces, sizeOutOfText, spanned, spotIn, spotNear, type PlaceWord, type Span } from './place.js'
 import { kindOf, pageFacts, quoted } from './picture.js'
 import { compileOnBoard } from './board.js'
+import { layoutOps, placeInText, type OnPage, type PictureLayout } from './pictureLayout.js'
 import { pictureFrom, type PictureSource } from './pictures.js'
 import { referTo, type ReferContext } from './refer.js'
 import { rewriteBlocks } from './rewrite.js'
@@ -48,6 +49,8 @@ export interface NoteInput {
   fit?: TableFit
   head?: boolean
   picture?: string
+  layout?: PictureLayout
+  stay?: boolean
   // Places on a page and pages (step 4).
   to?: string | number
   beside?: string
@@ -94,6 +97,15 @@ export interface Compiled {
   assets?: string[]
   /** The shape a recipe or the shape rules chose, and the content's features (no words): for the choices log (cl1). */
   choice?: { shape: string; by: 'rules' | 'recipe'; features: Features }
+}
+
+/** How a picture lies, for what a command says it did. */
+const LAYOUT_SAID: Record<PictureLayout, string> = {
+  text: 'is in the text, on a line of its own',
+  left: 'is at the left of the text, the words beside it',
+  right: 'is at the right of the text, the words beside it',
+  behind: 'lies on the page, behind the text',
+  front: 'lies on the page, in front of the text',
 }
 
 /** The roles a block may be given, in the note's own codes. */
@@ -272,6 +284,13 @@ function boxOfBlock(doc: Doc, id: string, context: NoteContext, below = false): 
   const page = seen?.page ?? (parent && 'page' in parent ? parent.page : undefined)
   if (!seen || page === undefined) throw new Error(`${id} is not drawn now, so where it is on its page is not known: screen.page draws its page.`)
   return { box: { x: seen.x, y: seen.y, w: seen.w, h: seen.h }, page }
+}
+
+/** Where a picture in a text lies on its page: at the height it is drawn, when it is. */
+function drawnPlace(doc: Doc, id: string, context: NoteContext): OnPage | undefined {
+  const place = placeInText(doc, id, context.lay ?? estimatedLay(doc))
+  const seen = context.drawn?.get(id)
+  return place && seen?.page !== undefined ? { ...place, page: seen.page, y: seen.y } : place
 }
 
 /** Why there is no room for a block of a size on a page, and where there is. */
@@ -679,6 +698,20 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       const field = command === 'picture.caption' ? 'caption' : 'alt'
       if (image[field] === words) return { ops: [], made: [], said: `${image.id} already has that ${command === 'picture.caption' ? 'caption' : 'description'}: nothing changed` }
       return { ops: [{ op: 'update', id: image.id, set: { [field]: words } }], made: [], said: `${image.id}: ${command === 'picture.caption' ? 'its caption' : 'its description'} ${quoted(words)}` }
+    }
+    case 'picture.layout': {
+      const image = blockOfType(doc, input.block, context, 'image', 'picture')
+      if (input.layout === undefined && input.stay === undefined) throw new Error('Say how it lies: layout=text|left|right|behind|front, or stay=on|off on an endless sheet.')
+      const ops = input.layout === undefined ? [] : layoutOps(doc, image.id, input.layout, context.lay ?? estimatedLay(doc), fresh, drawnPlace(doc, image.id, context))
+      const said = input.layout === undefined ? [] : [LAYOUT_SAID[input.layout]]
+      if (input.stay !== undefined) {
+        const onPage = input.layout === undefined ? 'page' in image : input.layout === 'behind' || input.layout === 'front'
+        const page = 'page' in image ? image.page : context.drawn?.get(image.id)?.page ?? doc.pages[0]!
+        if (!onPage || !isLong(doc.page[page])) throw new Error('Only a picture on the page of an endless sheet, behind or in front of the text, moves with the words or stays in its place: in the text it is always with them, and on an A4 page it always stays.')
+        if (('page' in image && image.fixed === true) !== input.stay) ops.push({ op: 'update', id: image.id, set: { fixed: input.stay ? true : null } })
+        said.push(input.stay ? 'stays in its place' : 'moves with the words it lies by')
+      }
+      return { ops, made: [], said: `${image.id} ${said.join(', and ')}${ops.length === 0 ? ' already: nothing changed' : ''}` }
     }
     case 'block.remove': {
       if (input.block === undefined) throw new Error('Name the block: block=… (its id, $1, or words such as "the second paragraph").')

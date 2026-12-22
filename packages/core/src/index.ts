@@ -32,6 +32,7 @@ export { fromRuns, sameRuns, toRuns, type Marks, type Run } from './markdown/run
 export { parsePipeTable, pipeTable, type PipeTable } from './markdown/table.js'
 export { heightsFrom, heightsKept } from './rows.js'
 export { columnShares, equalShares, SHARE_TOTAL } from './shares.js'
+export { layoutOps, PICTURE_LAYOUTS, pictureLayoutOf, placeInText, type OnPage, type PictureLayout } from './note/pictureLayout.js'
 export { frameOps, type ChildDraft } from './frame.js'
 export * from './schema/protocol.js'
 export { parseReply } from './ai/parse.js'

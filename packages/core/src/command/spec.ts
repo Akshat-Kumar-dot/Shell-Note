@@ -6,6 +6,7 @@
 // ask for it, its inputs and an example. The app gives each its code; core
 // keeps the specs, so the finder is tested with no browser.
 import { z } from 'zod'
+import { PICTURE_LAYOUTS } from '../note/pictureLayout.js'
 import { PLACES, SPANS } from '../note/place.js'
 import { AnyColor, Font, MAX_LABEL, NodeShape } from '../schema/doc.js'
 
@@ -167,6 +168,8 @@ export const FIELDS = {
   design: z.enum(['grid', 'lines', 'banded', 'header']).describe("A table's look: grid (every line), lines (between the rows only), banded (rows shaded in turn), header (its header row marked)"),
   head: z.boolean().describe("A table's first row its header row (on), or a plain row (off)"),
   fit: z.enum(['rows', 'columns', 'words', 'text']).describe('How a table is sized: every row as tall as the others (rows), every column as wide as the others (columns), each column as wide as its words (words), or the whole table as wide as its text (text)'),
+  layout: z.enum(PICTURE_LAYOUTS).describe('How a picture lies: text (in the text, on a line of its own), left or right (at that side of the text, the words beside it), behind or front (on the page, behind the words or in front of them)'),
+  stay: z.boolean().describe('On an endless sheet, a picture placed on the page stays in its place as the text above it changes (on), or moves with the words it lies by (off)'),
   picture: name.describe('A picture of another note of the library: its description or caption, with its note when that helps, as "the circuit photo from my Electronics note"'),
   // Places on a page and pages (note control, step 4): words, never millimetres; code finds the spot.
   to: z.union([z.enum(PLACES), z.int().min(1), name]).describe("Where it goes: a part of a page (top, bottom, left, right, middle, top left, top right, bottom left, bottom right), for a page its new number, or for a link the step it leads to"),
