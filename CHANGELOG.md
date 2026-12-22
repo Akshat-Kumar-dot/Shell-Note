@@ -89,6 +89,10 @@ All notable changes to ShellNote are listed here. The format follows
   arrow over a step, its words included, and a cross over a point.
 - With Type, a double-click on bare paper starts a text there, as Word's Click and Type and OneNote do. One click still
   puts the caret on the nearest line.
+- Each release of the Windows app comes as an installer that installs it for you alone, with no administrator rights,
+  and as a portable copy that runs from any folder with nothing installed. Both are built by GitHub from the released
+  code, scanned by Microsoft Defender, and listed with their SHA-256 and a record of where they were built, which
+  anyone can check.
 
 ### Changed
 
