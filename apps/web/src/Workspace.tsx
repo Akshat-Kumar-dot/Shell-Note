@@ -7,7 +7,7 @@
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
 import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
-import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, Find, MenuItem, oneSheet, openFind, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
+import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, Find, followCaret, MenuItem, oneSheet, openFind, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -748,6 +748,12 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
       {edited ?? <PageView doc={doc} zoom={zoom} onZoom={setZoom} fit={fit} onFit={setShownZoom} assets={store.assets.snapshot()} heading={heading} />}
     </>
   )
+
+  // Opened to be written in, once its pages are drawn: the caret goes back to where it was left.
+  const drawn = editing && places.area !== null
+  const hasKeys = useRef(active)
+  hasKeys.current = active
+  useEffect(() => (drawn && note !== undefined ? followCaret(store, hasKeys.current) : undefined), [drawn, note, store])
 
   const rename = (title: string): void => {
     // `key`: keys typed in quick succession make one undo step.

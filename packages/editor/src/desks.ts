@@ -1,5 +1,7 @@
 // Each open note's desk, the element its pages scroll in, found by the note's store: with two notes side by side there
 // are two desks, and what works on one note (the AI's button, a video's place, a page to go to) looks in its own.
+import type { Id } from '@shellnote/core'
+import { px } from './geometry.js'
 import type { EditorStore } from './store.js'
 
 const desks = new WeakMap<EditorStore, HTMLElement>()
@@ -25,4 +27,22 @@ export function deskOf(store: EditorStore | undefined): HTMLElement | null {
  */
 export function landed({ currentTarget, target }: { currentTarget: EventTarget; target: EventTarget }): boolean {
   return !(target instanceof Node && target.isConnected && currentTarget instanceof Node && !currentTarget.contains(target))
+}
+
+/**
+ * Move a note's desk to where what holds a block begins on its page, `clear` pixels under the desk's top, so that a page
+ * too far off to be drawn is. True when it moved there; false when the block, or its page, has no place on the desk.
+ */
+export function toBlock(store: EditorStore, block: Id, clear = 0): boolean {
+  const desk = deskOf(store)
+  const { doc } = store
+  const found = doc.block.get(block)
+  const holder = found && 'parent' in found ? doc.block.get(found.parent) : found
+  if (!desk || !holder || !('page' in holder)) return false
+  const slot = desk.querySelector(`.nw-page-slot[data-index="${doc.pages.indexOf(holder.page)}"]`)?.getBoundingClientRect()
+  if (!slot) return false
+  const zoom = Number(desk.querySelector<HTMLElement>('.nw-stage')?.style.getPropertyValue('--nw-zoom')) || 1
+  const down = 'y' in holder ? px(holder.y, zoom) : 0
+  desk.scrollTop += slot.top + Math.min(down, slot.height) - (desk.getBoundingClientRect().top + clear)
+  return true
 }

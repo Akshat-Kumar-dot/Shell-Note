@@ -1,11 +1,10 @@
 // The words found, where the note draws them: lit with the browser's own highlights, which leave the page's elements as
 // they are, and brought into sight one after another.
-import { findWords, type Doc, type FindOptions, type FoundWords, type Id } from '@shellnote/core'
+import { findWords, type Doc, type FindOptions, type FoundWords } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { boardScreen } from '../board/active.js'
-import { deskOf } from '../desks.js'
-import { px } from '../geometry.js'
+import { deskOf, toBlock } from '../desks.js'
 import type { EditorStore } from '../store.js'
 
 /** The highlights' names in theme.css. */
@@ -97,12 +96,6 @@ export function light(ranges?: ReadonlyMap<number, Range>, at?: number): void {
   else CSS.highlights.delete(NOW)
 }
 
-/** The free block on a page that holds a block: itself, or the text it is in. */
-function holderOf(doc: Doc, id: Id): Id {
-  const block = doc.block.get(id)
-  return block && 'parent' in block ? block.parent : id
-}
-
 /**
  * Bring a place found into sight, moving the note no more than it takes. Where it is not drawn yet, what holds it is
  * brought there first: false then, and it is asked again once that is drawn.
@@ -128,14 +121,7 @@ export function bring(store: EditorStore, { block }: FoundWords, range: Range | 
     boardScreen()?.show(block, true)
     return false
   }
-  const holder = doc.block.get(holderOf(doc, block))
-  if (!holder || !('page' in holder)) return true
-  const slot = desk.querySelector(`.nw-page-slot[data-index="${doc.pages.indexOf(holder.page)}"]`)?.getBoundingClientRect()
-  if (!slot) return true
-  const zoom = Number(desk.querySelector<HTMLElement>('.nw-stage')?.style.getPropertyValue('--nw-zoom')) || 1
-  const down = 'y' in holder ? px(holder.y, zoom) : 0
-  desk.scrollTop += slot.top + Math.min(down, slot.height) - (view.top + CLEAR)
-  return false
+  return !toBlock(store, block, CLEAR)
 }
 
 /** Leave the note at a place found: its words selected where they can be typed over, else what holds them chosen. */

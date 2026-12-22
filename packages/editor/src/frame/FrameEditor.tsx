@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { pictureFiles } from '../assets.js'
 import { withClipboard } from '../fastened.js'
 import { addPictures, caretIndex, choosePictures } from '../pictures.js'
+import { caretMoved } from '../place.js'
 import { pushesIn, runMark } from '../pushed.js'
 import { frameStyle } from '../running.js'
 import { historyInput } from '../shortcuts.js'
@@ -180,10 +181,13 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
         if (store.focusRequest?.frame === frameId) store.focusRequest = undefined
         activeEditor.set(frameId, editor)
         store.select(selectionOf(editor.state, store.doc))
+        caretMoved(store, editor)
       },
       onBlur: ({ editor }) => activeEditor.blurred(editor),
       onSelectionUpdate: ({ editor }) => {
-        if (editor.isFocused) store.select(selectionOf(editor.state, store.doc))
+        if (!editor.isFocused) return
+        store.select(selectionOf(editor.state, store.doc))
+        caretMoved(store, editor)
       },
       onTransaction: ({ editor, transaction }) => {
         if (!transaction.docChanged || transaction.getMeta(OUTSIDE)) return
