@@ -107,6 +107,8 @@ export function drawnText(doc: Doc, frame: Frame, element: HTMLElement | null | 
   if (!element || !rows) return undefined
   const last = lastShown(element)
   const rects = last ? [...last.getClientRects()].filter((rect) => rect.height > 0) : []
+  // A picture at one side of the text may reach lower than the words beside it.
+  for (const picture of element.querySelectorAll(':scope > .nw-image[data-wrap], :scope > .ProseMirror > .nw-image[data-wrap]')) rects.push(picture.getBoundingClientRect())
   const foot = rects.length === 0 ? 0 : downText(rows, Math.max(...rects.map((rect) => rect.bottom)))
   return { h: element.dataset.run === undefined ? element.getBoundingClientRect().height * rows.per : foot, foot }
 }
@@ -128,11 +130,14 @@ export function drawnLay(doc: Doc): Lay {
   }
 }
 
-/** Where a block of a text that runs on lies in its rows, the first row 0: the row it begins in and how far down it, and the row it ends in. */
+/** Where a block of a text that runs on lies in its rows, the first row 0: the row it begins in and how far down it, and the row it ends in and how far down it. */
 export interface InRows {
   first: number
   top: number
   last: number
+  foot: number
+  /** The room that pushed it down to a page's top, in a browser with no rows of its own (pushed.ts), less the gap between the pages; below 0 where the room under the block above reaches past the page's foot. */
+  push?: number
 }
 
 /** Where the blocks of a text drawn in rows lie in them, by id. */
@@ -140,18 +145,22 @@ export function inRows(doc: Doc, frame: Frame, element: HTMLElement): Map<Id, In
   const rows = rowsOf(doc, frame, element)
   const out = new Map<Id, InRows>()
   if (!rows) return out
+  let push: number | undefined
   for (const child of (element.querySelector('.ProseMirror') ?? element).children) {
+    if (child.classList.contains('nw-push')) push = (child.getBoundingClientRect().height - rows.pitch + rows.tall) * rows.per
     const id = (child as HTMLElement).dataset.id
     const rects = id === undefined ? [] : [...child.getClientRects()].filter((rect) => rect.height > 0)
     if (id === undefined || rects.length === 0) continue
     const top = Math.min(...rects.map((rect) => rect.top)) - rows.top
     const foot = Math.max(...rects.map((rect) => rect.bottom)) - rows.top
     if (rows.pitch === Infinity) {
-      out.set(id, { first: 0, top: top * rows.per, last: 0 })
+      out.set(id, { first: 0, top: top * rows.per, last: 0, foot: foot * rows.per })
       continue
     }
     const first = Math.max(0, Math.floor((top + 0.5) / rows.pitch))
-    out.set(id, { first, top: (first === 0 ? top : Math.max(0, top - first * rows.pitch)) * rows.per, last: Math.max(first, Math.ceil((foot - 0.5) / rows.pitch) - 1) })
+    const last = Math.max(first, Math.ceil((foot - 0.5) / rows.pitch) - 1)
+    out.set(id, { first, top: (first === 0 ? top : Math.max(0, top - first * rows.pitch)) * rows.per, last, foot: (foot - last * rows.pitch) * rows.per, ...(push === undefined ? {} : { push }) })
+    push = undefined
   }
   return out
 }

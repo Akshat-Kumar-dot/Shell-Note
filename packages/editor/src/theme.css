@@ -670,7 +670,11 @@ p.nw-board {
   widows: 2;
 }
 /* Where the browser has no such rows: the room left at a page's foot, and the margins, above what goes to the next. */
+.nw-frame[data-bare] .nw-push {
+  display: none;
+}
 .nw-push {
+  clear: both;
   margin: 0;
   padding: 0;
   pointer-events: none;
@@ -4749,7 +4753,8 @@ button.nw-ai-instant:hover {
   left: 0;
   overflow: hidden;
 }
-.nw-print-row > .nw-frame > :first-child {
+/* A text that begins with a picture at its side is drawn from its top, the picture's own room above it kept. */
+.nw-print-row > .nw-frame > :first-child:not([data-wrap]) {
   margin-top: 0 !important;
 }
 /* A block of a text where it lay in the text, the room above it counted in where it lay. */
@@ -4758,7 +4763,7 @@ button.nw-ai-instant:hover {
   right: 0;
   left: 0;
 }
-.nw-print-kid > * {
+.nw-print-kid > :first-child:not([data-wrap]) {
   margin-top: 0 !important;
 }
 /* Ruled lines, squares and dots on a long note's page as they lay on the long page, under what was written on them. */

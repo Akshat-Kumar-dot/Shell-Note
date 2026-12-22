@@ -10,10 +10,11 @@
 // squares and dots lie on paper as they lay on the long page, under what was written on them. When something lies past
 // the paper's sides, the whole note prints at one smaller size (the cut's fit): each page shows its part of the long
 // page made smaller by that much, moved across as the cut says, on paper of its own size.
-import { bodyOf, cutPages, isPlacedBlock, listNumbering, type ChildBlock, type CutPage, type Doc, type FreeBlock, type Frame, type Id, type ListMark, type SizedPage } from '@shellnote/core'
+import { bodyOf, cutPages, isPlacedBlock, listNumbering, type CutPage, type Doc, type FreeBlock, type Frame, type Id, type ListMark, type SizedPage } from '@shellnote/core'
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChildView, DrawnDiagrams, FreeView, type AssetUrls } from './blocks.js'
+import { atSide, drawnFrom } from './beside.js'
+import { DrawnDiagrams, FreeView, SomeKids, type AssetUrls } from './blocks.js'
 import type { DrawnText } from './drawnLines.js'
 import { mm } from './geometry.js'
 import { measurePrinted } from './printed.js'
@@ -156,20 +157,29 @@ function partOf(doc: Doc, id: Id, page: CutPage, assets: AssetUrls, texts: Reado
   return <FreeView key={id} block={block} doc={doc} assets={assets} />
 }
 
-/** A text's blocks that reach into a page's part, each where it lay in the text. */
+/** A text's blocks that reach into a page's part, each where it lay in the text; words beside a picture with the picture (beside.ts). */
 function TextPart({ frame, doc, assets, drawn, page, marks }: { frame: Frame; doc: Doc; assets: AssetUrls; drawn: DrawnText | undefined; page: CutPage; marks: ReadonlyMap<Id, ListMark> }) {
   if (!drawn) return null
-  const kids: ReactNode[] = []
-  for (const id of frame.kids) {
+  const from = drawnFrom(doc, frame.kids, (id) => drawn.blocks.get(id))
+  const together = new Map<number, Id[]>()
+  const wanted = new Set<number>()
+  frame.kids.forEach((id, i) => {
     const box = drawn.blocks.get(id)
-    const kid = doc.block.get(id) as ChildBlock | undefined
-    if (!box || !kid || frame.y + box.bottom + SLACK <= page.from || frame.y + box.top - SLACK >= page.to) continue
-    kids.push(
-      <div key={id} className="nw-print-kid" style={{ top: mm(box.top) }}>
-        <ChildView block={kid} doc={doc} assets={assets} mark={marks.get(id) ?? { kind: '', level: 0, number: 0, starts: false }} />
-      </div>,
+    if (!box) return
+    const run = from[i]!
+    if (!together.get(run)?.push(id)) together.set(run, [id])
+    if (frame.y + box.bottom + SLACK > page.from && frame.y + box.top - SLACK < page.to) wanted.add(run)
+  })
+  const kids = [...wanted].map((run) => {
+    const ids = together.get(run)!
+    // A text that begins with a picture at its side is drawn from its top.
+    const top = atSide(doc.block.get(ids[0]!)) ? 0 : drawn.blocks.get(ids[0]!)!.top
+    return (
+      <div key={ids[0]} className="nw-print-kid" style={{ top: mm(top) }}>
+        <SomeKids ids={ids} doc={doc} assets={assets} marks={marks} />
+      </div>
     )
-  }
+  })
   if (kids.length === 0) return null
   return (
     <div className="nw-frame nw-free" data-id={frame.id} style={{ left: mm(frame.x), top: mm(frame.y), width: mm(frame.w) }}>

@@ -3,11 +3,12 @@
 // with only the blocks that reach into it, so that a long note costs about what it holds to print and not its pages
 // times that. The text's heights and the pages it needs are set right from that first drawing too: a note with a text
 // that was never drawn on the screen, as one written by an assistant, prints whole.
-import { apply, heightOps, idTaken, listNumbering, longPageOf, newId, pagesNeeded, partsOf, roomOnPage, runningTexts, sized, sizedPage, writingArea, writingHeight, type ChildBlock, type Doc, type Feet, type Frame, type Id, type ListMark } from '@shellnote/core'
+import { apply, heightOps, idTaken, listNumbering, longPageOf, newId, pagesNeeded, partsOf, roomOnPage, runningTexts, sized, sizedPage, writingArea, writingHeight, type Doc, type Feet, type Frame, type Id, type ListMark } from '@shellnote/core'
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { ChildView, DrawnDiagrams, FrameView, FreeView, PageBox, type AssetUrls } from './blocks.js'
+import { atSide, drawnFrom } from './beside.js'
+import { DrawnDiagrams, FrameView, FreeView, PageBox, SomeKids, type AssetUrls } from './blocks.js'
 import { mm } from './geometry.js'
 import { sizeName, sizeRules } from './PrintLong.js'
 import { drawnFirst, pictures } from './printed.js'
@@ -189,21 +190,27 @@ function TextRow({ frame, row, doc, assets, rows, marks }: { frame: Frame; row: 
   const page = sized(doc.page[frame.page]!)
   const { top } = writingArea(page)
   const tall = writingHeight(page)
-  const kids = frame.kids.filter((id) => {
+  const reaches = (id: Id): boolean => {
     const at = rows?.get(id)
     return at !== undefined && at.first <= row && at.last >= row
-  })
-  const begins = rows?.get(kids[0] ?? '')
-  if (!begins) return null
+  }
+  const first = frame.kids.findIndex(reaches)
+  if (!rows || first < 0) return null
+  // Words beside a picture are drawn with it, from the last block clear of it (beside.ts).
+  const from = drawnFrom(doc, frame.kids, (id) => {
+    const at = rows.get(id)
+    return at && { top: at.first * tall + at.top, bottom: at.last * tall + at.foot }
+  })[first]!
+  const kids = frame.kids.slice(from, frame.kids.findLastIndex(reaches) + 1)
+  // A text that begins with a picture at its side is drawn from its top.
+  const begins = atSide(doc.block.get(kids[0]!)) ? { first: 0, top: frame.y - top } : rows.get(kids[0]!)!
   // A box put above the writing area prints from there.
   const lead = row === 0 ? Math.max(0, top - frame.y) : 0
   const style = { ...frameStyle(doc, frame, '0px').style, top: mm(lead - (row - begins.first) * tall), '--nw-run-start': mm(begins.top) } as CSSProperties
   return (
     <div className="nw-print-row" style={{ top: mm(top - lead), height: mm(tall + lead) }}>
       <div className="nw-frame nw-free" data-id={frame.id} data-run={runMark(true)} style={style}>
-        {kids.map((id) => (
-          <ChildView key={id} block={doc.block.get(id) as ChildBlock} doc={doc} assets={assets} mark={marks.get(id) ?? { kind: '', level: 0, number: 0, starts: false }} />
-        ))}
+        <SomeKids ids={kids} doc={doc} assets={assets} marks={marks} pushed={(id) => rows.get(id)?.push} />
       </div>
     </div>
   )

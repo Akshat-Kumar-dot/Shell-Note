@@ -3,8 +3,9 @@
 // so the editable frames produce the same attributes and look the same.
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
-import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
+import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Id, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { atSide } from './beside.js'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
 import { inText, mm, shownSize } from './geometry.js'
@@ -374,6 +375,35 @@ export function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc
     default:
       return null
   }
+}
+
+/** Room that takes what follows it down to the next page's top, or a little up, where the room under the block above reaches past the page's foot. */
+function Pushed({ by }: { by: number | undefined }): ReactNode {
+  if (by === undefined) return null
+  // Never without a height, so that the room above it and below it stay two.
+  const height = Math.max(26, by)
+  return <div className="nw-push" style={{ height: mm(height), marginTop: mm(by - height) }} aria-hidden />
+}
+
+const NO_MARK: ListMark = { kind: '', level: 0, number: 0, starts: false }
+
+/**
+ * Some of a text's blocks, one after another as they lie in it, their lists numbered already: for a page that draws only
+ * the part of a text it shows. The room kept above the first is where they are put; `pushed` gives the room that takes
+ * another down to the next page's top, where the browser has no rows of its own (pushed.ts).
+ */
+export function SomeKids({ ids, doc, assets, marks, pushed }: { ids: readonly Id[]; doc: Doc; assets: AssetUrls; marks: ReadonlyMap<Id, ListMark>; pushed?: (id: Id) => number | undefined }): ReactNode {
+  return ids.map((id, i) => {
+    const kid = doc.block.get(id) as ChildBlock | undefined
+    if (!kid) return null
+    return (
+      <Fragment key={id}>
+        {i > 0 && pushed ? <Pushed by={pushed(id)} /> : null}
+        {kid.above && (i > 0 || atSide(kid)) ? <div className="nw-above" style={{ height: mm(kid.above) }} aria-hidden /> : null}
+        <ChildView block={kid} doc={doc} assets={assets} mark={marks.get(id) ?? NO_MARK} />
+      </Fragment>
+    )
+  })
 }
 
 /**
