@@ -109,6 +109,22 @@ Besides the operations above, an edit on a board can link one step to another, a
 
 `export_note` writes a board's flowchart as a Mermaid block in Markdown, and as its steps, a line each, in plain text.
 
+## Endless sheets
+
+A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box stays with the words it was put at. Its outline lists each such thing under the block it belongs to, and says how it lies there:
+
+```
+Meeting
+page 1/1 p1
+f1 frame
+  t1 p Meet the team on Thursday at noon
+    k1 ink "circle" over "Thursday"
+  t2 p Bring the plan
+    i1 image beside the line of "Bring"
+```
+
+It goes where those words go, whatever an edit changes, so an assistant never places it. When the block it belongs to is deleted, it stays, by the nearest words left.
+
 ## How it reaches your notes
 
 The server is one more device on the library's folder, as another of your computers would be ([the library in a folder](ARCHITECTURE.md#the-library-in-a-folder-and-sync)). It keeps its own copy of each note in a place of its own, outside the folder, and brings each note together with its file by the same rules as the app. So an assistant's edit is never lost to a cloud service's overwrite, and never overwrites what you wrote.

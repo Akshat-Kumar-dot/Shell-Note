@@ -29,6 +29,8 @@ A note has pages. A page holds text columns (frames) and blocks placed on it. A 
 
 A note may be a board instead: one endless page holding a flowchart, its steps (blocks of kind node) each with the steps it points to. read_outline names its page "board". get_guide("board") shows how to read and change one.
 
+A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box may belong to words: read_outline lists it under the block it belongs to, and says how it lies there: over "Thursday", beside the line of "Meet", below it. It goes where those words go, whatever you change, so you never place it. When you delete that block, it stays, by the nearest words left.
+
 How to work:
 1. list_notes finds the note.
 2. read_outline gives one line for each block (its id, its kind, its first words) and the note's rev.

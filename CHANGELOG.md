@@ -84,7 +84,8 @@ All notable changes to ShellNote are listed here. The format follows
   above them, and they come along. A paragraph cut or deleted takes what belongs to it, and one pasted brings it back,
   all in one Undo; one copied leaves it where it is. What is drawn on open paper, above the words, well below them or
   far to the side, stays where it was put, and so does everything in a sketch. On a computer whose fonts differ, the
-  marks are still at their words.
+  marks are still at their words. The AI, an assistant and an export read each such thing right after its paragraph:
+  a circle, and the word in it.
 - The note's menu, Page, shows a note four ways: Pages, No page breaks (One growing sheet for a sketch), Endless down,
   and Endless every way. An endless note made pages is cut exactly as it prints, made smaller to fit when it is wider
   than its paper; pages made endless go one below another with nothing on them moved. Each is one change, which Undo
