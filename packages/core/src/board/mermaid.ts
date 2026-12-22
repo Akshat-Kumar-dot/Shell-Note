@@ -10,6 +10,7 @@ import { parseInline, plainText } from '../markdown/inline.js'
 import type { NodeBlock, NodeShape } from '../schema/doc.js'
 import { ValidationError } from '../validate/errors.js'
 import { problemWords, readCode } from './code/mean.js'
+import { arrowOf, FLOW_CODE } from './code/write.js'
 import { BRACKETS } from './shape.js'
 
 export { MAX_CHART_NODES } from './code/mean.js'
@@ -42,8 +43,6 @@ export interface Chart {
   left: string[]
 }
 
-const FLOW_CODE: Readonly<Record<Flow, string>> = { down: 'TD', right: 'LR', up: 'BT', left: 'RL' }
-
 /**
  * Read a Mermaid flowchart, whole or not at all: for what a model or a command writes. Throws a ValidationError
  * (`content`) that says which line does not read and how one is written; never keeps a click, a style or a group, and
@@ -54,12 +53,6 @@ export function readFlowchart(src: string): Chart {
   const first = problems[0]
   if (first) throw new ValidationError('content', problemWords(first), first.line === 0 ? undefined : { line: first.line })
   return chart
-}
-
-/** A link's arrow in Mermaid, by its line and its head. */
-function arrowOf(link: { line?: 'dotted' | 'thick' | undefined; head?: 'none' | undefined }): string {
-  const headless = link.head === 'none'
-  return link.line === 'dotted' ? (headless ? '-.-' : '-.->') : link.line === 'thick' ? (headless ? '===' : '==>') : headless ? '---' : '-->'
 }
 
 /**

@@ -55,7 +55,8 @@ const FENCE = /^\s*```/u
 /** What a flowchart begins with; a step may be called so as well: Graph[Draw it]. */
 const HEAD = /(?:flowchart|graph)(?:-elk)?(?=\s*(?:;|$)|\s+[\p{L}\p{N}_%])/iuy
 const FLOW = /(?:TB|TD|BT|RL|LR)\b/iuy
-const KEYWORD = /(?:subgraph|direction|classDef|class|style|linkStyle|click|accTitle|accDescr)(?=[\s:;]|$)/uy
+/** Not when a link or an & follows: there it is a step called so, style --> B. */
+const KEYWORD = /(?:subgraph|direction|classDef|class|style|linkStyle|click|accTitle|accDescr)(?=[\s:;]|$)(?!\s*(?:<?--|<?==|<?-\.|->|~~~|&|[ox](?:--|==|-\.)))/uy
 const END = /end(?=\s*(?:;|$))/uy
 /** A step's name: letters, digits and _, in any script, joined by a hyphen or a dot (step-1), never two (A-->B). */
 const NAME = /[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*/uy

@@ -20,18 +20,19 @@ export const problemWords = (problem: Problem): string => (problem.whole ? probl
 /** Words as Mermaid holds them, made the words a board keeps: its entities and line breaks plain, no HTML, one line. */
 export function wordsOf(raw: string): string {
   let text = raw.trim()
-  // A Markdown string, "`**bold** words`": its words are Markdown already.
+  // A Markdown string, "`**bold** words`": its words are Markdown, as a board's are.
   if (text.startsWith('`') && text.endsWith('`') && text.length > 1) text = text.slice(1, -1)
   return text
     .replace(/<br\s*\/?>/giu, ' ')
     .replace(/<\/?[A-Za-z][^<>]*>/gu, '')
     // An icon named before the words, fa:fa-car Car: a board draws no icon font.
     .replace(/\bfa[a-z]?:fa-[\w-]+\s*/gu, '')
-    .replace(/#(\d{1,7});/gu, (whole, code: string) => {
+    // Its entities, each read once: #35;quot; is the text #quot;.
+    .replace(/#(\d{1,7});|[#&](quot|amp|lt|gt|apos|nbsp);/gu, (whole, code: string | undefined, name: string | undefined) => {
+      if (name !== undefined) return { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ' }[name]!
       const point = Number(code)
       return point > 31 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : whole
     })
-    .replace(/(?:#|&)(quot|amp|lt|gt|apos|nbsp);/gu, (_, name: string) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ' })[name]!)
     .replace(/\s+/gu, ' ')
     .trim()
 }
