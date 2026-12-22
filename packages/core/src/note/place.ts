@@ -4,7 +4,8 @@
 // with the parts that have room: a block never lands on another. Resizing is for what is placed on the page,
 // boxes and tables: a block in the text follows its column.
 import type { Box } from '../ink/geometry.js'
-import { isEndless, type Asset, type Block, type Doc } from '../schema/doc.js'
+import { drawnSize } from '../pages/drawn.js'
+import { isEndless, isLong, type Asset, type Block, type Doc, type SizedPage } from '../schema/doc.js'
 import { MARGIN } from '../units.js'
 import type { Drawn } from './picture.js'
 
@@ -62,6 +63,16 @@ export function boxesOn(doc: Doc, pageId: string, drawn: ReadonlyMap<string, Dra
   })
 }
 
+/**
+ * The size of the page a block is placed on: an endless sheet's, as far down as it is written and as much further as
+ * the block needs to go under everything.
+ */
+function sheetOf(doc: Doc, page: SizedPage, size: Size, others: readonly Box[]): Size {
+  if (!isLong(page)) return page
+  const foot = Math.max(0, ...others.map((o) => o.y + o.h))
+  return { w: drawnSize(doc, page).w, h: Math.max(page.h, Math.ceil(foot) + GAP + size.h + MARGIN) }
+}
+
 const clear = (box: Box, others: readonly Box[]): boolean => others.every((o) => box.x + box.w + GAP <= o.x || o.x + o.w + GAP <= box.x || box.y + box.h + GAP <= o.y || o.y + o.h + GAP <= box.y)
 
 /** Steps from `from` to `to`, both kept, ordered from the end a place word prefers. */
@@ -80,9 +91,10 @@ function steps(from: number, to: number, order: 'up' | 'down' | number): number[
  * middle inside the part's third; undefined when the part has no room.
  */
 export function spotIn(doc: Doc, pageId: string, word: PlaceWord, size: Size, others: readonly Box[]): { x: number; y: number } | undefined {
-  const page = doc.page[pageId]
+  const paper = doc.page[pageId]
   // A board's endless page has no parts: no top right, no bottom.
-  if (!page || isEndless(page)) return undefined
+  if (!paper || isEndless(paper)) return undefined
+  const page = sheetOf(doc, paper, size, others)
   const { across, down } = thirds(word)
   const right = page.w - MARGIN - size.w
   const bottom = page.h - MARGIN - size.h
@@ -110,8 +122,9 @@ export function roomyPlaces(doc: Doc, pageId: string, size: Size, others: readon
  * other's, or as near below as there is room) or below it (under it, from its left edge).
  */
 export function spotNear(doc: Doc, pageId: string, near: Box, side: 'beside' | 'below', size: Size, others: readonly Box[]): { x: number; y: number } | undefined {
-  const page = doc.page[pageId]
-  if (!page || isEndless(page)) return undefined
+  const paper = doc.page[pageId]
+  if (!paper || isEndless(paper)) return undefined
+  const page = sheetOf(doc, paper, size, others)
   const right = page.w - MARGIN - size.w
   const bottom = page.h - MARGIN - size.h
   if (right < MARGIN || bottom < MARGIN) return undefined

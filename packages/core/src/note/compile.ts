@@ -8,9 +8,10 @@ import { joinAcross } from '../board/bridge.js'
 import type { Flow } from '../board/mermaid.js'
 import { newId } from '../ids.js'
 import { parseInline, plainText } from '../markdown/inline.js'
-import { sized, type AnyColor, type Block, type BlockType, type Doc, type NodeShape, type Role } from '../schema/doc.js'
+import { isLong, sized, type AnyColor, type Block, type BlockType, type Doc, type NodeShape, type Role } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { MARGIN } from '../units.js'
+import { drawnSize } from '../pages/drawn.js'
 import { texHint, texOf } from './maths.js'
 import { compareRows, definitionMd, featuresOf, qaParts, sectionParts, shapeOf, stepParts, type Features, type Part } from './recipes.js'
 import { boxesOn, placeWord, PLACES, roomyPlaces, sizeOutOfText, spanned, spotIn, spotNear, type PlaceWord, type Span } from './place.js'
@@ -464,10 +465,10 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       // Where it was, moved in where it would run off; else the nearest room in its part of the page.
       const others = boxesOn(doc, page.id, context.drawn, new Set([found.id]))
       const x = Math.max(MARGIN, Math.min(block.x, page.w - MARGIN - w))
-      const y = Math.max(MARGIN, Math.min(block.y, page.h - MARGIN - h))
+      const y = Math.max(MARGIN, isLong(page) ? block.y : Math.min(block.y, page.h - MARGIN - h))
       const free = others.every((o) => x + w <= o.x || o.x + o.w <= x || y + h <= o.y || o.y + o.h <= y)
       const across = (block.x + block.w / 2) / page.w
-      const down = (block.y + block.h / 2) / page.h
+      const down = (block.y + block.h / 2) / drawnSize(doc, page).h
       const part = placeWord(`${down < 1 / 3 ? 'top' : down > 2 / 3 ? 'bottom' : 'middle'} ${across < 1 / 3 ? 'left' : across > 2 / 3 ? 'right' : ''}`.trim()) ?? 'middle'
       const spot = free ? { x, y } : spotIn(doc, page.id, part, { w, h }, others)
       if (!spot) throw noRoom(doc, page.id, `at the ${part}`, { w, h }, others)
