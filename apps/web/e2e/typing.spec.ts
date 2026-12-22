@@ -272,3 +272,13 @@ test('Ctrl+Shift+V pastes the words alone, with the look of those around them', 
   await page.keyboard.press('Control+Shift+v')
   expect((await blocks(page)).map((b) => b.type)).toEqual(['text', 'text', 'text', 'text', 'text'])
 })
+
+test('smart punctuation is switched off in Settings, and stays off', async ({ page }) => {
+  await page.goto('/#/settings/general')
+  await page.getByRole('radiogroup', { name: 'Smart punctuation' }).getByRole('radio', { name: 'Off' }).click()
+  await page.reload()
+  await expect(page.getByRole('radiogroup', { name: 'Smart punctuation' }).getByRole('radio', { name: 'Off' })).toBeChecked()
+  await startTyping(page)
+  await page.keyboard.type(`"don't" **wait**...`)
+  await expect(page.locator('.nw-frame .nw-text').first()).toHaveText(`"don't" wait...`)
+})

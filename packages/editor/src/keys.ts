@@ -65,7 +65,13 @@ export const KEYS: readonly KeyGroup[] = [
   },
   {
     name: 'Words',
-    keys: [...MARK_WORDS.map(([mark, does]) => ({ keys: MARK_KEY[mark], does })), { keys: 'Tab', does: 'Indent more' }, { keys: 'Shift+Tab', does: 'Indent less' }],
+    keys: [
+      ...MARK_WORDS.map(([mark, does]) => ({ keys: MARK_KEY[mark], does })),
+      { keys: 'Tab', does: 'Indent more' },
+      { keys: 'Shift+Tab', does: 'Indent less' },
+      { keys: 'Alt+Shift+↑ or Alt+Shift+↓', does: 'Move the paragraph up or down' },
+      { keys: 'Ctrl+Shift+V', does: 'Paste the words alone, without their look' },
+    ],
   },
   {
     name: 'On a board',

@@ -788,6 +788,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { on: true },
   },
   {
+    name: 'settings.punctuation',
+    does: 'Make quotes, dashes and dots typed plain into the printed ones as they are typed (on), or leave them as typed (off), on this device. Never in code',
+    says: ['turn off smart punctuation', 'stop changing my quotes', 'curly quotes', 'keep the quotes straight'],
+    input: inputs(['on']),
+    example: { on: false },
+  },
+  {
     name: 'settings.points',
     does: "On a board, show the points where links join (on: on the chosen step, on every step while the Step tool is in hand, on the step a link being drawn would join, at the two ends of a chosen link) or hide them all (off), on this device. Off, a link is still drawn with the Step tool's drag from a step",
     says: ['show the points where links join', 'hide the connection points', 'turn off the points on the steps', 'show the link points on the board'],

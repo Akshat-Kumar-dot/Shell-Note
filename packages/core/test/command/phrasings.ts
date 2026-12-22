@@ -181,6 +181,8 @@ export const PHRASINGS: readonly (readonly [request: string, expected: Expected,
   ['set the accent colour to rose', 'settings.accent', { accent: 'rose' }],
   ['dark paper', 'settings.paper'],
   ['make the paper dark', 'settings.paper'],
+  ['turn smart quotes off', 'settings.punctuation'],
+  ['stop making my quotes curly', 'settings.punctuation'],
   // the note's kind, view, pages, cover and printing
   ['make it a sketch note', 'note.kind', { type: 'sketch' }],
   ['turn this into a text note', 'note.kind', { type: 'text' }],

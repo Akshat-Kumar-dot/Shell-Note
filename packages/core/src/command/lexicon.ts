@@ -246,6 +246,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'settings.theme': [...PICK, 'turn', 'toggle', 'apply', 'go', 'make it', 'switch the theme', 'change the theme', 'dark', 'light'],
   'settings.accent': ['accent', 'accent colour', 'accent color', 'tint', 'recolour', 'recolor'],
   'settings.paper': ['dark paper', 'white paper', 'paper colour', 'paper color', 'darken the paper', 'night paper'],
+  'settings.punctuation': ['smart punctuation', 'smart quotes', 'curly quotes', 'straight quotes', 'autocorrect', 'automatic dashes', 'typographic quotes', 'change my quotes', 'change the quotes'],
   'settings.points': ['points', 'connection points', 'link points', 'join points', 'connector points', 'anchor points', 'ports', 'show the points', 'hide the points', 'points where links join'],
   'note.kind': ['kind', 'kind of note', 'note kind', 'turn into', 'make it a', 'sketch note', 'text note', 'mixed note'],
   'note.seamless': ['seamless', 'page breaks', 'one sheet', 'one long sheet', 'continuous', 'show the pages'],

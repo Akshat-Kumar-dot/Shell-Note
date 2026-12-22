@@ -4,6 +4,7 @@ import { blockDetail, blockOf, blocksList, type BoardButton, type Box, type Doc,
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
 import { deskOf } from '../desks.js'
+import { setSmartPunctuation } from '../frame/punctuation.js'
 import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
@@ -114,6 +115,10 @@ export function defineView(commands: Commands): void {
     return `${label} is in ${name}, ${now.indexOf(which) + 1} of ${now.length}`
   })
   // Kept on this device, as the rest of Customise: no note need be open.
+  commands.define('settings.punctuation', [], ({ on }) => {
+    setSmartPunctuation(on !== false)
+    return on !== false ? 'quotes, dashes and dots typed plain become the printed ones' : 'quotes, dashes and dots stay as they are typed'
+  })
   commands.define('settings.points', [], ({ on }) => {
     setBoardPoints(on !== false)
     return boardPoints.value ? 'the points where links join show on a board' : 'no points show on a board: a link is still drawn with the Step tool, from a step to a step'
