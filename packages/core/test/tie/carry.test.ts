@@ -2,7 +2,7 @@
 // joined, moved, written again or taken out; and Undo puts it back on the very same letter.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, become, merge, sameContent, SCHEMA_VERSION, structureProblems, validateDoc, type Block, type Doc, type Op, type Tie } from '../../src/index.js'
+import { apply, become, merge, sameContent, SCHEMA_VERSION, structureProblems, validateDoc, wentWith, type Block, type Doc, type Op, type Tie } from '../../src/index.js'
 import { step } from '../helpers.js'
 
 const para = (id: string, md: string, parent = 'f'): Block => ({ id, r: 0, type: 'text', parent, role: 'p', indent: 0, md }) as Block
@@ -15,7 +15,7 @@ function note(texts: readonly string[], things: readonly Block[] = []): Doc {
   const frame = { id: 'f', r: 0, type: 'frame', page: 'p', x: 2000, y: 2000, w: 17000, h: 3000, kids } as Block
   const blocks = [frame, ...texts.map((md, i) => para(kids[i]!, md)), ...things]
   return validateDoc({
-    v: SCHEMA_VERSION, id: 'd', title: 'Notes', rev: 1, pages: ['p'],
+    v: SCHEMA_VERSION, id: 'doc', title: 'Notes', rev: 1, pages: ['p'],
     page: { p: { id: 'p', w: 21000, h: 29700, bg: 'blank', long: true, free: ['f', ...things.map((thing) => thing.id)] } },
     block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset: {}, rules: [],
   })
@@ -193,5 +193,76 @@ describe('fastenings, at random', () => {
       }),
       { numRuns: 300 },
     )
+  })
+})
+
+describe('what goes with a paragraph a person takes out', () => {
+  const text = ['The quick fox runs.', 'It is brown.', 'Title', 'The end.']
+  const things = [ink('i', over('a', 10, 'fox')), ink('j', { text: 'b', at: 'below', dx: 0, dy: 100 }), ink('k', over('c', 0, 'Title')), ink('l')]
+  const box = { id: 'g', r: 0, type: 'frame', page: 'p', x: 12000, y: 9000, w: 4000, h: 600, kids: [], tie: { text: 'b', at: 'beside', char: 0, word: 'It', dx: 10000, dy: 0 } } as Block
+  const doc = note(text, [...things, box])
+  /** What went with the change, by paragraph; `cut` for words cut out. */
+  const gone = (ops: Op[], cut = false, from = doc): Record<string, string[]> => {
+    const done = apply(from, ops)
+    return Object.fromEntries([...wentWith(from, done.doc, done.changed, cut)].map(([id, all]) => [id, all.map((one) => one.id)]))
+  }
+  const remove = (id: string): Op => ({ op: 'remove', id })
+
+  it('is what is fastened to it, but for a text box', () => {
+    expect(gone([remove('b')])).toEqual({ b: ['j'] })
+    expect(gone([remove('a'), remove('b'), remove('c')])).toEqual({ a: ['i'], b: ['j'], c: ['k'] })
+  })
+
+  it('goes too when the paragraph is left empty, its words chosen and deleted at once', () => {
+    expect(gone([write('a', '')])).toEqual({ a: ['i'] })
+    // From the first word of one paragraph to the last of the next: the first stays, empty.
+    expect(gone([write('b', ''), remove('c')])).toEqual({ b: ['j'], c: ['k'] })
+  })
+
+  it('stays while a line is taken out letter by letter or word by word, unless it is cut', () => {
+    expect(gone([write('c', '')])).toEqual({})
+    expect(gone([write('c', '')], true)).toEqual({ c: ['k'] })
+    const letter = apply(doc, [write('c', 'T')]).doc
+    expect(gone([write('c', '')], false, letter)).toEqual({})
+    const empty = apply(letter, [write('c', '')]).doc
+    expect(gone([remove('c')], false, empty)).toEqual({})
+  })
+
+  it('stays with words that live on: joined, split, moved to another paragraph, or in part', () => {
+    expect(gone([write('b', 'It is brown.Title'), remove('c')])).toEqual({})
+    // Chosen from the middle of one paragraph to the middle of the next, or from the start of one.
+    expect(gone([write('b', 'It isle'), remove('c')])).toEqual({})
+    expect(gone([write('b', 'le'), remove('c')])).toEqual({})
+    expect(gone([remove('a'), add('n', 'The quick fox runs.', 2)])).toEqual({})
+    expect(gone([write('b', 'It is'), write('c', 'le')])).toEqual({})
+  })
+
+  it('is nothing where nothing is fastened, or a paragraph becomes a formula', () => {
+    expect(gone([remove('d')])).toEqual({})
+    const formula = { id: 'm', r: 0, type: 'math', parent: 'f', tex: 'x' } as Block
+    expect(gone([remove('b'), { op: 'add', block: formula, at: 1 }])).toEqual({})
+  })
+})
+
+describe('an older note, its things fastened as two devices open it', () => {
+  const doc = note(['The quick fox runs.', 'It is brown.'], [ink('i')])
+  /** As a device holds it once opened: fastened where it lies, saved with its next change. */
+  const opened = apply(doc, [{ op: 'update', id: 'i', set: { tie: over('a', 10, 'fox') } }]).doc
+  const title = (from: Doc, words: string): Doc => apply(from, [{ op: 'update', id: 'b', set: { md: words } }]).doc
+  const moved = apply(doc, [{ op: 'move', id: 'i', to: { page: 'p', x: 9000, y: 9000 } }]).doc
+
+  it('never beats a move made on the other: the thing lies where it was put', () => {
+    for (const [one, two] of [[title(opened, 'It is red.'), moved], [moved, title(opened, 'It is red.')]] as const) {
+      const both = merge(one, two, { base: doc, first: 'mine' }).doc
+      expect(both.block.get('i')).toMatchObject({ x: 9000, y: 9000 })
+      expect(tieIn(both)).toBeUndefined()
+      expect(both.block.get('b')).toMatchObject({ md: 'It is red.' })
+    }
+  })
+
+  it('is taken from either when neither moved it', () => {
+    for (const [one, two] of [[title(opened, 'It is red.'), title(doc, 'It is brown. So.')], [title(doc, 'It is brown. So.'), title(opened, 'It is red.')]] as const) {
+      expect(tieIn(merge(one, two, { base: doc, first: 'mine' }).doc)).toMatchObject({ text: 'a', char: 10, word: 'fox' })
+    }
   })
 })

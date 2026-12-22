@@ -4,7 +4,8 @@
 // live on nowhere, it is fastened to the nearest words left in that text, lying where it lay. Nothing here knows how
 // anything is drawn: only that last rule needs to know how far apart two paragraphs lie, and estimates it, so the
 // same change gives the same fastening on every device.
-import type { Block, Doc, Frame, Id, Tie } from '../schema/doc.js'
+import { fastenedTo } from '../draft.js'
+import { longPageOf, type Block, type Doc, type FastenedBlock, type Frame, type Id, type Tie } from '../schema/doc.js'
 import { anchorOf, estimatedWords } from './place.js'
 import { shownWords, wordAt, wordsIn } from './words.js'
 
@@ -153,6 +154,44 @@ export function carried(tie: Tie, before: Doc, after: After): Tie | undefined {
     if (at !== undefined) return putOn(tie, block, at)
   }
   return nearest(tie, before, after, frame)
+}
+
+/**
+ * Whether a paragraph's words went with a change that took it out or left it empty: none of them stand in the text any
+ * more, in a paragraph it was joined to or one made of them. A letter alone does not count, nor the one word left in a
+ * paragraph that stays: those go as a person writes a line again, letter by letter or word by word; `cut` out, they do.
+ * A picture or a table in a text went when it is nowhere in the note.
+ */
+function went(before: Doc, after: After, id: Id, cut: boolean): boolean {
+  const text = before.block.get(id)
+  const frame = text && 'parent' in text ? before.block.get(text.parent) : undefined
+  if (!text || frame?.type !== 'frame') return false
+  const now = after.get(id)
+  if (text.type !== 'text') return now === undefined
+  const was = shownWords(text)
+  if (was.trim() === '' || (now && (now.type !== 'text' || shownWords(now) !== ''))) return false
+  const run = changedRun(before, after, frame)
+  if (!cut && (was.trim().length < 2 || (now && wordsIn(was).length < 2 && run.was.every((block) => after.get(block.id))))) return false
+  // Moved, or made a formula, a table or a picture where it stood.
+  if (run.now.some((block) => (block.type === 'text' ? block.id !== id && shownWords(block).includes(was) : !before.block.has(block.id)))) return false
+  return elsewhere(run, id, 0) === undefined && elsewhere(run, id, was.length - 1) === undefined
+}
+
+/**
+ * What is fastened to paragraphs a person took out, words and all: it goes with them, as in Word, but for a text box,
+ * which holds words of its own. By the paragraph's id. `changed` are the ids of what the change touched; `cut` is true
+ * for words cut out to be pasted.
+ */
+export function wentWith(before: Doc, after: Doc, changed: Iterable<Id>, cut = false): Map<Id, FastenedBlock[]> {
+  const gone = new Map<Id, FastenedBlock[]>()
+  if (!longPageOf(before)) return gone
+  for (const id of changed) {
+    const block = before.block.get(id)
+    if (!block || !('parent' in block)) continue
+    const things = fastenedTo(before.block, id).map((thing) => before.block.get(thing) as FastenedBlock).filter((thing) => thing.type !== 'frame')
+    if (things.length > 0 && went(before, after.block, id, cut)) gone.set(id, things)
+  }
+  return gone
 }
 
 /**

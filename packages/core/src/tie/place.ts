@@ -6,8 +6,10 @@
 // where things lie finds it there, and it is no change to the note.
 import type { TextLine } from '../pages/cut.js'
 import { estimatedLines, lineStarts, typeAt, widthOf } from '../pages/estimate.js'
-import { tieOf, type Doc, type Id, type Tie } from '../schema/doc.js'
-import { shownWords } from './words.js'
+import { longPageOf, tieOf, type Block, type Doc, type Frame, type Id, type Tie } from '../schema/doc.js'
+import type { Op } from '../schema/ops.js'
+import type { BlockSpan, TextWords } from './fasten.js'
+import { shownWords, wordsIn } from './words.js'
 
 /** Where the words of a note's texts lie, each from the top left corner of its own text box, in 0.01 mm. */
 export interface WordPlaces {
@@ -59,9 +61,7 @@ export function fastenedPlaces(doc: Doc, words: WordPlaces, near = 0): Map<Id, S
     out.set(id, spot)
     return spot
   }
-  doc.block.forEach((block) => {
-    if (tieOf(block)) placeOf(block.id)
-  })
+  for (const id of longPageOf(doc)?.free ?? []) if (tieOf(doc.block.get(id))) placeOf(id)
   return out
 }
 
@@ -79,31 +79,81 @@ export function withPlaces(doc: Doc, places: ReadonlyMap<Id, Spot>): Doc {
   return { ...doc, block: blocks.freeze() }
 }
 
+/**
+ * The note with these things fastened as `ops` (fastenOps) say: for a note as it is opened, whose things an older app
+ * left fastened to nothing. As with withPlaces, no change to the note: what it says is kept with the next one.
+ */
+export function withTies(doc: Doc, ops: readonly Op[]): Doc {
+  if (ops.length === 0) return doc
+  const blocks = doc.block.edit()
+  for (const op of ops) {
+    const block = op.op === 'update' ? blocks.get(op.id) : undefined
+    const tie = op.op === 'update' ? (op.set as { tie?: Tie | null }).tie : undefined
+    if (block && 'page' in block && tie) blocks.set(block.id, { ...block, tie } as Block)
+  }
+  return { ...doc, block: blocks.freeze() }
+}
+
 /** Where a note's words lie, estimated from the words themselves (pages/estimate.ts): for what never draws the note. */
-export function estimatedWords(doc: Doc): WordPlaces {
+export function estimatedWords(doc: Doc): TextWords {
   const lines = estimatedLines(doc)
-  const linesOf = (id: Id): TextLine[] => {
+  // Each text's lines, by block, worked out once a text.
+  const texts = new Map<Id, Map<Id, TextLine[]>>()
+  const linesIn = (frame: Frame): Map<Id, TextLine[]> => {
+    let own = texts.get(frame.id)
+    if (!own) {
+      own = new Map()
+      for (const line of lines(frame)) {
+        const block = own.get(line.block)
+        if (block) block.push(line)
+        else own.set(line.block, [line])
+      }
+      texts.set(frame.id, own)
+    }
+    return own
+  }
+  const frameOf = (id: Id): Frame | undefined => {
     const text = doc.block.get(id)
     const frame = text && 'parent' in text ? doc.block.get(text.parent) : undefined
-    return frame?.type === 'frame' ? lines(frame).filter((line) => line.block === id) : []
+    return frame?.type === 'frame' ? frame : undefined
+  }
+  const spanOf = (id: Id, own: readonly TextLine[]): BlockSpan => ({ id, top: own[0]!.top, bottom: own.at(-1)!.bottom })
+  /** Where letters of a paragraph lie: where each of its lines begins, and how far along a line a letter is. */
+  const lettersOf = (id: Id): ((char: number) => { x: number; top: number; bottom: number } | undefined) => {
+    const text = doc.block.get(id)
+    const frame = frameOf(id)
+    if (text?.type !== 'text' || !frame) return () => undefined
+    const own = linesIn(frame).get(id) ?? []
+    const words = shownWords(text)
+    const { left, half, room } = typeAt(text, frame.w)
+    const starts = lineStarts(words, room)
+    return (char) => {
+      const i = Math.max(0, starts.findLastIndex((start) => start <= char))
+      const line = own[i] ?? own.at(-1)
+      return line && { x: Math.round(left + widthOf(words.slice(starts[i], char)) * half), top: line.top, bottom: line.bottom }
+    }
   }
   return {
     of: (id) => {
-      const own = linesOf(id)
-      return own.length === 0 ? undefined : { left: 0, top: own[0]!.top, bottom: own.at(-1)!.bottom }
+      const frame = frameOf(id)
+      const own = frame && linesIn(frame).get(id)
+      return own && { left: 0, top: own[0]!.top, bottom: own.at(-1)!.bottom }
     },
-    at: (id, char) => {
-      const text = doc.block.get(id)
-      const frame = text && 'parent' in text ? doc.block.get(text.parent) : undefined
-      if (text?.type !== 'text' || frame?.type !== 'frame') return undefined
-      const own = linesOf(id)
-      const words = shownWords(text)
-      const { left, half, room } = typeAt(text, frame.w)
-      const starts = lineStarts(words, room)
-      const i = Math.max(0, starts.findLastIndex((start) => start <= char))
-      const line = own[i] ?? own.at(-1)
-      if (!line) return undefined
-      return { x: Math.round(left + widthOf(words.slice(starts[i], char)) * half), top: line.top, bottom: line.bottom }
+    at: (id, char) => lettersOf(id)(char),
+    words: (id) => {
+      const at = lettersOf(id)
+      return wordsIn(shownWords(doc.block.get(id))).flatMap(({ at: char, word }) => {
+        const from = at(char)
+        const to = at(char + word.length - 1)
+        return from && to ? [{ char, left: from.x, right: Math.max(from.x + 1, to.top === from.top ? to.x : from.x), top: from.top, bottom: from.bottom }] : []
+      })
     },
+    band: (frame, top, bottom) => {
+      const own = linesIn(frame)
+      const spans = frame.kids.flatMap((id) => (own.has(id) ? [spanOf(id, own.get(id)!)] : []))
+      const first = spans.findIndex((span) => span.bottom > top)
+      return spans.slice(Math.max(0, (first === -1 ? spans.length : first) - 1)).filter((span, i) => i === 0 || span.top < bottom)
+    },
+    foot: (frame) => Math.max(0, ...[...linesIn(frame).values()].map((own) => own.at(-1)!.bottom)),
   }
 }
