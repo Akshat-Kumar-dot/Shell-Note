@@ -2,7 +2,7 @@
 // browser until it is put into the note, and where it goes then. Apart from the list's drawing (made.tsx), so the
 // commands (pad.put, pad.remove) need nothing drawn. On a board, a flowchart goes in as steps and links, and the rest
 // where the person is looking.
-import { answerOps, chartOps, emptySpot, freeSpace, idTaken, isLong, MARGIN, mendFlowchart, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
+import { answerOps, chartOps, emptySpot, freeSpace, idTaken, isLong, MARGIN, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../../board/active.js'
 import { shownSize } from '../../geometry.js'
 import { textsDrawnOn } from '../../running.js'
@@ -86,7 +86,7 @@ function stepsOf(store: EditorStore, text: string, fresh: () => Id): Op[] | unde
   const src = /^```mermaid\n([\s\S]*)\n```$/u.exec(text.trim())?.[1]
   if (page === undefined || src === undefined) return undefined
   try {
-    const chart = readFlowchart(mendFlowchart(src))
+    const chart = readFlowchart(src)
     return chart.nodes.length > 0 ? chartOps(store.doc, page, chart, fresh, boardMiddle(store)).ops : undefined
   } catch {
     return undefined

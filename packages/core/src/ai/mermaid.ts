@@ -67,7 +67,7 @@ export function mendFlowchart(src: string): string {
         .replace(/(^|[^-<.=])--\|([^|\n]*)\|>/gu, '$1-->|$2|')
         .replace(/(^|[^-<.=])--\|/gu, '$1---|')
         .replace(/(^|[\s\w\])}])->(?=[\s\w[(])/gu, '$1-->')
-        .replace(/^(\s*\S+\s+)--(\s+\S+\s*)$/u, '$1---$2')
+        .replace(/^(\s*[^\s"]+\s+)--(\s+[^\s"]+\s*)$/u, '$1---$2')
         .replace(/^(\s*\S+\s*)(-->|---)(\s*)(\S+)\s*\|([^|]*)\|\s*$/u, '$1$2|$5|$3$4')
         .replace(BOX_WORDS, quoteWords),
     )

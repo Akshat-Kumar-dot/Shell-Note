@@ -3,7 +3,7 @@
 // follows (step 1's layout.ts), lays a whole flowchart out where the board has room, and runs every link (route.ts).
 // Also here: a step named in words ("the step Review", "the diamond", "the first step"), and what the note's other
 // commands do on a board that they do not do elsewhere.
-import { diagramHint, diagramKind, mendFlowchart } from '../ai/mermaid.js'
+import { diagramHint, diagramKind } from '../ai/mermaid.js'
 import { chartOps, emptySpot, fitOps, stepOps, tidyChartOps } from '../board/layout.js'
 import { newAreaOp } from '../board/making.js'
 import { readFlowchart } from '../board/mermaid.js'
@@ -284,7 +284,7 @@ function areaOf(doc: Doc, page: Id, input: NoteInput, context: NoteContext, fres
 /** A whole flowchart, read from its Mermaid and laid out where the board has room. */
 function drawn(doc: Doc, page: Id, input: NoteInput, context: NoteContext, fresh: () => Id): Compiled {
   if (input.words === undefined || input.words.trim() === '') throw new Error('No flowchart: write its Mermaid on the lines under the command (flowchart TD, then A[words] --> B[words]), then a line end.')
-  const chart = readFlowchart(mendFlowchart(input.words.trim()))
+  const chart = readFlowchart(input.words.trim())
   if (chart.nodes.length === 0) throw new Error('The flowchart has no steps: write each as A[words], and a link as A --> B.')
   const done = chartOps(doc, page, chart, fresh, context.near)
   const made = chart.nodes.map((node) => done.made.get(node.key)!)

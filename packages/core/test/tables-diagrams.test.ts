@@ -104,6 +104,7 @@ describe('a flowchart with a slip', () => {
     expect(mendFlowchart('flowchart LR\n  A -> B')).toBe('flowchart LR\n  A --> B')
     expect(mendFlowchart('flowchart LR\n  A -- B')).toBe('flowchart LR\n  A --- B')
     expect(mendFlowchart('flowchart LR\n  A --> B |3|')).toBe('flowchart LR\n  A -->|3| B')
+    expect(mendFlowchart('flowchart LR\n  A["x -- y"]')).toBe('flowchart LR\n  A["x -- y"]')
   })
 
   it("puts a box's words in quotes when they have brackets, which Mermaid would read as a shape", () => {
