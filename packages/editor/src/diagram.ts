@@ -4,6 +4,9 @@
 // drawn or checked. Until then, and when a diagram cannot be drawn, its
 // source shows instead.
 
+/** A new flowchart, to change as the person likes. */
+export const STARTER_DIAGRAM = 'flowchart TD\n  A[Start] --> B[Next step]'
+
 type Mermaid = (typeof import('mermaid'))['default']
 
 let loading: Promise<Mermaid> | undefined

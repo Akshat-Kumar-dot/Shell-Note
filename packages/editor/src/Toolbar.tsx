@@ -59,6 +59,7 @@ import { FontLibrary } from './FontLibrary.js'
 import { fontFamily, myFonts, saveMyFonts } from './fonts.js'
 import { ColourMenu } from './ColourMenu.js'
 import { commands } from './commands/index.js'
+import { STARTER_DIAGRAM } from './diagram.js'
 import { colourOps, firstText, fontOps, marksOver, sizeOps, styleOps, styleOver, wordOps, type BlockChange, type WordMarks } from './format.js'
 import { typingBar, underMore } from './layout/custom.js'
 import { bothRows, showBothRows } from './layout/rows.js'
@@ -130,9 +131,6 @@ const SWATCHES: [Color, string][] = [
   ['blue', 'Blue'],
   ['purple', 'Purple'],
 ]
-
-/** The flowchart More's Diagram starts with, to be changed as the person likes. */
-const STARTER_DIAGRAM = 'flowchart TD\n  A[Start] --> B[Next step]'
 
 /** What a press on the page does, while words are in hand: under More. */
 const POINTERS: [Tool, string, string, LucideIcon][] = [

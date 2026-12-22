@@ -6,23 +6,26 @@
 import { frameOps, idTaken, newId, parsePipeTable, type ChildBlock, type Doc, type Frame, type Id, type Op } from '@shellnote/core'
 import { Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { pictureFiles } from '../assets.js'
 import { withClipboard } from '../fastened.js'
-import { addPictures, caretIndex } from '../pictures.js'
+import { addPictures, caretIndex, choosePictures } from '../pictures.js'
 import { pushesIn, runMark } from '../pushed.js'
 import { frameStyle } from '../running.js'
 import { historyInput } from '../shortcuts.js'
 import { isInkTool, type EditorStore } from '../store.js'
 import { startObjectDrag } from '../objectDrag.js'
-import { addTable } from '../tables.js'
+import { addTable, enterTable } from '../tables.js'
 import { activeEditor, focusAt, frameDrawn, frameEditors } from './active.js'
 import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
 import { joinAtEdge } from './joins.js'
 import { CHOSEN, frameExtensions, LAST_CARET, OUTSIDE } from './schema.js'
+import { closeSlash, openSlash, slashExtension, slashOps, type SlashOpen } from './slash.js'
+import type { SlashEntry } from './slashList.js'
+import { FormulaBox, SlashMenu } from './SlashMenu.js'
 import { TableMenu } from './TableMenu.js'
 import { isMadeOfTyped, pastesPlain } from './typing.js'
 
@@ -36,6 +39,43 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
   const editorRef = useRef<Editor | null>(null)
   // The right-click menu of a table, at the pointer.
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  // The list "/" opened, and the formula being written: a new one for a line, or one there already.
+  const [slash, setSlash] = useState<SlashOpen | null>(null)
+  const [formula, setFormula] = useState<{ id: Id; tex: string } | null>(null)
+
+  /** A line made into what was chosen from the list, in one step, with the caret where writing goes on. */
+  const become = (id: Id, kind: SlashEntry['kind'], typed: { query?: string; tex?: string }): void => {
+    const editor = editorRef.current
+    if (!editor) return
+    const { ops, made } = slashOps(store.doc, id, kind, typed)
+    try {
+      store.apply(ops, { origin: 'slash' })
+    } catch (error) {
+      console.warn('shellnote: the line was left as it is', error)
+      return
+    }
+    if (kind === 'table' && made !== undefined) enterTable(editor, made)
+    else focusAt(editor, id)
+    if (kind === 'picture') choosePictures(store, { frame: frame.id, at: (store.doc.block.get(frame.id) as Frame).kids.indexOf(id) })
+  }
+  const choose = (open: SlashOpen, entry: SlashEntry): void => {
+    if (editorRef.current) closeSlash(editorRef.current.view)
+    if (open.id === null) return
+    if (entry.kind === 'formula') setFormula({ id: open.id, tex: '' })
+    else become(open.id, entry.kind, { query: open.query })
+  }
+  const chosen = useRef(choose)
+  chosen.current = choose
+  /** A formula written, or left as it was. */
+  const written = (tex: string | undefined): void => {
+    if (!formula) return
+    setFormula(null)
+    if (tex === undefined) editorRef.current?.commands.focus()
+    else if (store.doc.block.get(formula.id)?.type === 'math') {
+      store.apply([{ op: 'update', id: formula.id, set: { tex, value: null } }], { origin: 'slash' })
+      editorRef.current?.commands.focus()
+    } else become(formula.id, 'formula', { tex })
+  }
 
   // Set up as soon as the frame is drawn, so a frame that text was just pushed into can take the caret before the next key.
   useLayoutEffect(() => {
@@ -44,22 +84,25 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
       element: host.current!,
       // Not while an ink tool is chosen: text that can be typed in is where an iPad's Scribble takes the pen's strokes.
       editable: !isInkTool(store.tool),
-      extensions: frameExtensions({
-        takenElsewhere: (id) => {
-          const block = store.doc.block.get(id)
-          return block ? !('parent' in block) || block.parent !== frameId : idTaken(store.doc, id)
-        },
-        newId: (alsoTaken) => newId((id) => idTaken(store.doc, id) || alsoTaken(id)),
-        // Read when a picture is drawn, from the store itself: a picture just added has its URL before React has redrawn.
-        assetUrl: (hash) => store.assets.url(hash),
-        asset: (hash) => store.doc.asset[hash],
-        // A table's or a diagram's ⊕: a click chooses it, a drag moves it.
-        objectHandle: (id, event) => startObjectDrag(store, id, event),
-        pushes: () => {
-          const now = store.doc.block.get(frameId)
-          return now?.type === 'frame' && host.current ? pushesIn(store.doc, now, host.current) : new Map()
-        },
-      }),
+      extensions: [
+        slashExtension({ show: setSlash, choose: (open, entry) => chosen.current(open, entry) }),
+        ...frameExtensions({
+          takenElsewhere: (id) => {
+            const block = store.doc.block.get(id)
+            return block ? !('parent' in block) || block.parent !== frameId : idTaken(store.doc, id)
+          },
+          newId: (alsoTaken) => newId((id) => idTaken(store.doc, id) || alsoTaken(id)),
+          // Read when a picture is drawn, from the store itself: a picture just added has its URL before React has redrawn.
+          assetUrl: (hash) => store.assets.url(hash),
+          asset: (hash) => store.doc.asset[hash],
+          // A table's or a diagram's ⊕: a click chooses it, a drag moves it.
+          objectHandle: (id, event) => startObjectDrag(store, id, event),
+          pushes: () => {
+            const now = store.doc.block.get(frameId)
+            return now?.type === 'frame' && host.current ? pushesIn(store.doc, now, host.current) : new Map()
+          },
+        }),
+      ],
       content: frameJSON(store.doc, frameId),
       editorProps: {
         handleDOMEvents: {
@@ -79,8 +122,19 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
             return true
           },
         },
+        // A formula is written again in the box it was written in.
+        handleDoubleClickOn: (view, _pos, node, _at, _event, direct) => {
+          if (!direct || !view.editable || node.type.name !== 'mathBlock') return false
+          setFormula({ id: node.attrs.id as Id, tex: node.attrs.tex as string })
+          return true
+        },
         // Backspace where a text begins a page, or Delete where one ends, joins it with the text it goes on from or to.
         handleKeyDown: (view, event) => {
+          const { selection } = view.state
+          if (event.key === 'Enter' && selection instanceof NodeSelection && selection.node.type.name === 'mathBlock') {
+            setFormula({ id: selection.node.attrs.id as Id, tex: selection.node.attrs.tex as string })
+            return true
+          }
           if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false
           const to = joinAtEdge(store, frameId, view, event.key)
           if (!to) return false
@@ -198,7 +252,11 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
     // cleared only once the focus has arrived (onFocus), since React may set
     // an editor up twice and drop the first.
     const request = store.focusRequest
-    if (request?.frame === frameId) focusAt(editor, request.block, request.offset)
+    if (request?.frame === frameId) {
+      focusAt(editor, request.block, request.offset)
+      // "/" typed on bare paper made this text, before there was an editor to open the list.
+      if (editor.state.doc.childCount === 1) openSlash(editor.view)
+    }
     const stopTool = store.subscribeTool(() => editor.setEditable(!isInkTool(store.tool), false))
     frameDrawn(frameId)
     return () => {
@@ -223,6 +281,8 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
     <>
       <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style} />
       {menu && editorRef.current ? <TableMenu editor={editorRef.current} store={store} x={menu.x} y={menu.y} onClose={() => setMenu(null)} /> : null}
+      {slash && editorRef.current ? <SlashMenu view={editorRef.current.view} open={slash} onChoose={choose} /> : null}
+      {formula ? <FormulaBox key={formula.id} tex={formula.tex} where={() => host.current?.querySelector(`[data-id="${formula.id}"]`)?.getBoundingClientRect()} onDone={written} /> : null}
     </>
   )
 }

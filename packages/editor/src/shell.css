@@ -1121,3 +1121,48 @@
     background-color: rgb(255 140 20 / 0.8);
   }
 }
+
+/* ----- "/" on an empty line: what the line can become, and the box a formula is written in ----- */
+.nw-slash,
+.nw-formula {
+  position: fixed;
+  z-index: 80;
+}
+.nw-slash {
+  overflow-y: auto;
+}
+.nw-slash .sh-item[aria-selected='true'] {
+  background: var(--sh-chosen);
+}
+.nw-formula {
+  width: min(420px, calc(100vw - 16px));
+}
+.nw-formula-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.nw-formula textarea {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  max-height: 160px;
+  padding: 7px 10px;
+  border: 1px solid var(--sh-line-2);
+  border-radius: 7px;
+  background: var(--sh-hover);
+  color: inherit;
+  font: 13px/1.3 var(--mono-font, ui-monospace, Consolas, monospace);
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+.nw-formula textarea:focus-visible {
+  box-shadow: 0 0 0 1px var(--sh-line-2);
+}
+.nw-formula p {
+  margin: 6px 4px 2px;
+  color: var(--ui-danger);
+  font-size: 12px;
+}

@@ -5,7 +5,7 @@
 // Anywhere else it is placed on the page, free to move.
 import { apply, currentPage, freeSpace, idTaken, MARGIN, newId, type Block, type Doc, type Frame, type Id, type Op, sized, sizedPage, type SizedPage } from '@shellnote/core'
 import { NodeSelection, type EditorState } from '@tiptap/pm/state'
-import type { NewPicture } from './assets.js'
+import { PICTURE_TYPES, type NewPicture } from './assets.js'
 import { activeEditor } from './frame/active.js'
 import { shownSize } from './geometry.js'
 import { drawnText } from './running.js'
@@ -148,6 +148,20 @@ export function caretIndex(state: EditorState, kids: number): number {
   const block = state.doc.child(index)
   const emptyLine = block.type.name === 'textBlock' && block.content.size === 0
   return Math.min(kids, emptyLine ? index : index + 1)
+}
+
+/** Open the person's files to choose pictures, which go in at a spot. In answer to a press or a key only, as browsers ask. */
+export function choosePictures(store: EditorStore, spot: PictureSpot): void {
+  const input = document.createElement('input')
+  Object.assign(input, { type: 'file', accept: PICTURE_TYPES.join(','), multiple: true, hidden: true })
+  const gone = (): void => input.remove()
+  input.addEventListener('change', () => {
+    void addPictures(store, Array.from(input.files ?? []), spot)
+    gone()
+  })
+  input.addEventListener('cancel', gone)
+  document.body.append(input)
+  input.click()
 }
 
 /**
