@@ -1,19 +1,20 @@
 // Printing a note, or saving it as a PDF from the print window: every page on its own sheet, at its real size, on
 // white paper, whatever the screen shows (the seamless view, dark paper). The pages are drawn apart from the screen,
 // all of them, as only the pages near the screen are drawn there; each names its size for the printer (@page), so a
-// note of A4 and Letter pages prints each on its own size. A note that is one long page prints as its pages, worked out
-// as it prints (PrintLong.tsx). A board prints by its areas, each on a sheet of its own (board/BoardPrint.tsx, core's
+// note of A4 and Letter pages prints each on its own size; a text that runs on through pages prints on each of them the
+// lines that lie on it (PrintPages.tsx). A note that is one long page prints as its pages, worked out as it prints
+// (PrintLong.tsx). A board prints by its areas, each on a sheet of its own (board/BoardPrint.tsx, core's
 // board/sheets.ts), or whole on one sheet when it has none. The print window opens once everything is drawn: the type
 // loaded, the diagrams drawn, the pictures shown.
-import { boardLinks, boardSheets, longPageOf, sized } from '@shellnote/core'
+import { boardLinks, boardSheets, longPageOf } from '@shellnote/core'
 import type { Doc, Id } from '@shellnote/core'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawnDiagrams, PageBox, type AssetUrls } from './blocks.js'
+import { DrawnDiagrams, type AssetUrls } from './blocks.js'
 import { BoardSheet } from './board/BoardPrint.js'
 import { LongPages, sizeName, sizeRules } from './PrintLong.js'
+import { PrintPages } from './PrintPages.js'
 import { drawnFirst, pictures } from './printed.js'
-import { TitleHead } from './TitleHead.js'
 
 export interface PrintViewProps {
   doc: Doc
@@ -53,12 +54,12 @@ export function PrintView({ doc, assets, onDone, heading, chosen }: PrintViewPro
     }
   }, [doc])
 
-  // Pages and boards are ready once drawn; a long note once its pages are worked out and drawn (LongPages).
+  // A board is ready once drawn; a note once its texts are measured and its pages drawn (PrintPages, LongPages).
   const drawnNow = diagrams !== undefined
-  const isLong = long !== undefined
+  const isBoard = doc.kind === 'board'
   useEffect(() => {
-    if (drawnNow && !isLong && root.current) setReady(root.current)
-  }, [drawnNow, isLong])
+    if (drawnNow && isBoard && root.current) setReady(root.current)
+  }, [drawnNow, isBoard])
 
   useEffect(() => {
     if (!ready || asked.current) return
@@ -110,22 +111,7 @@ export function PrintView({ doc, assets, onDone, heading, chosen }: PrintViewPro
   }
   return (
     <DrawnDiagrams.Provider value={diagrams}>
-      {createPortal(
-        <div className="nw-print" ref={root} aria-hidden>
-          <style>{sizeRules(doc.pages.map((id) => sized(doc.page[id]!)))}</style>
-          {doc.pages.map((id, i) => {
-            const page = sized(doc.page[id]!)
-            return (
-              <div key={id} className="nw-print-page" style={{ page: sizeName(page.w, page.h) }}>
-                <PageBox page={page} doc={doc} assets={assets}>
-                  {i === 0 && doc.kind === 'text' && heading !== undefined ? <TitleHead doc={doc} line={heading} editable={false} /> : null}
-                </PageBox>
-              </div>
-            )
-          })}
-        </div>,
-        document.body,
-      )}
+      <PrintPages doc={doc} assets={assets} heading={heading} onReady={setReady} />
     </DrawnDiagrams.Provider>
   )
 }

@@ -1,8 +1,9 @@
 // A note's kind, how its pages are shown and their size, as commands: each does what its line in the note's menu
 // does, and the menu calls them. Each is one change of the note, which Undo takes back. A note made pages from one
 // endless sheet is cut as it prints: its texts are measured as they print first (printed.tsx).
-import { difference, joinPages, longPageOf, resizeOps, sheetOf, sheetSize, splitLong, type Doc, type Sheet, type Turn, sized, sizedPage } from '@shellnote/core'
+import { difference, joinPages, longPageOf, resizeOps, runningTexts, sheetOf, sheetSize, splitLong, type Doc, type Sheet, type Turn, sized, sizedPage } from '@shellnote/core'
 import { measurePrinted } from '../printed.js'
+import { layPages } from '../PrintPages.js'
 import type { EditorStore } from '../store.js'
 import type { Commands } from './run.js'
 import { chooseTool } from './tools.js'
@@ -31,10 +32,20 @@ async function madePages(store: EditorStore, seamless: boolean): Promise<number>
   }
 }
 
+/** A note's pages joined into one endless sheet: a text that runs on through them, and what lies beside it, as drawn on them. */
+async function joinedPages(store: EditorStore): Promise<{ doc: Doc; joined: Doc }> {
+  for (let tries = 1; ; tries++) {
+    const doc = store.doc
+    if (runningTexts(doc).length === 0) return { doc, joined: joinPages(doc) }
+    const laid = await layPages(doc, store.assets.snapshot())
+    if (store.doc === doc) return { doc, joined: joinPages(laid.doc, (text) => laid.feet.get(text.id) ?? []) }
+    if (tries >= MEASURES) return { doc: store.doc, joined: joinPages(store.doc) }
+  }
+}
+
 /** The open note made one endless sheet if it is pages, endless every way or as wide as its paper as `across` says: one change. */
-function madeEndless(store: EditorStore, across: boolean | undefined): void {
-  const doc = store.doc
-  const joined = longPageOf(doc) ? doc : joinPages(doc)
+async function madeEndless(store: EditorStore, across: boolean | undefined): Promise<void> {
+  const { doc, joined } = longPageOf(store.doc) ? { doc: store.doc, joined: store.doc } : await joinedPages(store)
   const long = longPageOf(joined)
   if (!long) throw new Error('This note cannot be made one endless sheet: as one sheet it would hold more than a note may. It stays pages.')
   let target = joined
@@ -96,7 +107,7 @@ export function defineSheets(commands: Commands): void {
     const doc = note.store.doc
     if (doc.kind === 'board') throw new Error('A board is one endless sheet already, and stays one.')
     if (on !== false) {
-      madeEndless(note.store, undefined)
+      await madeEndless(note.store, undefined)
       const long = longPageOf(note.store.doc)
       return `one endless sheet, ${long?.wide ? 'growing every way' : 'as wide as its paper'}`
     }
@@ -104,13 +115,13 @@ export function defineSheets(commands: Commands): void {
     const count = await madePages(note.store, false)
     return `${count} ${count === 1 ? 'page' : 'pages'}, cut as it prints`
   })
-  commands.define('note.across', ['note'], ({ on }, { note }) => {
+  commands.define('note.across', ['note'], async ({ on }, { note }) => {
     const doc = note.store.doc
     if (doc.kind === 'board') throw new Error('A board is endless every way already.')
     const across = on !== false
     // A note of pages is made one endless sheet that grows every way, in one change; never one as wide as its paper.
     if (!longPageOf(doc) && !across) throw new Error('This note is pages of its paper: note.endless on=true makes it one endless sheet as wide as its paper.')
-    madeEndless(note.store, across)
+    await madeEndless(note.store, across)
     return across ? 'endless every way: the sheet grows left, right and down as things are put near its edges' : 'as wide as its paper'
   })
   commands.define('page.size', ['note'], ({ sheet }, { note }) => {
