@@ -1,10 +1,11 @@
 // The table's own buttons, shown in the bar while the caret is in a table or
 // the table is chosen whole, as Word's table tools: insert a row above or
-// below, a column left or right; delete a row, a column or the table; switch
+// below, a column left or right; delete a row, a column or the table; make the
+// rows or columns even, or fit them to the words or the text's width; switch
 // the header row; and the table's look: a grid, lines between rows only,
 // banded rows, or a header row (file format version 2).
 import type { TableBlock, TableLook } from '@shellnote/core'
-import { BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, ChevronDown, PanelTop, Table2, Trash2, type LucideIcon } from 'lucide-react'
+import { BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, ChevronDown, PanelTop, Ruler, Table2, Trash2, type LucideIcon } from 'lucide-react'
 import { useCallback, useRef, useState, type MouseEvent } from 'react'
 import { useDismiss } from './dismiss.js'
 import { activeEditor, frameEditors } from './frame/active.js'
@@ -23,6 +24,7 @@ const INSERTS: [TableAction, LucideIcon][] = [
   ['right', BetweenVerticalEnd],
 ]
 const DELETES: TableAction[] = ['deleteRow', 'deleteColumn', 'deleteTable']
+const SIZES: TableAction[] = ['rowsEvenly', 'columnsEvenly', 'fitWords', 'fitText']
 
 /** The looks, as the menu names them; a grid is a table with no look of its own. */
 export const LOOKS: readonly [look: TableLook | 'grid', name: string][] = [
@@ -52,7 +54,7 @@ function Sample({ look }: { look: TableLook | 'grid' }) {
 }
 
 export function TableTools({ store, table }: { store: EditorStore; table: TableBlock }) {
-  const [open, setOpen] = useState<'delete' | 'look' | undefined>()
+  const [open, setOpen] = useState<'delete' | 'size' | 'look' | undefined>()
   const menus = useRef<HTMLSpanElement>(null)
   const close = useCallback(() => setOpen(undefined), [])
   useDismiss(open !== undefined, menus, close)
@@ -72,6 +74,34 @@ export function TableTools({ store, table }: { store: EditorStore; table: TableB
     }
   }
 
+  /** A button that opens a few of the actions. */
+  const menu = (of: 'delete' | 'size', actions: readonly TableAction[], name: string, title: string, Icon: LucideIcon) => (
+    <span className="nw-menu-anchor">
+      <button type="button" className="nw-ibtn" aria-label={name} aria-expanded={open === of} title={title} onMouseDown={keepFocus} onClick={() => setOpen(open === of ? undefined : of)}>
+        <Icon size={18} aria-hidden />
+        <ChevronDown size={12} aria-hidden />
+      </button>
+      {open === of ? (
+        <span ref={placeMenu} className="nw-dropdown" role="menu" aria-label={name}>
+          {actions.map((action) => (
+            <button
+              key={action}
+              type="button"
+              role="menuitem"
+              onMouseDown={keepFocus}
+              onClick={() => {
+                setOpen(undefined)
+                act(action)
+              }}
+            >
+              {label(action)}
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  )
+
   return (
     <span className="nw-group nw-table-tools" role="group" aria-label="Table" ref={menus}>
       {INSERTS.map(([action, Icon]) => (
@@ -79,30 +109,8 @@ export function TableTools({ store, table }: { store: EditorStore; table: TableB
           <Icon size={18} aria-hidden />
         </button>
       ))}
-      <span className="nw-menu-anchor">
-        <button type="button" className="nw-ibtn" aria-label="Delete" aria-expanded={open === 'delete'} title="Delete a row, a column or the table" onMouseDown={keepFocus} onClick={() => setOpen(open === 'delete' ? undefined : 'delete')}>
-          <Trash2 size={18} aria-hidden />
-          <ChevronDown size={12} aria-hidden />
-        </button>
-        {open === 'delete' ? (
-          <span ref={placeMenu} className="nw-dropdown" role="menu" aria-label="Delete">
-            {DELETES.map((action) => (
-              <button
-                key={action}
-                type="button"
-                role="menuitem"
-                onMouseDown={keepFocus}
-                onClick={() => {
-                  setOpen(undefined)
-                  act(action)
-                }}
-              >
-                {label(action)}
-              </button>
-            ))}
-          </span>
-        ) : null}
-      </span>
+      {menu('delete', DELETES, 'Delete', 'Delete a row, a column or the table', Trash2)}
+      {menu('size', SIZES, 'Table size', 'Make the rows or columns even, or fit the table', Ruler)}
       <button type="button" className="nw-ibtn" aria-label="Header row" aria-pressed={table.head === true} title="The first row is a header" onMouseDown={keepFocus} onClick={() => act('header')}>
         <PanelTop size={18} aria-hidden />
       </button>

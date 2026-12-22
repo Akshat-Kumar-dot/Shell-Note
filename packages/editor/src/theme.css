@@ -1156,6 +1156,21 @@ body > div[id^='dnw-diagram-'] {
 .nw-grid[data-resizing] .nw-col-border:active {
   background: linear-gradient(to right, transparent calc(50% - 1px), #1f5fbf calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
 }
+/* While a table is fitted to its words: laid out by them alone, to be measured (frame/tableSizes.ts), never shown. */
+.nw-grid[data-natural] {
+  width: 100% !important;
+  margin-left: 0 !important;
+}
+.nw-grid[data-natural] table {
+  width: auto;
+  table-layout: auto;
+}
+.nw-grid[data-natural] col {
+  width: auto !important;
+}
+.nw-grid[data-natural] :is(td, th) {
+  overflow-wrap: normal;
+}
 /* Each row's lower line, to drag for its height: a strip that is part of the row, so it lies right at any zoom and on
    any page. Not under a finger, which scrolls or places the caret there. */
 @media (any-pointer: fine) {
@@ -2466,13 +2481,13 @@ button,
   box-shadow: var(--ui-shadow-3);
   font: 13px/1.4 var(--ui-font);
 }
-/* A line above the deletes, and above the header row. */
+/* A line above the deletes, above the header row and above the sizes. */
 .nw-table-menu button[data-action='deleteRow'] {
   margin-top: 4px;
   border-top: 1px solid var(--ui-border);
   border-radius: 0 0 8px 8px;
 }
-.nw-table-menu button[data-action='header'] {
+.nw-table-menu button:is([data-action='header'], [data-action='rowsEvenly']) {
   margin-top: 4px;
   border-top: 1px solid var(--ui-border);
 }

@@ -148,6 +148,81 @@ test('an outer edge changes its outer column alone, the other side staying where
   await expect.poll(async () => { const { width, left, cols } = await table(page); return { width, left, cols } }).toEqual({ width: undefined, left: undefined, cols: undefined })
 })
 
+/** Each row's height and each column's width, in screen pixels. */
+const sizes = (page: Page): Promise<{ rows: number[]; columns: number[]; table: number; text: number }> =>
+  page.evaluate(() => {
+    const grid = document.querySelector('.ProseMirror .nw-grid')!
+    const rows = [...grid.querySelectorAll('tr')]
+    return {
+      rows: rows.map((tr) => tr.getBoundingClientRect().height),
+      columns: [...rows[0]!.children].map((cell) => cell.getBoundingClientRect().width),
+      table: grid.getBoundingClientRect().width,
+      text: grid.parentElement!.getBoundingClientRect().width,
+    }
+  })
+const spread = (all: number[]): number => Math.max(...all) - Math.min(...all)
+
+test('the Size menu makes the rows and columns even, all or those chosen, and fits the table to its words or its text', async ({ page }) => {
+  const long = 'A cell with rather more words in it than the others have'
+  await start(page, [['No', 'Name', 'What they said'], ['1', 'Ann', long], ['2', 'Ben', '']], { cols: [600, 300, 100], heights: [0, 0, 3000] })
+  const size = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name: 'Table size' }).click()
+    await page.getByRole('menuitem', { name }).click()
+  }
+  const before = await sizes(page)
+  await page.getByText('Ann').click()
+
+  await size('Rows evenly')
+  await expect.poll(async () => spread((await sizes(page)).rows)).toBeLessThan(1)
+  const even = await sizes(page)
+  // As tall together as they were, or as the tallest row's words need.
+  expect(even.rows[0]! * 3).toBeGreaterThan(before.rows.reduce((sum, row) => sum + row, 0) - 2)
+  expect(new Set((await table(page)).heights).size).toBe(1)
+
+  await size('Columns evenly')
+  await expect.poll(async () => (await table(page)).cols).toBeUndefined()
+  expect(spread((await sizes(page)).columns)).toBeLessThan(1.5)
+
+  await size('Fit to the words')
+  await expect.poll(async () => (await table(page)).heights).toBeUndefined()
+  const fitted = await table(page)
+  expect(fitted.width).toBeLessThan(1000)
+  // Every word on one line, and no wider than that asks for.
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.ProseMirror .nw-grid tr')].map((tr) => tr.getBoundingClientRect().height))
+  expect(spread(lines)).toBeLessThan(1)
+  const [no, name, said] = (await sizes(page)).columns
+  expect(no).toBeLessThan(name!)
+  expect(name).toBeLessThan(said! / 3)
+  await expect(page.locator('.nw-grid[data-natural]')).toHaveCount(0)
+
+  await size('Fit to the text’s width')
+  await expect.poll(async () => (await table(page)).width).toBeUndefined()
+  const full = await sizes(page)
+  near(full.table, full.text)
+  // One undo step each, back to where it began.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z')
+  await expect.poll(async () => { const { width, cols, heights } = await table(page); return { width, cols, heights } }).toEqual({ width: undefined, cols: [600, 300, 100], heights: [0, 0, 3000] })
+
+  // The two last columns chosen: even between them, the first left as it was; the same from the right-click menu.
+  const from = await box(page, `${row(1)} > :nth-child(2)`)
+  const to = await box(page, `${row(2)} > :nth-child(3)`)
+  await drag(page, { x: from.x + from.width / 2, y: from.y + 6 }, { x: to.x + to.width / 2 - from.x - from.width / 2, y: to.y + 6 - from.y - 6 })
+  await expect(page.locator('.selectedCell')).toHaveCount(4)
+  await page.locator('.selectedCell').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Columns evenly' }).click()
+  await expect.poll(async () => (await table(page)).cols).toEqual([600, 200, 200])
+})
+
+test('fitted to words that are too many for one line, a table is as wide as its text and breaks no word', async ({ page }) => {
+  await start(page, [['Number', 'What they said'], ['1', 'on and on and on '.repeat(20)]], { width: 400, left: 300 })
+  await page.getByText('Number').click()
+  await page.getByRole('button', { name: 'Table size' }).click()
+  await page.getByRole('menuitem', { name: 'Fit to the words' }).click()
+  await expect.poll(async () => (await table(page)).width).toBeUndefined()
+  expect((await table(page)).left).toBeUndefined()
+  expect(await page.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.ProseMirror .nw-grid td')!); return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size })).toBe(1)
+})
+
 test('a table prints as wide, in the columns, the rows and the look it has on the screen', async ({ page }) => {
   await start(page, [['Name', 'Signed'], ['Ann', '']], { cols: [250, 750], width: 600, left: 300, heights: [0, 2000], look: 'banded' })
   const shown = await page.evaluate(() => {

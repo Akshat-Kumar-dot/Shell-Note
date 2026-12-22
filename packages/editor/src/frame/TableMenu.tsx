@@ -1,5 +1,5 @@
 // The menu a right-click opens in a table, as in Word: insert and delete rows
-// and columns, delete the table, and switch the header row. It is drawn over
+// and columns, delete the table, switch the header row, and even or fit its sizes. It is drawn over
 // the whole window, outside the zoomed page, so it sits at the pointer.
 import type { Editor } from '@tiptap/core'
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react'

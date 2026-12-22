@@ -7,12 +7,12 @@
 // them to the editor on release, so each is one undo step. Widths are shares in thousandths (core's cols and
 // width): a cell keeps its column's share as prosemirror-tables' colwidth, so
 // columns added or taken away keep the others' widths.
-import { columnShares, equalShares, MAX_ROW_HEIGHT, SHARE_TOTAL } from '@shellnote/core'
+import { columnShares, equalShares, SHARE_TOTAL } from '@shellnote/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { TableMap } from '@tiptap/pm/tables'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { mm } from '../geometry.js'
-import { setHeights } from './tableRows.js'
+import { setHeights, tallestRow } from './tableRows.js'
 
 /** The narrowest a column can be dragged to: 5% of the table. */
 export const MIN_SHARE = 50
@@ -282,6 +282,7 @@ export class TableView implements NodeView {
     row.style.height = ''
     const words = row.getBoundingClientRect().height
     row.style.height = own
+    const most = tallestRow(this.dom)
     let height: number | null | undefined
     this.dom.dataset.resizing = 'row'
     this.#track(
@@ -289,7 +290,7 @@ export class TableView implements NodeView {
       down,
       (event) => {
         const tall = start + event.clientY - down.clientY
-        height = tall <= words ? null : Math.min(MAX_ROW_HEIGHT, Math.round((tall / scale) * PX))
+        height = tall <= words ? null : Math.min(most, Math.round((tall / scale) * PX))
         row.style.height = height === null ? '' : mm(height)
       },
       (done) => {

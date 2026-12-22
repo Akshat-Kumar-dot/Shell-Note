@@ -8,6 +8,7 @@ import type { Editor } from '@tiptap/core'
 import type { Command } from '@tiptap/pm/state'
 import { addColumnAfter, addColumnBefore, deleteColumn, deleteRow, isInTable, selectedRect, tableNodeTypes } from '@tiptap/pm/tables'
 import { rowAbove, rowBelow } from './frame/tableRows.js'
+import { columnsEvenly, fitText, fitWords, rowsEvenly } from './frame/tableSizes.js'
 import type { EditorStore } from './store.js'
 
 /** The largest table the grid offers: 10 columns by 8 rows, as in Word. */
@@ -69,7 +70,7 @@ export function tableAt(editor: Editor): Id | undefined {
 }
 
 /** What can be done to the table at the caret, as Word words it: for the bar and the right-click menu alike. */
-export type TableAction = 'above' | 'below' | 'left' | 'right' | 'deleteRow' | 'deleteColumn' | 'deleteTable' | 'header'
+export type TableAction = 'above' | 'below' | 'left' | 'right' | 'deleteRow' | 'deleteColumn' | 'deleteTable' | 'header' | 'rowsEvenly' | 'columnsEvenly' | 'fitWords' | 'fitText'
 
 export const TABLE_ACTIONS: readonly { action: TableAction; label: string }[] = [
   { action: 'above', label: 'Insert row above' },
@@ -80,6 +81,10 @@ export const TABLE_ACTIONS: readonly { action: TableAction; label: string }[] = 
   { action: 'deleteColumn', label: 'Delete column' },
   { action: 'deleteTable', label: 'Delete table' },
   { action: 'header', label: 'Header row' },
+  { action: 'rowsEvenly', label: 'Rows evenly' },
+  { action: 'columnsEvenly', label: 'Columns evenly' },
+  { action: 'fitWords', label: 'Fit to the words' },
+  { action: 'fitText', label: 'Fit to the text’s width' },
 ]
 
 const COMMANDS: Record<Exclude<TableAction, 'deleteTable'>, Command> = {
@@ -90,6 +95,10 @@ const COMMANDS: Record<Exclude<TableAction, 'deleteTable'>, Command> = {
   deleteRow,
   deleteColumn,
   header: toggleHeaderRow,
+  rowsEvenly,
+  columnsEvenly,
+  fitWords,
+  fitText,
 }
 
 /**

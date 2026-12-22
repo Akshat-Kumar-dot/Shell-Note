@@ -1,8 +1,16 @@
 // A table's rows as the person changes them: a row put in is as tall as the one it is put beside, as in Word, and each
 // row's height is the row's own (core's `heights`, version 10).
+import { MAX_ROW_HEIGHT } from '@shellnote/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Command, Transaction } from '@tiptap/pm/state'
 import { addRowAfter, addRowBefore, isInTable, selectedRect } from '@tiptap/pm/tables'
+
+/** The tallest a row of a table drawn in `element` may be made, in 0.01 mm: a row is never cut, so on A4 pages a page's writing area. */
+export function tallestRow(element: Element): number {
+  const text = element.closest<HTMLElement>('.nw-frame[data-run]')
+  const page = text ? Number.parseFloat(text.style.getPropertyValue('--nw-run-tall')) * 100 : MAX_ROW_HEIGHT
+  return Math.min(MAX_ROW_HEIGHT, page || MAX_ROW_HEIGHT)
+}
 
 /** Where row `row` of a table begins, from where the table's rows begin. */
 export function rowStart(table: PMNode, row: number): number {
