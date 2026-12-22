@@ -253,19 +253,30 @@ export const inkColour = (color: AnyColor, highlighter = false): string => (isCo
  * strokes join it: a new letter adds its own lines, and the letters before it
  * are never drawn again (they would land a hair off and flicker). A board has
  * no page size: it gives an area of its own round the block (`page.x`, `page.y`).
+ * Nor is any stroke drawn again when the block only moves, as handwriting beside words does with each line typed above
+ * it: the drawing moves as it is, and what it moved by is kept for as long as it shows.
  *
  * The strokes are drawn in parts of a few each (InkPart), and a part is drawn again only when one of its strokes
  * changed: a stroke added draws the last part, never all the block holds, so a page scribbled on and on keeps the pen
  * as quick as on an empty one.
  */
 export const InkView = memo(function InkView({ block, page }: { block: InkBlock; page: { w: number; h: number; x?: number; y?: number } }) {
+  const [drawnAt, setDrawnAt] = useState({ strokes: block.strokes, x: block.x, y: block.y, dx: 0, dy: 0 })
+  let at = drawnAt
+  if (at.strokes !== block.strokes || at.x !== block.x || at.y !== block.y) {
+    const moved = at.strokes === block.strokes
+    at = { strokes: block.strokes, x: block.x, y: block.y, dx: at.dx + (moved ? block.x - at.x : 0), dy: at.dy + (moved ? block.y - at.y : 0) }
+    setDrawnAt(at)
+  }
+  // The block's corner in the drawing.
+  const [x, y] = [block.x - at.dx, block.y - at.dy]
   const under: DrawnStroke[] = []
   const over: DrawnStroke[] = []
-  // Each stroke's drawing keyed by what it is on the page, not its place in the block, so erasing one draws no other again.
+  // Each stroke's drawing keyed by what it is in the drawing, not its place in the block, so erasing one draws no other again.
   const seen = new Map<string, number>()
   block.strokes.forEach((stroke) => {
     const look = lookOf(stroke.tool)
-    const signature = strokeSignature(stroke, block.x, block.y)
+    const signature = strokeSignature(stroke, x, y)
     const twin = seen.get(signature) ?? 0
     seen.set(signature, twin + 1)
     const drawn: DrawnStroke = { key: twin === 0 ? signature : `${signature}#${twin}`, stroke, colour: inkColour(stroke.color, look.under), opacity: look.opacity === 1 ? undefined : look.opacity }
@@ -273,13 +284,13 @@ export const InkView = memo(function InkView({ block, page }: { block: InkBlock;
   })
   const parts = (drawn: readonly DrawnStroke[]): ReactNode[] => {
     const out: ReactNode[] = []
-    for (let i = 0; i < drawn.length; i += STROKES_A_PART) out.push(<InkPart key={i} strokes={drawn.slice(i, i + STROKES_A_PART)} dx={block.x} dy={block.y} />)
+    for (let i = 0; i < drawn.length; i += STROKES_A_PART) out.push(<InkPart key={i} strokes={drawn.slice(i, i + STROKES_A_PART)} dx={x} dy={y} />)
     return out
   }
-  const [x0, y0] = [page.x ?? 0, page.y ?? 0]
+  const [x0, y0] = [page.x === undefined ? 0 : page.x - at.dx, page.y === undefined ? 0 : page.y - at.dy]
   const box = `${x0} ${y0} ${page.w} ${page.h}`
   // The page's corner, from the block's: where the page-sized drawing sits inside the block's box.
-  const place: CSSProperties = { left: mm(x0 - block.x), top: mm(y0 - block.y), width: mm(page.w), height: mm(page.h) }
+  const place: CSSProperties = { left: mm(x0 - x), top: mm(y0 - y), width: mm(page.w), height: mm(page.h) }
   const lines = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   return (
     <>
