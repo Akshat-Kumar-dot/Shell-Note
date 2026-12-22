@@ -186,6 +186,30 @@ describe('tables, maths, diagrams and pictures (step 3)', () => {
     expect(() => compileNote(MIXED, 'table.rewrite', { block: 'p1', words: '| a |' }, context(MIXED))).toThrow('p1 is a paragraph, not a table')
   })
 
+  it("makes a table's rows or columns even, and fits it to its words or its text", () => {
+    const { doc, id } = withTable()
+    const size = (from: Doc, fit: NonNullable<NoteInput['fit']>): { doc: Doc; table: Table; said: string } => {
+      const made = run('table.size', { block: 'the table', fit }, from)
+      return { doc: made.doc, table: made.doc.block.get(id) as Table, said: made.said }
+    }
+    const wide = apply(doc, [{ op: 'update', id, set: { cols: [700, 300], width: 600, left: 100, heights: (doc.block.get(id) as Table).rows.map((_, r) => (r === 0 ? 2000 : 0)) } }]).doc
+    expect(size(wide, 'columns').table).toMatchObject({ width: 600, left: 100 })
+    expect(size(wide, 'columns').table.cols).toBeUndefined()
+    const text = size(wide, 'text').table
+    expect([text.width, text.left, text.cols]).toEqual([undefined, undefined, [700, 300]])
+    const even = size(wide, 'rows')
+    expect(new Set(even.table.heights).size).toBe(1)
+    expect(even.table.heights![0]).toBeGreaterThan(500)
+    expect(even.table.heights![0]).toBeLessThan(2000)
+    expect(size(even.doc, 'rows').said).toContain('already')
+    const words = size(wide, 'words').table
+    expect(words.heights).toBeUndefined()
+    expect(words.width).toBeLessThan(600)
+    expect(words.cols!.reduce((sum, share) => sum + share, 0)).toBe(1000)
+    expect(size(doc, 'text').said).toContain('already')
+    expect(() => compileNote(doc, 'table.size', { block: id }, context(doc))).toThrow('Say how')
+  })
+
   it('maths: a formula added with its $ signs taken off, rewritten, its old value gone; a broken one refused with why', () => {
     const added = run('maths.add', { after: 'p1', words: '$$E_k = \\frac{1}{2} m v^2$$' })
     expect(added.doc.block.get(added.made[0]!)).toMatchObject({ type: 'math', parent: 'fa', tex: 'E_k = \\frac{1}{2} m v^2' })

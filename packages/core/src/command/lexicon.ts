@@ -354,6 +354,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'table.removeRow': ['remove row', 'remove the row', 'delete row', 'delete the row', 'take out the row', 'drop row', 'drop the row', 'get rid of the row', 'cut the row', 'remove rows', 'delete rows'],
   'table.removeColumn': ['remove column', 'remove the column', 'delete column', 'delete the column', 'take out the column', 'drop column', 'drop the column', 'get rid of the column', 'cut the column', 'remove columns', 'delete columns'],
   'table.look': ['look', 'style', 'format', 'design', 'banded', 'band', 'stripe', 'striped', 'shade', 'lines', 'grid', 'header row', 'borders', 'appearance'],
+  'table.size': ['size', 'resize', 'fit', 'autofit', 'auto fit', 'even', 'evenly', 'equal', 'equalise', 'equalize', 'distribute', 'same width', 'same height', 'full width', 'stretch', 'shrink'],
   'maths.add': [...MAKE, 'write', 'insert', 'put', 'put in', 'type', 'enter'],
   'maths.rewrite': ['rewrite', 'change', 'edit', 'update', 'fix', 'correct', 'replace', 'revise', 'redo', 'simplify'],
   'diagram.add': [...MAKE, 'draw', 'write', 'insert', 'put', 'put in', 'sketch', 'chart', 'plot', 'map out'],

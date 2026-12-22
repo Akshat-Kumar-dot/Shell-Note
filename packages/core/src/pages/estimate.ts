@@ -157,8 +157,14 @@ function pictureHeight(asset: Asset | undefined, width: number): number {
   return (Math.min(width, asset.w * PX) * asset.h) / asset.w
 }
 
+/** How wide each column of a table needs to be for its words on one line. */
+export function columnNeeds(table: TableBlock): number[] {
+  const half = (BODY.size * PT) / 2
+  return (table.rows[0] ?? []).map((_, c) => Math.max(...table.rows.map((row) => widthOf(wordsOf(row[c] ?? '')) * half + CELL_SIDES)))
+}
+
 /** How tall each row of a table is in a text `width` wide: its tallest cell's lines, and the room about them. */
-function rowHeights(table: TableBlock, width: number): number[] {
+export function rowHeights(table: TableBlock, width: number): number[] {
   const line = BODY.size * PT * BODY.line
   const half = (BODY.size * PT) / 2
   const across = (width * (table.width ?? 1000)) / 1000

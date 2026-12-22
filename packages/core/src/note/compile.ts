@@ -21,7 +21,7 @@ import { compileOnBoard } from './board.js'
 import { pictureFrom, type PictureSource } from './pictures.js'
 import { referTo, type ReferContext } from './refer.js'
 import { rewriteBlocks } from './rewrite.js'
-import { addColumn, addRows, columnOf, removeColumn, removeRow, rewriteTable, rowOf, tableOf } from './table.js'
+import { addColumn, addRows, columnOf, fitTable, removeColumn, removeRow, rewriteTable, rowOf, tableOf, type TableFit } from './table.js'
 
 type Text = Extract<Block, { type: 'text' }>
 
@@ -45,6 +45,7 @@ export interface NoteInput {
   row?: string
   column?: string
   design?: 'grid' | 'lines' | 'banded' | 'header'
+  fit?: TableFit
   head?: boolean
   picture?: string
   // Places on a page and pages (step 4).
@@ -618,6 +619,15 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       if (input.head !== undefined && (table.head === true) !== input.head) set.head = input.head ? true : null
       const changes = [input.design && `looks ${input.design}`, input.head !== undefined && (input.head ? 'its first row a header' : 'no header row')].filter(Boolean).join(', ')
       return { ops: Object.keys(set).length > 0 ? [{ op: 'update', id: table.id, set }] : [], made: [], said: Object.keys(set).length > 0 ? `${table.id}: ${changes}` : `${table.id} ${changes} already: nothing changed` }
+    }
+    case 'table.size': {
+      const table = blockOfType(doc, input.block, context, 'table', 'table')
+      if (input.fit === undefined) throw new Error('Say how: fit=rows or columns for even ones, words for as wide as its words, text for as wide as its text.')
+      const text = doc.block.get(table.parent)
+      if (text?.type !== 'frame') throw new Error(`${table.id} is in no text`)
+      const set = fitTable(table, input.fit, text.w)
+      const now = { rows: 'has its rows as tall as each other', columns: 'has its columns as wide as each other', words: 'has its columns as wide as their words', text: 'is as wide as its text' }[input.fit]
+      return Object.keys(set).length > 0 ? { ops: [{ op: 'update', id: table.id, set }], made: [], said: `${table.id} ${now}` } : { ops: [], made: [], said: `${table.id} ${now} already: nothing changed` }
     }
     // ----- maths (step 3;) -----
     case 'maths.add': {

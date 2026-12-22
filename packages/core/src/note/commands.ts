@@ -234,6 +234,13 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
     input: inputs(['block'], ['design', 'head']),
     example: { block: 'the table', design: 'banded' },
   },
+  {
+    name: 'table.size',
+    does: "A table's sizes: its rows as tall as each other (fit=rows), its columns as wide as each other (columns) or as their words (words), or the whole table as wide as its text (text)",
+    says: ['make the columns even', 'distribute the rows evenly', 'fit the table to its words', 'autofit the table', 'make the table full width'],
+    input: inputs(['block', 'fit']),
+    example: { block: 'the table', fit: 'columns' },
+  },
   // ----- maths (step 3;: the LaTeX checked in core, the app draws no formula until phase 4) -----
   {
     name: 'maths.add',

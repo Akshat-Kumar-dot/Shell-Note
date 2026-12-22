@@ -166,6 +166,7 @@ export const FIELDS = {
   column: name.describe("A column of a table: its number from 1, last, or the words of its header"),
   design: z.enum(['grid', 'lines', 'banded', 'header']).describe("A table's look: grid (every line), lines (between the rows only), banded (rows shaded in turn), header (its header row marked)"),
   head: z.boolean().describe("A table's first row its header row (on), or a plain row (off)"),
+  fit: z.enum(['rows', 'columns', 'words', 'text']).describe('How a table is sized: every row as tall as the others (rows), every column as wide as the others (columns), each column as wide as its words (words), or the whole table as wide as its text (text)'),
   picture: name.describe('A picture of another note of the library: its description or caption, with its note when that helps, as "the circuit photo from my Electronics note"'),
   // Places on a page and pages (note control, step 4): words, never millimetres; code finds the spot.
   to: z.union([z.enum(PLACES), z.int().min(1), name]).describe("Where it goes: a part of a page (top, bottom, left, right, middle, top left, top right, bottom left, bottom right), for a page its new number, or for a link the step it leads to"),

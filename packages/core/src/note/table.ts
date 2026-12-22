@@ -5,8 +5,9 @@
 // Speed"), never by an offset.
 import { parseInline, plainText } from '../markdown/inline.js'
 import { parsePipeTable } from '../markdown/table.js'
+import { columnNeeds, rowHeights } from '../pages/estimate.js'
 import { heightsFrom } from '../rows.js'
-import type { Block } from '../schema/doc.js'
+import { MAX_ROW_HEIGHT, type Block } from '../schema/doc.js'
 import { common, rewriteMd } from './rewrite.js'
 
 type Table = Extract<Block, { type: 'table' }>
@@ -225,4 +226,45 @@ export function tableWords(table: Table): string {
   const line = (cells: readonly string[]): string => `| ${cells.map((cell) => cell.replace(/(?<!\\)\|/gu, '\\|')).join(' | ')} |`
   const body = table.rows.map(line)
   return (table.head ? [body[0]!, `| ${table.rows[0]!.map(() => '---').join(' | ')} |`, ...body.slice(1)] : body).join('\n')
+}
+
+/** The narrowest a table is fitted to its words, in thousandths of its text's width. */
+const NARROWEST = 200
+/** Room over what a column's words are thought to need: letters differ, and nothing is measured here. */
+const SPARE = 1.1
+
+export type TableFit = 'rows' | 'columns' | 'words' | 'text'
+
+/**
+ * What changes when a table's rows or columns are made even, or it is fitted to its words or to its text, `across` wide:
+ * worked out from how its words are thought to run. Nothing when it is so already.
+ */
+export function fitTable(table: Table, fit: TableFit, across: number): Partial<Record<'heights' | 'cols' | 'width' | 'left', number | number[] | null>> {
+  const set: ReturnType<typeof fitTable> = {}
+  const put = (field: 'heights' | 'cols' | 'width' | 'left', value: number | number[] | null): void => {
+    if (JSON.stringify(table[field] ?? null) !== JSON.stringify(value)) set[field] = value
+  }
+  if (fit === 'columns') put('cols', null)
+  if (fit === 'text') {
+    put('width', null)
+    put('left', null)
+  }
+  if (fit === 'rows') {
+    const now = rowHeights(table, across)
+    const words = Math.max(...rowHeights({ ...table, heights: undefined }, across))
+    if (now.some((height) => height !== now[0])) {
+      const even = Math.min(MAX_ROW_HEIGHT, Math.ceil(Math.max(words, now.reduce((a, b) => a + b, 0) / now.length)))
+      put('heights', now.map(() => even))
+    }
+  }
+  if (fit === 'words') {
+    const needs = columnNeeds(table).map((need) => need * SPARE)
+    const width = Math.min(SHARES, Math.max(NARROWEST, Math.ceil((needs.reduce((a, b) => a + b, 0) / across) * SHARES)))
+    put('cols', sharesOf(needs))
+    put('width', width === SHARES ? null : width)
+    const left = Math.min(table.left ?? 0, SHARES - width)
+    put('left', left === 0 ? null : left)
+    put('heights', null)
+  }
+  return set
 }
