@@ -1,7 +1,8 @@
 // A text that runs on through a note's pages, in a browser that cannot put its lines in rows by itself (Safari and
 // Firefox, for now; running.ts). There the text is one column from page to page, and each of its blocks that would lie
 // across a page's foot is pushed down whole to the top of the next page, a heading with what follows it, by a spacer
-// above it. A block taller than a page runs on across.
+// above it. A block taller than a page runs on across. A picture at one side of the text goes with the words beside it,
+// as one block.
 import type { Doc, Frame, Id } from '@shellnote/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
@@ -21,6 +22,8 @@ interface Drawn {
   tall: number
   gap: number
   heading: boolean
+  /** The room a spacer put above it finds below what is above, and leaves above it. */
+  sides: () => number
 }
 
 /** The room above and below a block, in pixels as laid out: 96 to the inch, 2540 units. */
@@ -36,22 +39,7 @@ export function pushesIn(doc: Doc, frame: Frame, element: HTMLElement): Map<Id, 
   const rows = rowsIn(doc, frame, element)
   if (!rows) return out
   const root = element.querySelector('.ProseMirror') ?? element
-  const blocks: Drawn[] = []
-  let above: Element | undefined
-  let spaced = false
-  for (const child of root.children) {
-    if (child.classList.contains(SPACER)) {
-      spaced = true
-      continue
-    }
-    const id = (child as HTMLElement).dataset.id ?? child.querySelector<HTMLElement>('[data-id]')?.dataset.id
-    const rect = child.getBoundingClientRect()
-    if (id === undefined || rect.height === 0) continue
-    const gap = !above ? 0 : spaced ? Math.max(margin(above, 'marginBottom'), margin(child, 'marginTop')) : (rect.top - above.getBoundingClientRect().bottom) * rows.per
-    blocks.push({ id, tall: rect.height * rows.per, gap, heading: /^H[1-3]$/u.test(child.tagName) || /^h[1-3]$/u.test((child as HTMLElement).dataset.role ?? '') })
-    above = child
-    spaced = false
-  }
+  const blocks = [...root.children].some((child) => child.matches('.nw-image[data-wrap]')) ? withSides(element, root, rows.per) : stacked(root, rows.per)
   const { pitch, tall } = { pitch: rows.pitch * rows.per, tall: rows.tall * rows.per }
   let foot = Math.max(0, rows.start * rows.per)
   for (let i = 0; i < blocks.length; ) {
@@ -72,8 +60,7 @@ export function pushesIn(doc: Doc, frame: Frame, element: HTMLElement): Map<Id, 
     if (inGap || across) {
       const next = (row + 1) * pitch
       // Between two spacers' sides the room below the one block and above the other both stay.
-      const sides = i === 0 ? 0 : sidesOf(root, blocks[i - 1]!.id, blocks[i]!.id)
-      out.set(blocks[i]!.id, Math.max(0, Math.round(next - foot - sides)))
+      out.set(blocks[i]!.id, Math.max(0, Math.round(next - foot - (i === 0 ? 0 : blocks[i]!.sides()))))
       foot = next + height
     } else foot = top + height
     i = to + 1
@@ -81,14 +68,66 @@ export function pushesIn(doc: Doc, frame: Frame, element: HTMLElement): Map<Id, 
   return out
 }
 
-function sidesOf(root: Element, before: Id, after: Id): number {
-  const child = (id: Id): Element | undefined => {
-    let at = root.querySelector(`[data-id="${CSS.escape(id)}"]`)
-    while (at && at.parentElement !== root) at = at.parentElement
-    return at ?? undefined
+const isHeading = (child: Element): boolean => /^H[1-3]$/u.test(child.tagName) || /^h[1-3]$/u.test((child as HTMLElement).dataset.role ?? '')
+const idOf = (child: Element): Id | undefined => (child as HTMLElement).dataset.id ?? child.querySelector<HTMLElement>('[data-id]')?.dataset.id
+
+/** A text's blocks one below another, as drawn. */
+function stacked(root: Element, per: number): Drawn[] {
+  const blocks: Drawn[] = []
+  let above: Element | undefined
+  let spaced = false
+  for (const child of root.children) {
+    if (child.classList.contains(SPACER)) {
+      spaced = true
+      continue
+    }
+    const id = idOf(child)
+    const rect = child.getBoundingClientRect()
+    if (id === undefined || rect.height === 0) continue
+    const before = above
+    const gap = !before ? 0 : spaced ? Math.max(margin(before, 'marginBottom'), margin(child, 'marginTop')) : (rect.top - before.getBoundingClientRect().bottom) * per
+    blocks.push({ id, tall: rect.height * per, gap, heading: isHeading(child), sides: () => (before ? margin(before, 'marginBottom') + margin(child, 'marginTop') : 0) })
+    above = child
+    spaced = false
   }
-  const [one, two] = [child(before), child(after)]
-  return one && two ? margin(one, 'marginBottom') + margin(two, 'marginTop') : 0
+  return blocks
+}
+
+/**
+ * A text's blocks as drawn where pictures stand at its sides: each picture and the blocks beside it as one, whose words
+ * are never parted from it. They are measured with the spacers there now out of the way, for a spacer beside a picture
+ * says nothing of the room there was.
+ */
+function withSides(element: HTMLElement, root: Element, per: number): Drawn[] {
+  element.dataset.bare = ''
+  try {
+    const blocks: Drawn[] = []
+    /** The last of them, in pixels; whether a picture is in it; and where the next spacer would begin below it. */
+    let last: { top: number; bottom: number; side: boolean; below: number } | undefined
+    for (const child of root.children) {
+      const id = child.classList.contains(SPACER) ? undefined : idOf(child)
+      const rect = child.getBoundingClientRect()
+      if (id === undefined || rect.height === 0) continue
+      const side = child.matches('.nw-image[data-wrap]')
+      const [above, below] = [margin(child, 'marginTop') / per, rect.bottom + margin(child, 'marginBottom') / per]
+      const block = blocks.at(-1)
+      if (last?.side && block && rect.top < last.bottom - 0.5) {
+        // What the words beside a picture, or a second picture, add to the block they are one with.
+        const { top, sides } = { top: Math.min(last.top, rect.top), sides: block.sides() }
+        const raised = last.top - top
+        last = { top, bottom: Math.max(last.bottom, rect.bottom), side: true, below: Math.max(last.below, below) }
+        const [tall, room] = [(last.bottom - last.top) * per, Math.max(0, sides - raised * per)]
+        Object.assign(block, { tall, gap: block.gap - (blocks.length > 1 ? raised * per : 0), heading: !side && isHeading(child), sides: () => room })
+        continue
+      }
+      const room = last ? (last.below - last.bottom + above) * per : 0
+      blocks.push({ id, tall: rect.height * per, gap: last ? (rect.top - last.bottom) * per : 0, heading: isHeading(child), sides: () => room })
+      last = { top: rect.top, bottom: rect.bottom, side, below }
+    }
+    return blocks
+  } finally {
+    delete element.dataset.bare
+  }
 }
 
 function spacer(height: number): HTMLElement {

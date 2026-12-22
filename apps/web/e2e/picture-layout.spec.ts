@@ -14,9 +14,17 @@ const WORDS = 'Words that go on beside the picture, and under it once they have 
  * A new note whose text holds these blocks: `picture` where the picture goes, a picture of 600 by 400 pixels with these
  * fields; else a paragraph, or the block given.
  */
-async function start(page: Page, blocks: (string | Record<string, unknown>)[], fields: Record<string, unknown> = {}): Promise<void> {
-  await page.goto('/#/new')
+async function start(page: Page, blocks: (string | Record<string, unknown>)[], fields: Record<string, unknown> = {}, endless = false): Promise<void> {
+  await page.goto(endless ? '/?sample=endless' : '/#/new')
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
+  if (endless) {
+    // A sheet with nothing else on it, made in the sample note's place.
+    await page.evaluate(() => {
+      const { store } = window.__shellnote!
+      const sheet = store.doc.page[store.doc.pages[0]!]!
+      store.apply([...sheet.free.map((id) => ({ op: 'remove' as const, id })), { op: 'add', block: { id: 'txt', r: 0, type: 'frame', page: sheet.id, x: 2000, y: 3000, w: 17000, h: 0, kids: [] } }])
+    })
+  }
   await page.evaluate(
     async ([blocks, fields]) => {
       const { store } = window.__shellnote!
@@ -130,3 +138,134 @@ for (const side of ['left', 'right'] as const) {
     await expect.poll(async () => { const all = await box(page, '.nw-frame .ProseMirror'); return all.y + all.height }).toBeGreaterThan(pic.y + pic.height - 1)
   })
 }
+
+/** One line of a text as it is drawn, or a picture in it: on which page, and where there, in millimetres. */
+type Drawn = { id: string; page: number; top: number; bottom: number; left: number; right: number }
+
+/** The lines of the note's text and its pictures, as they are drawn on these sheets; what a page cuts off left out. */
+const drawnOn = (page: Page, sheets: string): Promise<Drawn[]> =>
+  page.locator(sheets).evaluateAll((all) => {
+    const out: Drawn[] = []
+    const range = document.createRange()
+    all.forEach((sheet, n) => {
+      const box = sheet.getBoundingClientRect()
+      const per = box.width / 210
+      const root = sheet.closest('.nw-print') ? sheet : sheet.closest('.nw-pages')!
+      for (const el of root.querySelectorAll<HTMLElement>('.nw-text[data-id], .nw-image')) {
+        const picture = el.querySelector('.nw-image-pic')
+        if (!picture) range.selectNodeContents(el)
+        const clip = el.closest('.nw-print-row, .nw-print-part')?.getBoundingClientRect() ?? box
+        for (const rect of picture ? [picture.getBoundingClientRect()] : range.getClientRects()) {
+          const middle = (rect.top + rect.bottom) / 2
+          if (rect.height === 0 || middle < clip.top || middle > clip.bottom) continue
+          const now = { id: el.dataset.id!, page: n, top: (rect.top - box.top) / per, bottom: (rect.bottom - box.top) / per, left: (rect.left - box.left) / per, right: (rect.right - box.left) / per }
+          const line = out.find((one) => one.id === now.id && one.page === n && Math.abs(one.top - now.top) < 1)
+          if (line) Object.assign(line, { left: Math.min(line.left, now.left), right: Math.max(line.right, now.right) })
+          else out.push(now)
+        }
+      }
+    })
+    return out
+  })
+
+/** Text over some three pages, with pictures at its sides down through it: one that begins it, two at once, and one after another. */
+async function manyBeside(page: Page, endless = false): Promise<void> {
+  await start(page, ['picture', WORDS.repeat(3)], { width: 250, wrap: 'right' }, endless)
+  await page.evaluate((words) => {
+    const { store } = window.__shellnote!
+    const frame = store.doc.page[store.doc.pages[0]!]!.free[0]!
+    const { asset } = store.doc.block.get('pic') as unknown as { asset: string }
+    const of = (id: string, block: Record<string, unknown>) => ({ op: 'add', block: { id, r: 0, parent: frame, ...block } })
+    const ops = Array.from({ length: 26 }, (_, i) => [
+      ...(i % 4 === 1 ? [of(`l${i}`, { type: 'image', asset, width: 300, wrap: 'left' })] : []),
+      ...(i % 8 === 5 ? [of(`r${i}`, { type: 'image', asset, width: 200, wrap: 'right', caption: 'Seen from the side' })] : []),
+      ...(i % 12 === 9 ? [of(`m${i}`, { type: 'image', asset, width: 200, wrap: 'left' })] : []),
+      of(`w${i}`, { type: 'text', role: i % 7 === 3 ? 'li' : i % 9 === 4 ? 'h2' : 'p', indent: 0, md: words.repeat(i % 9 === 4 ? 1 : 1 + ((i * 5) % 6)).trim() }),
+    ])
+    store.apply(ops.flat() as never)
+  }, WORDS)
+  await expect(page.locator('.ProseMirror .nw-image img')).toHaveCount(13)
+}
+
+/** Printed from its menu: the browser's own window is only asked for, and the pages are laid out as the printer has them. */
+async function print(page: Page): Promise<Drawn[]> {
+  await page.evaluate(() => (window.print = () => void (document.body.dataset.printed = '')))
+  await page.getByRole('button', { name: 'This note', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-printed', '')
+  await page.emulateMedia({ media: 'print' })
+  return drawnOn(page, '.nw-print .nw-page')
+}
+
+/** No words over a picture, and none past the sides of the text. */
+function apart(drawn: readonly Drawn[]): void {
+  const pictures = drawn.filter((one) => !one.id.startsWith('w') && !one.id.startsWith('b'))
+  for (const line of drawn) {
+    expect(line.left, line.id).toBeGreaterThan(19.5)
+    // A space at a line's end hangs past it.
+    expect(line.right, line.id).toBeLessThan(191.5)
+    for (const picture of pictures) {
+      if (picture === line || picture.page !== line.page) continue
+      const over = Math.min(line.bottom, picture.bottom) - Math.max(line.top, picture.top) > 0.5 && Math.min(line.right, picture.right) - Math.max(line.left, picture.left) > 0.5
+      expect(over, `${line.id} over ${picture.id} on page ${line.page + 1}`).toBe(false)
+    }
+  }
+}
+
+for (const rows of [true, false]) {
+  test(`words beside pictures go from page to page and print as they show${rows ? '' : ', in a browser that cannot break a text over pages by itself'}`, async ({ page }) => {
+    if (!rows) {
+      // As Safari and Firefox answer: no rows of columns.
+      await page.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS) as (...asked: string[]) => boolean
+        CSS.supports = ((...asked: string[]) => !/column-(?:height|wrap)/u.test(asked[0]!) && supports(...asked)) as typeof CSS.supports
+      })
+    }
+    await manyBeside(page)
+    await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.pages.length)).toBeGreaterThan(2)
+    await expect(page.locator('.nw-frame[data-run]')).toHaveAttribute('data-run', rows ? '' : 'pushed')
+    let shown: Drawn[] = []
+    await expect
+      .poll(async () => {
+        const before = JSON.stringify(shown)
+        shown = await drawnOn(page, '.nw-pages .nw-page-slot')
+        return JSON.stringify(shown) === before
+      })
+      .toBe(true)
+    apart(shown)
+    // Within each page's writing area, every picture whole.
+    for (const one of shown) {
+      expect(one.top, `${one.id} on page ${one.page + 1}`).toBeGreaterThan(19)
+      expect(one.bottom, `${one.id} on page ${one.page + 1}`).toBeLessThan(278)
+    }
+    const printed = await print(page)
+    apart(printed)
+    const say = (all: readonly Drawn[]): string[] => all.map((one) => `${one.id} page ${one.page + 1}`).sort()
+    expect(say(printed)).toEqual(say(shown))
+    for (const one of shown) {
+      const same = printed.find((other) => other.id === one.id && other.page === one.page && Math.abs(other.top - one.top) < 0.7)
+      expect(same, `${one.id} on page ${one.page + 1}, ${one.top.toFixed(1)} mm down`).toBeDefined()
+      expect(Math.abs(same!.left - one.left) + Math.abs(same!.right - one.right), one.id).toBeLessThan(1)
+    }
+  })
+}
+
+test('an endless sheet prints with each picture whole on a page, the words beside it with it, their lines as they show', async ({ page }) => {
+  await manyBeside(page, true)
+  await expect(page.locator('.nw-page')).toHaveCount(1)
+  const shown = await drawnOn(page, '.nw-pages .nw-page')
+  apart(shown)
+  const printed = await print(page)
+  apart(printed)
+  expect(Math.max(...printed.map((one) => one.page))).toBeGreaterThan(1)
+  const byId = (all: readonly Drawn[], id: string): Drawn[] => all.filter((one) => one.id === id).sort((a, b) => a.page - b.page || a.top - b.top)
+  for (const id of new Set(shown.map((one) => one.id))) {
+    const [here, there] = [byId(shown, id), byId(printed, id)]
+    expect(there.length, id).toBe(here.length)
+    here.forEach((one, i) => expect(Math.abs(there[i]!.left - one.left) + Math.abs(there[i]!.right - one.right), id).toBeLessThan(1))
+    if (id.startsWith('w') || id.startsWith('b')) continue
+    // What lay beside the picture on the sheet lies beside it on its page.
+    const beside = shown.filter((one) => one.id !== id && one.top < here[0]!.bottom - 1 && one.bottom > here[0]!.top + 1).length
+    expect(printed.filter((one) => one.id !== id && one.page === there[0]!.page && one.top < there[0]!.bottom - 1 && one.bottom > there[0]!.top + 1).length, id).toBe(beside)
+  }
+})
