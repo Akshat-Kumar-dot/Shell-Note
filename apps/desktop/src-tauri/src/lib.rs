@@ -33,6 +33,25 @@ mod speech {
 
 #[cfg(windows)]
 mod apps;
+/// A new version of the app: found, checked and installed (Windows, whose installer is the only one so far).
+#[cfg(windows)]
+mod update;
+/// The newest release: where it is looked for, and what is refused (its tests are in tests/release.rs).
+#[cfg(windows)]
+pub mod release;
+#[cfg(not(windows))]
+mod update {
+    #[tauri::command]
+    pub fn update_check() -> Option<()> {
+        None
+    }
+    #[tauri::command]
+    pub fn update_install() -> Result<(), String> {
+        Err("only on Windows for now".into())
+    }
+    #[tauri::command]
+    pub fn update_kept() {}
+}
 /// ShellNote's own title bar: the snap window over the page's maximise button (Windows only).
 #[cfg(windows)]
 mod titlebar;
@@ -233,7 +252,8 @@ fn may_go_to(url: &Url) -> bool {
 /// A switch of the checks' own, from the environment: read only by the copy built for the checks (the `checks`
 /// feature, Cargo.toml). The app people run reads none of them, whatever the environment it is started in holds: a
 /// program that could set one could otherwise open the web view to a debugger (SHELLNOTE_BROWSER_ARGS), have the app
-/// write to a file it names (SHELLNOTE_OPENED_LOG), or keep the library in a folder of its choosing.
+/// write to a file it names (SHELLNOTE_OPENED_LOG), keep the library in a folder of its choosing, or take an update from
+/// elsewhere (SHELLNOTE_UPDATE_FROM).
 pub(crate) fn check_switch(name: &str) -> Option<std::ffi::OsString> {
     if cfg!(feature = "checks") {
         std::env::var_os(name).filter(|value| !value.is_empty())
@@ -363,6 +383,16 @@ fn browser_args() -> String {
         args.push_str(more.trim());
     }
     args
+}
+
+/// A window goes from the screen, its place kept for the next start. Other programs on its panels let go first, so they
+/// stay shown and open.
+fn leave_the_screen(window: &Window) {
+    #[cfg(windows)]
+    apps::host_closing(window.label());
+    picture::host_closing(window.label());
+    keep_place(window);
+    let _ = window.hide();
 }
 
 /// Show a window, unless it is closing (closed within SHOW_WAIT of opening, it stays hidden).
@@ -513,7 +543,10 @@ pub fn run_as_watcher() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .invoke_handler(tauri::generate_handler![
             where_running,
             ready_to_close,
@@ -547,7 +580,10 @@ pub fn run() {
             library::library_make_folder,
             keys::key_read,
             keys::key_keep,
-            keys::key_forget
+            keys::key_forget,
+            update::update_check,
+            update::update_install,
+            update::update_kept
         ])
         .setup(|app| {
             // Programs a ShellNote that ended without letting them go left held (a crash, End task): given back.
@@ -569,12 +605,7 @@ pub fn run() {
                     labels.push(label.clone());
                 }
                 api.prevent_close();
-                // Other programs on its panels let go before it hides, so they stay shown and open.
-                #[cfg(windows)]
-                apps::host_closing(&label);
-                picture::host_closing(&label);
-                keep_place(window);
-                let _ = window.hide();
+                leave_the_screen(window);
                 if let Some(webview) = window.app_handle().get_webview_window(&label) {
                     let _ = webview.eval("window.dispatchEvent(new Event('shellnote:closing'))");
                     std::thread::spawn(move || {
@@ -654,7 +685,7 @@ mod tests {
     #[test]
     fn the_checks_switches_do_nothing_in_the_app_people_run() {
         // Set as a program that started the app could set them.
-        for (name, value) in [("SHELLNOTE_WINDOW_SIZE", "300x200"), ("SHELLNOTE_BROWSER_ARGS", "--remote-debugging-port=9"), ("SHELLNOTE_OPENED_LOG", "D:/pages/opened.txt"), ("SHELLNOTE_LIBRARY_FOLDER", "D:/pages")] {
+        for (name, value) in [("SHELLNOTE_WINDOW_SIZE", "300x200"), ("SHELLNOTE_BROWSER_ARGS", "--remote-debugging-port=9"), ("SHELLNOTE_OPENED_LOG", "D:/pages/opened.txt"), ("SHELLNOTE_LIBRARY_FOLDER", "D:/pages"), ("SHELLNOTE_UPDATE_FROM", "http://127.0.0.1:9/latest.json"), ("SHELLNOTE_UPDATE_KEY", "a key")] {
             std::env::set_var(name, value);
             assert!(check_switch(name).is_none(), "{name} was read");
         }

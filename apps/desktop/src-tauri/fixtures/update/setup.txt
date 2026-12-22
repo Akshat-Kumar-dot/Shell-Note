@@ -1,0 +1,1 @@
+Stands in for an installer in the tests of updates.

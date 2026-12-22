@@ -4,6 +4,10 @@ fn main() {
     // folder the program lies in, where a file of the same name would be loaded in its place.
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+        // The tests of tests/ make an app, which needs Windows' newer common controls: named here for them, as the app's
+        // own manifest does for the app.
+        println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
+        println!("cargo:rustc-link-arg-tests=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
     }
     // The app's own commands, each a permission of its own ("allow-apps-hold"), so a window may call only those its
     // capability lists (capabilities/default.json).
@@ -41,6 +45,9 @@ fn main() {
         "key_read",
         "key_keep",
         "key_forget",
+        "update_check",
+        "update_install",
+        "update_kept",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the app's build failed");
 }

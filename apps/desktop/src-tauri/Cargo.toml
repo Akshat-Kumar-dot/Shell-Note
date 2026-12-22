@@ -17,9 +17,10 @@ tauri-build = { version = "=2.7.2", features = [] }
 
 [features]
 # The checks' own switches: with this, the app reads the environment for a window's size, a file to write an opened
-# link's address into, more switches for the web view (a debugging port among them) and a folder to keep the library
-# in. Built into the copy the checks run (apps/desktop/run.mjs), never into the app people run: there, nothing set in
-# the environment can open the web view to a debugger or point the app at a file or a folder.
+# link's address into, more switches for the web view (a debugging port among them), a folder to keep the library in and
+# where to look for an update. Built into the copy the checks run (apps/desktop/run.mjs), never into the app people
+# run: there, nothing set in the environment can open the web view to a debugger or point the app at a file, a folder
+# or an update.
 checks = []
 
 [dependencies]
@@ -73,6 +74,13 @@ windows = { version = "=0.62.2", features = [
 # WebView2's shared buffers, a program's live picture given to the page with no copy (src/picture.rs): the crate
 # Tauri already brings, at its locked version (MIT).
 webview2-com = "=0.39.1"
+# A new version of the app: found, fetched, and its signature checked before it runs (src/update.rs), over Windows' own
+# TLS (MIT OR Apache-2.0). Its own commands are given to no page (capabilities/default.json).
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls"] }
+
+[dev-dependencies]
+# An app with no window, for the tests of updates (src/update.rs): a part of Tauri itself, in no built copy.
+tauri = { version = "=2.12.3", features = ["test"] }
 
 [profile.release]
 # Arithmetic that would wrap round stops the program instead: sizes that come from the page or from Windows are
