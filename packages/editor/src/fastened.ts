@@ -24,7 +24,10 @@ export function placeFastened(store: EditorStore): Map<Id, number> {
   return was
 }
 
-/** What a change did, for fastening: the things it put down or changed the box of, and whether any words changed or were set anew. */
+/** A picture put behind the text or in front of it, or told to stay in its place or to move with the words. */
+const laidOtherwise = (was: Block, now: Block): boolean => was.type === 'image' && now.type === 'image' && 'page' in was && 'page' in now && (was.behind !== now.behind || was.fixed !== now.fixed)
+
+/** What a change did, for fastening: the things it put down or changed the box of, or how they lie, and whether any words changed or were set anew. */
 export function thingsPut(before: Doc, after: Doc, changed: Iterable<Id>): { things: Id[]; words: boolean } {
   const things: Id[] = []
   let words = false
@@ -38,7 +41,7 @@ export function thingsPut(before: Doc, after: Doc, changed: Iterable<Id>): { thi
       if (!now || was?.type !== 'frame' || now.type !== 'frame' || now.kids !== was.kids || now.w !== was.w) words = true
     } else if (block.type !== 'ink' && block.type !== 'image' && block.type !== 'math' && block.type !== 'diagram') continue
     if (!now || !('page' in now)) continue
-    if (!was || !('page' in was) || now.x !== was.x || now.y !== was.y || (now.type !== 'frame' && (now.w !== was.w || now.h !== was.h))) things.push(id)
+    if (!was || !('page' in was) || now.x !== was.x || now.y !== was.y || (now.type !== 'frame' && (now.w !== was.w || now.h !== was.h)) || laidOtherwise(was, now)) things.push(id)
   }
   return { things, words }
 }

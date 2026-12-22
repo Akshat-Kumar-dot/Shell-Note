@@ -48,7 +48,7 @@ export function freshIds(doc: Doc): () => Id {
  * lies below it on the page it ends on: each
  * block below it, in the same column, moves down only as far as it must,
  * keeping the gap it had, up to 5 mm; what that block then reaches moves on
- * in turn. Blocks beside the frame stay, and so does what lies in the page's
+ * in turn. Blocks beside the frame stay, a picture behind the text too, and so does what lies in the page's
  * bottom margin, where no text comes; nothing moves up. When the text goes on
  * to another page, what lay below it goes there with it, still below it. A
  * frame pushed past the foot of its page's writing area goes to a page after
@@ -73,7 +73,7 @@ export function roomOps(doc: Doc, frameId: Id, h: number, was: ReadonlyMap<Id, n
   const below = page.free
     .flatMap((id) => {
       const block = doc.block.get(id)
-      return block && 'page' in block && block.id !== frameId && block.y >= foot && block.y < bottom && sideBySide(block, frame) ? [block] : []
+      return block && 'page' in block && block.id !== frameId && !stays(block) && block.y >= foot && block.y < bottom && sideBySide(block, frame) ? [block] : []
     })
     .sort((a, b) => a.y - b.y)
   const first = below[0]
@@ -117,12 +117,15 @@ export function roomOps(doc: Doc, frameId: Id, h: number, was: ReadonlyMap<Id, n
   return [...ops, ...down(over, onto, top)]
 }
 
+/** A picture no growing text moves: the words run over one that lies behind them, and one told to stay in its place stays. */
+const stays = (block: FreeBlock): boolean => block.type === 'image' && (block.behind === true || block.fixed === true)
+
 const sideBySide = (a: { x: number; w: number }, b: { x: number; w: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w
 
 /**
  * roomOps on a note's long page. What moves out of the way moves as one: a drawing with all its pieces, a text box with
  * what is fastened to the words in it, which then goes with them. What lies over the words of the growing text sits on
- * them, and is not in its way.
+ * them, and is not in its way; nor is a picture behind the text, or one told to stay in its place.
  */
 function sheetRoomOps(doc: Doc, page: SizedPage, frame: Frame, h: number, was: ReadonlyMap<Id, number>): Op[] {
   const before = (block: FreeBlock): number => was.get(block.id) ?? block.y
@@ -130,7 +133,7 @@ function sheetRoomOps(doc: Doc, page: SizedPage, frame: Frame, h: number, was: R
   const pushers = h > frame.h ? [{ x: frame.x, w: frame.w, was: frame.y + frame.h, now: frame.y + h }] : []
   for (const [id, y] of was) {
     const block = doc.block.get(id)
-    if (block && 'page' in block && block.y > y) pushers.push({ x: block.x, w: block.w, was: y + block.h, now: block.y + block.h })
+    if (block && 'page' in block && !stays(block) && block.y > y) pushers.push({ x: block.x, w: block.w, was: y + block.h, now: block.y + block.h })
   }
   if (pushers.length === 0) return []
   const highest = Math.min(...pushers.map((one) => one.was))
@@ -148,7 +151,7 @@ function sheetRoomOps(doc: Doc, page: SizedPage, frame: Frame, h: number, was: R
   const units = new Map<string, FreeBlock[]>()
   for (const id of page.free) {
     const block = doc.block.get(id) as FreeBlock
-    if (id === frame.id || before(block) + block.h < highest) continue
+    if (id === frame.id || stays(block) || before(block) + block.h < highest) continue
     const unit = unitOf(block)
     if (unit === undefined || unit === frame.id) continue
     const held = units.get(unit)

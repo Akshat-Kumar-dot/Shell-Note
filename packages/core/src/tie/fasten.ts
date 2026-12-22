@@ -6,7 +6,8 @@
 // Things close to each other (within the 15 mm at which strokes join into one block) are one drawing: it hangs, whole, on
 // what its topmost piece would, so that no change of the words ever pulls it apart. What lies over words is no part of
 // that: each circle and underline goes with its own word. A text box is fastened by its top, and is no part of a
-// drawing either.
+// drawing either; nor is a picture behind the text, whatever is written over it, and it is fastened by the line it lies
+// at, so that the words run on over it as they are typed.
 import { isLong, longPageOf, tieOf, type Block, type Doc, type Frame, type FreeBlock, type Id, type SizedPage, type Tie } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { Box } from '../ink/geometry.js'
@@ -45,6 +46,9 @@ export interface TextWords extends WordPlaces {
 /** The things a person puts on a page and moves about, a text box apart: the pieces of a drawing. A picture told to stay in its place is none. */
 type Piece = Exclude<FreeBlock, { type: 'frame' | 'node' | 'area' | 'break' }>
 const isPiece = (block: Block | undefined): block is Piece => block !== undefined && 'page' in block && (block.type === 'ink' || (block.type === 'image' && !block.fixed) || block.type === 'math' || block.type === 'diagram')
+
+/** A picture that lies behind the text: fastened by itself, and part of no drawing. */
+const isBehind = (block: Block | undefined): boolean => block?.type === 'image' && 'page' in block && block.behind === true
 
 /** How far under a line's words something still lies on them, as part of the line's height: an underline does. */
 const UNDER = 1 / 3
@@ -209,7 +213,7 @@ export function drawingsOf(doc: Doc, was: ReadonlyMap<Id, number> = new Map()): 
   const pieces = new Map<Id, Box>()
   for (const id of longPageOf(doc)?.free ?? []) {
     const block = doc.block.get(id)
-    if (isPiece(block) && tieOf(block)?.at !== 'over') pieces.set(id, { ...boxOf(block), y: was.get(id) ?? block.y })
+    if (isPiece(block) && !isBehind(block) && tieOf(block)?.at !== 'over') pieces.set(id, { ...boxOf(block), y: was.get(id) ?? block.y })
   }
   let nearby: Nearby | undefined
   const names = new Map<Id, Id>()
@@ -281,7 +285,7 @@ export function fastenOps(doc: Doc, words: TextWords, things: Iterable<Id>): Op[
       for (const other of page.free) {
         const piece = doc.block.get(other)
         // A piece over words is on its own word, not one of a drawing's.
-        if (isPiece(piece) && (piece.id === id || (tieOf(piece) ? tieOf(piece)!.at !== 'over' : !overOf(piece)))) pieces.set(other, boxOf(piece))
+        if (isPiece(piece) && !isBehind(piece) && (piece.id === id || (tieOf(piece) ? tieOf(piece)!.at !== 'over' : !overOf(piece)))) pieces.set(other, boxOf(piece))
       }
       nearby = new Nearby(pieces)
     }
@@ -291,7 +295,9 @@ export function fastenOps(doc: Doc, words: TextWords, things: Iterable<Id>): Op[
       const b = pieces!.get(best) ?? boxOf(block)
       return a.y < b.y || (a.y === b.y && (a.x < b.x || (a.x === b.x && one < best))) ? one : best
     })
-    const hold = texts ? holdFor(doc, words, textsFor(blocks, page, top), pieces.get(top) ?? boxOf(block), false) : undefined
+    let hold = texts ? holdFor(doc, words, textsFor(blocks, page, top), pieces.get(top) ?? boxOf(block), false) : undefined
+    // Under a paragraph's foot, a picture behind the text would go down before the words typed there.
+    if (hold?.at === 'below' && isBehind(block)) hold = onWord(doc, hold.text, 'beside', doc.block.get(hold.text)?.type === 'text' ? 0 : undefined)
     for (const one of drawing) {
       done.add(one)
       fasten(doc.block.get(one) as FreeBlock, hold)

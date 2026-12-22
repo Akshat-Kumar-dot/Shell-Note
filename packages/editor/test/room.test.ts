@@ -53,6 +53,22 @@ describe('a frame that grows', () => {
     expect(yOf(far, 'fc')).toBe(yOf(far, 'fe') + 1000 + 500)
   })
 
+  it('runs over a picture that lies behind the text, on A4 pages and an endless sheet, and leaves one told to stay in its place', () => {
+    const hash = 'ab12'
+    const asset: Op = { op: 'asset', hash, meta: { mime: 'image/png', w: 40, h: 30, bytes: 10 } } as Op
+    const pic = (id: string, more: Record<string, unknown> = {}): Op => ({ op: 'add', block: { id, r: 0, type: 'image', page: page0, asset: hash, x: 2000, y: 9000, w: 4000, h: 3000, ...more } as Block })
+    const base = page()
+    const page0 = base.pages[0]!
+    const doc = apply(base, [asset, pic('behind', { behind: true }), pic('front')]).doc
+    const moved = (ops: Op[]): string[] => ops.flatMap((op) => (op.op === 'move' ? [op.id] : []))
+    expect(moved(roomOps(doc, 'ff', 9000))).toContain('front')
+    expect(moved(roomOps(doc, 'ff', 9000))).not.toContain('behind')
+    const sheet = apply(doc, [{ op: 'update', id: page0, set: { long: true } }, pic('stays', { fixed: true })]).doc
+    expect(moved(roomOps(sheet, 'ff', 9000))).toContain('front')
+    expect(moved(roomOps(sheet, 'ff', 9000))).not.toContain('behind')
+    expect(moved(roomOps(sheet, 'ff', 9000))).not.toContain('stays')
+  })
+
   it('pushes ink across the page’s line on to the next page, in the same undo step', () => {
     const base = page()
     const doc = apply(base, [{ op: 'add', block: { id: 'kk', r: 0, type: 'ink', page: base.pages[0]!, x: 2500, y: 24000, w: 3000, h: 1000, strokes: [{ pts: [0, 0, 128, 3000, 1000, 128], color: 'ink', width: 'm' }] } as Block }]).doc

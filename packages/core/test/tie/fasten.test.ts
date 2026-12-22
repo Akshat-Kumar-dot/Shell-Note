@@ -11,7 +11,7 @@ const note = (blocks: Block[], kind?: 'sketch'): Doc =>
   validateDoc({
     v: SCHEMA_VERSION, id: 'd', title: 'Notes', rev: 1, ...(kind ? { kind } : {}), pages: ['p'],
     page: { p: { id: 'p', w: 21000, h: 29700, bg: 'blank', long: true, free: blocks.filter((block) => 'page' in block).map((block) => block.id) } },
-    block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset: {}, rules: [],
+    block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset: { ab12: { mime: 'image/png', w: 40, h: 30, bytes: 10 } }, rules: [],
   })
 
 const LINE = 600
@@ -148,6 +148,18 @@ describe('a drawing', () => {
     const after = apply(doc, fastenOps(doc, grid(doc, GAP), ['o', 'i'])).doc
     expect((after.block.get('o') as Block & { tie: Tie }).tie).toMatchObject({ at: 'over', word: 'third' })
     expect((after.block.get('i') as Block & { tie: Tie }).tie).toMatchObject({ text: 'c', at: 'below' })
+  })
+
+  it('has no picture behind the text in it: that is held by the line it lies at, and never goes down before words typed over it', () => {
+    const picture = (more: Record<string, unknown>): Block => ({ id: 'i', r: 0, type: 'image', page: 'p', asset: 'ab12', x: 2000, y: 2000, w: 8000, h: 8000, ...more }) as Block
+    const doc = note([...text, picture({ behind: true }), ink('p1', 10500, 4000, 800, 400)])
+    const after = apply(doc, fastenOps(doc, grid(doc, GAP), ['i', 'p1'])).doc
+    expect((after.block.get('p1') as Block & { tie: Tie }).tie.text).toBe('b')
+    expect((after.block.get('i') as Block & { tie: Tie }).tie.text).toBe('a')
+    expect(drawingsOf(after)('i')).toBe('i')
+    // Close under the last line: in front it hangs below the paragraph, behind it goes by the paragraph's first line.
+    expect(tieOf(picture({ y: 6200, h: 2000 }))).toMatchObject({ text: 'c', at: 'below' })
+    expect(tieOf(picture({ y: 6200, h: 2000, behind: true }))).toMatchObject({ text: 'c', at: 'beside', char: 0 })
   })
 
   it('is told by how its pieces lay before they went with their words', () => {
