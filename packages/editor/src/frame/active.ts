@@ -67,8 +67,19 @@ export function inWords(editor: Editor): boolean {
   return WORD_HOLDERS.has(editor.state.selection.$from.parent.type.name)
 }
 
-/** Every frame's editor on screen, by frame id, so text pushed onto the next page can take the caret along. */
+/** Every frame's editor on screen, by frame id. */
 export const frameEditors = new Map<string, Editor>()
+
+const drawnListeners = new Set<(id: string) => void>()
+/** Told of each frame whose editor is set up, once it is drawn. Returns the function that stops listening. */
+export const onFrameDrawn = (listener: (id: string) => void): (() => void) => {
+  drawnListeners.add(listener)
+  return () => void drawnListeners.delete(listener)
+}
+/** A frame's editor is set up and drawn. */
+export const frameDrawn = (id: string): void => {
+  for (const listener of [...drawnListeners]) listener(id)
+}
 
 /**
  * Focus an editor with the caret in a block at an offset, or at the end when

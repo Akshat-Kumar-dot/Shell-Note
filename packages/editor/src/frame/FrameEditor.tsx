@@ -12,22 +12,23 @@ import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { pictureFiles } from '../assets.js'
 import { withClipboard } from '../fastened.js'
-import { mm } from '../geometry.js'
 import { addPictures, caretIndex } from '../pictures.js'
+import { frameStyle } from '../running.js'
 import { historyInput } from '../shortcuts.js'
 import { isInkTool, type EditorStore } from '../store.js'
 import { startObjectDrag } from '../objectDrag.js'
 import { addTable } from '../tables.js'
-import { activeEditor, focusAt, frameEditors } from './active.js'
+import { activeEditor, focusAt, frameDrawn, frameEditors } from './active.js'
 import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
 import { CHOSEN, frameExtensions, LAST_CARET, OUTSIDE } from './schema.js'
 import { TableMenu } from './TableMenu.js'
 
 /**
  * One frame's Tiptap editor. React draws only the empty `host`: Tiptap owns everything inside it, made once in the layout
- * effect below. So its callbacks read `store.doc` at the moment they run, never a value from when it was made.
+ * effect below. So its callbacks read `store.doc` at the moment they run, never a value from when it was made. `look`
+ * places it, and gives a text that runs on through pages its rows (running.ts); its editor stays the same as it grows.
  */
-export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore }) {
+export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) }: { frame: Frame; store: EditorStore; look?: ReturnType<typeof frameStyle> }) {
   const host = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   // The right-click menu of a table, at the pointer.
@@ -173,13 +174,14 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
     const stopCaretByEditor = activeEditor.subscribe(showLastCaret)
     frameEditors.set(frameId, editor)
     editorRef.current = editor
-    // A frame just made by typing on bare paper, or one that text with the
-    // caret was pushed into, carries on where the typing was. The request is
+    // A frame just made by typing on bare paper carries on where the typing
+    // was. The request is
     // cleared only once the focus has arrived (onFocus), since React may set
     // an editor up twice and drop the first.
     const request = store.focusRequest
     if (request?.frame === frameId) focusAt(editor, request.block, request.offset)
     const stopTool = store.subscribeTool(() => editor.setEditable(!isInkTool(store.tool), false))
+    frameDrawn(frameId)
     return () => {
       stopTool()
       stop()
@@ -200,7 +202,7 @@ export function FrameEditor({ frame, store }: { frame: Frame; store: EditorStore
 
   return (
     <>
-      <div ref={host} className="nw-frame nw-free" data-id={frame.id} style={{ left: mm(frame.x), top: mm(frame.y), width: mm(frame.w) }} />
+      <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={look.run ? '' : undefined} style={look.style} />
       {menu && editorRef.current ? <TableMenu editor={editorRef.current} store={store} x={menu.x} y={menu.y} onClose={() => setMenu(null)} /> : null}
     </>
   )

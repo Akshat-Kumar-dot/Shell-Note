@@ -11,6 +11,7 @@ import { inFrameSize, mm, shownSize } from './geometry.js'
 import { lookOf, strokeRuns, strokeSignature } from './ink/render.js'
 import { safeHref } from './links.js'
 import { listMarker } from './markers.js'
+import { frameStyle } from './running.js'
 
 /** Where to load each image from, by asset hash (object URLs made by the app). */
 export type AssetUrls = Readonly<Record<string, string>>
@@ -358,11 +359,15 @@ export function ChildView({ block, doc, assets, mark }: { block: ChildBlock; doc
   }
 }
 
-/** A column of text: its blocks in order, with lists numbered as the exports number them, and the room kept above any. */
-export function FrameView({ frame, doc, assets }: { frame: Frame; doc: Doc; assets: AssetUrls }) {
+/**
+ * A column of text: its blocks in order, with lists numbered as the exports number them, and the room kept above any.
+ * `look` places it, and gives a text that runs on through pages its rows (running.ts): as pages one below another
+ * with nothing between, when it is left out.
+ */
+export function FrameView({ frame, doc, assets, look = frameStyle(doc, frame) }: { frame: Frame; doc: Doc; assets: AssetUrls; look?: ReturnType<typeof frameStyle> }) {
   const numbering = listNumbering()
   return (
-    <div className="nw-frame nw-free" data-id={frame.id} style={{ left: mm(frame.x), top: mm(frame.y), width: mm(frame.w) }}>
+    <div className="nw-frame nw-free" data-id={frame.id} data-run={look.run ? '' : undefined} style={look.style}>
       {frame.kids.map((id) => {
         const kid = doc.block.get(id) as ChildBlock | undefined
         if (!kid) return null
@@ -440,12 +445,15 @@ export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, {
  * With `left`, a sheet endless every way grown left of its paper's edge: the
  * paper drawn on as far left, its lines and dots in step with the rest, while
  * the page's own box still begins at the paper's edge, where 0 across is.
+ * With `text`, a text runs on from the page (`from`), so it is not cut off at the page's foot, or runs over it (`over`);
+ * the page's paper is then drawn apart, behind the text. `under` is drawn under the page's blocks.
  */
-export function PageBox({ page, doc, assets, render, near, left, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; left?: number | undefined; children?: ReactNode }) {
+export function PageBox({ page, doc, assets, render, near, left, text, under, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; left?: number | undefined; text?: { from: boolean; over: boolean } | undefined; under?: ReactNode; children?: ReactNode }) {
   const grown = left !== undefined && left < 0
   return (
-    <div className="nw-page" data-page={page.id} data-bg={page.bg} data-left={grown ? '' : undefined} style={{ width: mm(page.w), height: mm(page.h) }}>
+    <div className="nw-page" data-page={page.id} data-bg={page.bg} data-left={grown ? '' : undefined} data-from={text?.from ? '' : undefined} data-over={text?.over ? '' : undefined} style={{ width: mm(page.w), height: mm(page.h) }}>
       {grown ? <div className="nw-page-left" style={{ left: mm(left), width: mm(-left) }} aria-hidden /> : null}
+      {under}
       {page.free.map((id) => {
         const block = doc.block.get(id) as FreeBlock | undefined
         if (!block || (near && !near(block))) return null

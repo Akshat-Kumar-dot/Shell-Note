@@ -28,7 +28,7 @@ describe('a frame', () => {
   const out = html(<FrameView frame={frame} doc={MIXED} assets={{}} />)
 
   it('sits where the document says, in millimetres', () => {
-    expect(out).toMatch(/^<div class="nw-frame nw-free" data-id="fa" style="left:20mm;top:20mm;width:82.5mm">/)
+    expect(out).toMatch(/^<div class="nw-frame nw-free" data-id="fa" style="left:20mm;top:20mm;width:82.5mm;--nw-most:243mm">/)
   })
 
   it('draws each role, with its style tokens', () => {
@@ -83,6 +83,6 @@ describe('a page', () => {
   it('draws a picture in a frame at its own size, no wider than the frame', () => {
     const image = MIXED.block.get('ic') as Parameters<typeof ImageView>[0]['block']
     // 1600 pixels at 96 to the inch are 423.33 mm.
-    expect(html(<ImageView block={image} doc={MIXED} assets={{}} />)).toContain('<div class="nw-image-pic" style="width:min(100%, 423.33mm);aspect-ratio:1600 / 1200">')
+    expect(html(<ImageView block={image} doc={MIXED} assets={{}} />)).toContain('<div class="nw-image-pic" style="width:min(100%, 423.33mm, var(--nw-most, 100000mm) * 1.3333);aspect-ratio:1600 / 1200">')
   })
 })

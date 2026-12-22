@@ -7,7 +7,8 @@ import { apply, currentPage, freeSpace, idTaken, MARGIN, newId, type Block, type
 import { NodeSelection, type EditorState } from '@tiptap/pm/state'
 import type { NewPicture } from './assets.js'
 import { activeEditor } from './frame/active.js'
-import { shownSize, unitsPerPx } from './geometry.js'
+import { shownSize } from './geometry.js'
+import { drawnText } from './running.js'
 import type { EditorStore } from './store.js'
 
 /**
@@ -94,15 +95,11 @@ function withHeights(doc: Doc, heights: Readonly<Record<Id, number>>): Doc {
 
 /** The height of each frame on a page as drawn, in document units, when the page is on screen. */
 export function drawnHeights(doc: Doc, pageId: Id): Record<Id, number> {
-  const page = sizedPage(doc.page[pageId])
-  const sheet = document.querySelector<HTMLElement>(`.nw-page[data-page="${CSS.escape(pageId)}"]`)
-  if (!page || !sheet) return {}
-  const per = unitsPerPx(doc, page, sheet)
   const out: Record<Id, number> = {}
-  for (const id of page.free) {
-    if (doc.block.get(id)?.type !== 'frame') continue
-    const frame = sheet.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(id)}"]`)
-    if (frame) out[id] = frame.getBoundingClientRect().height * per
+  for (const id of sizedPage(doc.page[pageId])?.free ?? []) {
+    const block = doc.block.get(id)
+    const drawn = block?.type === 'frame' ? drawnText(doc, block) : undefined
+    if (drawn) out[id] = drawn.h
   }
   return out
 }

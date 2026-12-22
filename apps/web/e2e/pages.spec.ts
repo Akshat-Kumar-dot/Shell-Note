@@ -1,6 +1,5 @@
-// Page overflow: text that runs past the bottom margin continues in a frame
-// on the next page, linked with `next`, and the caret goes with it. Undo
-// takes back the push with the typing that caused it.
+// A text too long for its page runs on over the pages after it, one text with one caret: its lines break from page to
+// page, and typing, the arrows and Undo go through the pages as through any text.
 import type { SizedPage } from '@shellnote/core'
 import { expect, test, type Page } from './fixtures.js'
 
@@ -17,7 +16,7 @@ function pageCount(page: Page): Promise<number> {
   return page.evaluate(() => window.__shellnote!.doc.pages.length)
 }
 
-test('lines past the bottom margin continue on a new page, and the caret goes with them', async ({ page }) => {
+test('lines past the bottom margin go on to a new page in the one text, the caret with them; Undo takes the page back', async ({ page }) => {
   await page.goto('/#/new')
   // Editable once it has checked that no other tab edits it.
   await expect(page.locator('.nw-desk[data-tool]')).toBeVisible()
@@ -28,31 +27,28 @@ test('lines past the bottom margin continue on a new page, and the caret goes wi
     if (n < 45) await page.keyboard.press('Enter')
   }
   await expect.poll(() => pageCount(page)).toBe(2)
-  const [first, second] = await frames(page)
-  expect(first!.next).toBe(second!.id)
-  expect(second!.page).not.toBe(first!.page)
-  // The lines are all there, in order, across the two frames.
-  const words = await page.evaluate(() => {
-    const doc = window.__shellnote!.doc
-    const all: string[] = []
-    for (let at: string | undefined = doc.page[doc.pages[0]!]!.free[0]; at; at = (doc.block.get(at) as unknown as { next?: string }).next) {
-      for (const kid of (doc.block.get(at) as unknown as { kids: string[] }).kids) all.push((doc.block.get(kid) as unknown as { md: string }).md)
-    }
-    return all
-  })
+  // One text still, its lines all there in order.
+  const [text, ...others] = await frames(page)
+  expect(others).toEqual([])
+  const words = await page.evaluate((kids) => kids.map((kid) => (window.__shellnote!.doc.block.get(kid) as unknown as { md: string }).md), text!.kids)
   expect(words).toEqual(Array.from({ length: 45 }, (_, i) => `Line ${i + 1}`))
-  // The first frame's height is written as it is drawn, and it ends on its page (it starts 20 mm down).
-  expect(first!.h).toBeGreaterThan(20000)
-  expect(2000 + first!.h).toBeLessThan(29700)
+  // Its first lines lie on page 1, above its bottom margin, and the rest on page 2, from the top of its writing area.
+  const papers = page.locator('.nw-page')
+  const [one, two] = [(await papers.nth(0).boundingBox())!, (await papers.nth(1).boundingBox())!]
+  const lines = await page.locator('.nw-frame [data-id]').evaluateAll((all) => all.map((el) => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom })))
+  const mm = one.height / 297
+  const onTwo = lines.findIndex((line) => line.top > one.y + one.height)
+  expect(onTwo).toBeGreaterThan(30)
+  expect(lines[onTwo - 1]!.bottom).toBeLessThanOrEqual(one.y + 277 * mm + 1)
+  expect(lines[onTwo]!.top).toBeGreaterThanOrEqual(two.y + 20 * mm - 1)
+  expect(lines[onTwo]!.top).toBeLessThan(two.y + 24 * mm)
 
-  // Typing carries on where the caret went: at the end of the last line, on page two.
+  // Typing carries on where the caret is: at the end of the last line, on page two.
   await page.keyboard.type(' and more')
-  await expect.poll(async () => {
-    const [, next] = await frames(page)
-    return page.evaluate((id) => (window.__shellnote!.doc.block.get(id) as unknown as { md: string }).md, next!.kids.at(-1)!)
-  }).toBe('Line 45 and more')
+  const last = text!.kids.at(-1)!
+  await expect.poll(() => page.evaluate((id) => (window.__shellnote!.doc.block.get(id) as unknown as { md: string }).md, last)).toBe('Line 45 and more')
 
-  // Undo takes back the push with the typing that caused it, and the note does not push again.
+  // Undo takes back the page with the typing that brought it, and it does not come again.
   for (let i = 0; i < 20 && (await pageCount(page)) > 1; i++) await page.keyboard.press('Control+z')
   expect(await pageCount(page)).toBe(1)
   await page.waitForTimeout(200)

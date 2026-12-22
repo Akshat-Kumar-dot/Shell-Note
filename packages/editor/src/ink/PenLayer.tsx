@@ -92,7 +92,7 @@ import {
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { clampZoom, px, shownSize } from '../geometry.js'
 import { caretAt, onWords } from '../caret.js'
-import { sheetOfSpare } from '../seamless.js'
+import { sheetAt as pressedSheet } from '../running.js'
 import { inDesktopApp } from '../host.js'
 import { INK_TOOLS, isInkTool, type EditorStore, type Tool } from '../store.js'
 import { PalmRules, type Contact } from './palm.js'
@@ -187,9 +187,10 @@ export interface PenBoard {
 /** How near a step, on the screen, a stroke's end may come outside it and still be on it, for a link: 8 pixels. */
 const REACH = 8
 
-function sheetAt(doc: Doc, target: EventTarget | null): Sheet | undefined {
-  // Under the last page of the seamless view, its room to write in stands for that page, past its foot.
-  const el = target instanceof Element ? (target.closest<HTMLElement>('.nw-page') ?? sheetOfSpare(target)) : null
+/** The page's sheet under the pen: over the words of a text that runs on through pages, the page at that height (running.ts). */
+const sheetUnder = (doc: Doc, target: EventTarget | null, y: number): Sheet | undefined => sheetOn(doc, target instanceof Element ? pressedSheet(target, y) : null)
+
+function sheetOn(doc: Doc, el: HTMLElement | null): Sheet | undefined {
   const id = el?.dataset.page
   const page = id === undefined ? undefined : sizedPage(doc.page[id])
   if (!el || !page) return undefined
@@ -219,7 +220,7 @@ function paperOf(doc: Doc, sheet: Sheet, stroke: Stroke, desk: HTMLElement | nul
   let most = -1
   for (const el of desk?.querySelectorAll<HTMLElement>('.nw-page[data-page]') ?? []) {
     const count = under(el.getBoundingClientRect())
-    const other = count > most || (count === most && el.dataset.page === sheet.id) ? sheetAt(doc, el) : undefined
+    const other = count > most || (count === most && el.dataset.page === sheet.id) ? sheetOn(doc, el) : undefined
     if (!other) continue
     best = other
     most = count
@@ -1419,7 +1420,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // On a board, Space held: the press moves the board, as with any tool.
       if (board?.moving()) return
       fit()
-      const sheet = board ? board.sheet() : sheetAt(store.doc, event.target)
+      const sheet = board ? board.sheet() : sheetUnder(store.doc, event.target, event.clientY)
       if (!sheet) return
       event.preventDefault()
       event.stopPropagation()
@@ -1563,7 +1564,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
     const onDown = (event: PointerEvent): void => {
       if (event.pointerType !== 'pen' || event.button !== 0 || !(event.target instanceof Element)) return
       if (event.target.closest('button, input, select, textarea, [role="menu"], .nw-page-bar, .nw-add-page')) return
-      if (!(event.target.closest('.nw-page') ?? sheetOfSpare(event.target))) return
+      if (!pressedSheet(event.target, event.clientY)) return
       event.preventDefault()
       event.stopPropagation()
       const down = event

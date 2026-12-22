@@ -126,12 +126,14 @@ export function pageAt(heights: readonly number[], y: number, gap = PAGE_GAP, ab
 
 /**
  * The size of a picture in a frame's text: its pixels at 96 to the inch, but
- * no wider than the frame, and its own shape while it loads. A picture that
- * gives no size is as wide as the frame.
+ * no wider than the frame, no taller than a page's writing area with room for a
+ * caption (`--nw-most`, on a note's pages), and its own shape while it loads. A
+ * picture that gives no size is as wide as the frame.
  */
 export function inFrameSize(asset: Asset | undefined): { width: string; aspectRatio?: string } {
   if (!asset?.w || !asset.h) return { width: '100%' }
-  return { width: `min(100%, ${Math.round((asset.w * 2540) / 96) / 100}mm)`, aspectRatio: `${asset.w} / ${asset.h}` }
+  const wide = `${Math.round((asset.w * 2540) / 96) / 100}mm`
+  return { width: `min(100%, ${wide}, var(--nw-most, 100000mm) * ${Math.round((asset.w / asset.h) * 10000) / 10000})`, aspectRatio: `${asset.w} / ${asset.h}` }
 }
 
 /** A frame made on bare paper is at least 50 mm wide, and its first line sits on the point. */

@@ -281,6 +281,20 @@ export class EditorStore {
     this.#emit(ops.flatMap((op) => (op.op === 'update' ? [op.id] : [])), undefined, false, true)
   }
 
+  /**
+   * The note's text boxes and pages as its texts are drawn, where nobody has changed anything: the boxes of a text made
+   * before joined into one, a height that was behind, the pages a text needs. As a note opened changes nothing in
+   * itself, this is no undo step and nothing to save: it is kept with the next change made.
+   */
+  arrange(ops: Op[]): void {
+    if (ops.length === 0) return
+    const before = this.#doc
+    const result = apply(before, ops)
+    this.#doc = result.doc
+    this.#history = rebase(this.#history, before, result.doc)
+    this.#emit(result.changed, undefined, false, true)
+  }
+
   /** Listen for changes. Returns the function that stops listening. */
   subscribe = (listener: (change: Change) => void): (() => void) => {
     this.#listeners.add(listener)

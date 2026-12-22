@@ -6,7 +6,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { boardSheets, docOf, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
+import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
@@ -76,12 +76,17 @@ export interface Session {
 /** Each session's number: a new one makes the page view and the AI start afresh (their React `key`). */
 let sessions = 0
 
-/** A session for a document, its pictures' bytes loaded into the editor's store. */
 /** A note's kind, and its paper, as the status line says them. */
 const KIND_WORDS = { text: 'Text', sketch: 'Sketch', mixed: 'Mixed', board: 'Board' } as const
 const PAPER_WORDS = { blank: 'Blank', ruled: 'Lines', grid: 'Squares', dots: 'Dots' } as const
 
-export async function sessionFor(doc: Doc, assets: ReadonlyMap<string, Blob>, place: Omit<Session, 'key' | 'store'>): Promise<Session> {
+/**
+ * A session for a document, its pictures' bytes loaded into the editor's store. A text that older versions wrote in a
+ * box on each page opens as the one text it is, which is no change to save.
+ */
+export async function sessionFor(given: Doc, assets: ReadonlyMap<string, Blob>, place: Omit<Session, 'key' | 'store'>): Promise<Session> {
+  const joined = joinAllParts(given)
+  const doc = joined.length > 0 ? apply(given, joined).doc : given
   const store = new AssetStore()
   for (const [hash, blob] of assets) {
     const asset = doc.asset[hash]

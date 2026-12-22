@@ -7,6 +7,7 @@ import { deskOf } from '../desks.js'
 import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
+import { sheetAt } from '../running.js'
 import { BOARD_LOOK, PEN_LOOK, TYPING_LOOK } from '../typingButtons.js'
 import { showSideTab, sideTab, type SideTab } from '../layout/sideTab.js'
 import type { Commands } from './run.js'
@@ -184,9 +185,14 @@ export function drawnBoxes(doc: Doc): Map<string, Box & { page: string }> {
     for (const element of sheet.querySelectorAll<HTMLElement>('[data-id]')) {
       const id = element.dataset.id
       if (id === undefined || boxes.has(id) || doc.block.get(id) === undefined) continue
-      const box = element.getBoundingClientRect()
-      if (box.width === 0 && box.height === 0) continue
-      boxes.set(id, { x: Math.round((box.left - drawn.left) * per), y: Math.round((box.top - drawn.top) * per), w: Math.round(box.width * per), h: Math.round(box.height * per), page: pageId })
+      // A block of a text that runs on through pages is on the page its first line is drawn on, as far as it reaches there.
+      const runs = element.closest('.nw-frame[data-run]') !== null
+      const box = runs ? [...element.getClientRects()].find((rect) => rect.height > 0) : element.getBoundingClientRect()
+      if (!box || (box.width === 0 && box.height === 0)) continue
+      const on = runs ? sheetAt(element, box.top + 1) : sheet
+      if (!on?.dataset.page) continue
+      const paper = on.getBoundingClientRect()
+      boxes.set(id, { x: Math.round((box.left - paper.left) * per), y: Math.round((box.top - paper.top) * per), w: Math.round(box.width * per), h: Math.round(box.height * per), page: on.dataset.page })
     }
   }
   return boxes

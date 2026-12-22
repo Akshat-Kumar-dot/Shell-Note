@@ -9,6 +9,7 @@ import { parseInline, plainText, type Doc, type Here, type Id, type Selection, t
 import type { Editor } from '@tiptap/core'
 import { frameEditors } from './frame/active.js'
 import { coreOffset } from './frame/convert.js'
+import { textsDrawnOn } from './running.js'
 import type { ScreenRect } from './selection.js'
 
 const inside = (box: ScreenRect, x: number, y: number): boolean => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
@@ -84,33 +85,45 @@ export function regionChoice(doc: Doc, pageId: Id, sheet: Element, box: ScreenRe
   const blocks: Id[] = []
   const words: WordRange[] = []
   const drawn = (id: Id): Element | null => sheet.querySelector(`[data-id="${CSS.escape(id)}"]`)
-  for (const id of page?.free ?? []) {
-    const block = doc.block.get(id)
-    if (!block) continue
-    if (block.type !== 'frame') {
-      // Measured by its own box on the page: handwriting draws its strokes on a sheet as big as the page, inside it.
-      const element = drawn(id)
-      const shown = element?.closest('.nw-free') ?? element
-      if (shown && holds(box, shown.getBoundingClientRect())) blocks.push(id)
-      continue
-    }
-    const editor = frameEditors.get(id)
-    for (const kid of block.kids) {
+  /** What the box holds of a text's part on the page. */
+  const heldOf = ({ frame, element: text, rect }: ReturnType<typeof textsDrawnOn>[number]): void => {
+    const editor = frameEditors.get(frame.id)
+    // Of a text that runs on through pages, only its lines on this one: the box is a box on this page.
+    const runs = text.dataset.run !== undefined
+    const own = runs ? { left: box.left, right: box.right, top: Math.max(box.top, rect.top), bottom: Math.min(box.bottom, rect.bottom) } : box
+    if (own.bottom <= own.top) return
+    for (const kid of frame.kids) {
       const child = doc.block.get(kid)
-      const element = drawn(kid)
+      const element = text.querySelector(`[data-id="${CSS.escape(kid)}"]`)
       if (!child || !element) continue
+      if (runs && ![...element.getClientRects()].some((part) => part.bottom > rect.top && part.top < rect.bottom)) continue
       if (child.type !== 'text') {
-        if (holds(box, element.getBoundingClientRect())) blocks.push(kid)
+        if (holds(own, element.getBoundingClientRect())) blocks.push(kid)
         continue
       }
       if (!editor) continue
-      const text = plainText(parseInline(child.md))
-      const pieces = textInside(editor, kid, element, text, box)
+      const said = plainText(parseInline(child.md))
+      const pieces = textInside(editor, kid, element, said, own)
       // Every letter inside: the block itself is held.
-      const whole = pieces.length === 1 && text.slice(0, pieces[0]!.start).trim() === '' && text.slice(pieces[0]!.end).trim() === ''
+      const whole = pieces.length === 1 && said.slice(0, pieces[0]!.start).trim() === '' && said.slice(pieces[0]!.end).trim() === ''
       if (whole) blocks.push(kid)
       else words.push(...pieces)
     }
   }
+  const texts = textsDrawnOn(doc, pageId, sheet)
+  for (const id of page?.free ?? []) {
+    const block = doc.block.get(id)
+    if (!block) continue
+    if (block.type === 'frame') {
+      const text = texts.find((one) => one.frame.id === id)
+      if (text) heldOf(text)
+      continue
+    }
+    // Measured by its own box on the page: handwriting draws its strokes on a sheet as big as the page, inside it.
+    const element = drawn(id)
+    const shown = element?.closest('.nw-free') ?? element
+    if (shown && holds(box, shown.getBoundingClientRect())) blocks.push(id)
+  }
+  for (const text of texts) if (text.frame.page !== pageId) heldOf(text)
   return { blocks, ...(words.length > 0 ? { words } : {}), here }
 }

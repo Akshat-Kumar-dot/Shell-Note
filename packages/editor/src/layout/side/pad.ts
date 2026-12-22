@@ -5,6 +5,7 @@
 import { answerOps, chartOps, emptySpot, freeSpace, idTaken, isLong, MARGIN, mendFlowchart, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../../board/active.js'
 import { shownSize } from '../../geometry.js'
+import { textsDrawnOn } from '../../running.js'
 import type { EditorStore } from '../../store.js'
 import { Shared } from '../../video/state.js'
 
@@ -127,8 +128,9 @@ export function emptyPartInView(store: EditorStore): Room | undefined {
     return spot && { page: page.id, x: spot.x, y: spot.y, w: spot.w, h: spot.h }
   }
   let bottom = MARGIN
-  for (const block of best.sheet.querySelectorAll<HTMLElement>(':scope > .nw-free, :scope > * > .nw-free')) {
-    const drawn = block.getBoundingClientRect()
+  const texts = textsDrawnOn(store.doc, page.id, best.sheet).map((text) => text.rect)
+  const things = [...best.sheet.querySelectorAll<HTMLElement>(':scope > .nw-free:not(.nw-frame), :scope > * > .nw-free:not(.nw-frame)')].map((block) => block.getBoundingClientRect())
+  for (const drawn of [...texts, ...things]) {
     if (drawn.height > 0) bottom = Math.max(bottom, Math.round(((drawn.bottom - box.top) / box.height) * page.h))
   }
   const y = bottom + 500

@@ -48,8 +48,8 @@ describe('a frame that grows', () => {
     expect(yOf(after, 'fd')).toBe(5200)
     expect(yOf(after, 'fc')).toBe(20000)
     // Grown far enough, the two it pushes reach that one too, which keeps 5 mm at most of its old gap.
-    const far = apply(doc, roomOps(doc, 'ff', 21000)).doc
-    expect(yOf(far, 'fe')).toBe(2000 + 21000 + 200 + 2000 + 200)
+    const far = apply(doc, roomOps(doc, 'ff', 20000)).doc
+    expect(yOf(far, 'fe')).toBe(2000 + 20000 + 200 + 2000 + 200)
     expect(yOf(far, 'fc')).toBe(yOf(far, 'fe') + 1000 + 500)
   })
 
@@ -57,19 +57,22 @@ describe('a frame that grows', () => {
     const base = page()
     const doc = apply(base, [{ op: 'add', block: { id: 'kk', r: 0, type: 'ink', page: base.pages[0]!, x: 2500, y: 24000, w: 3000, h: 1000, strokes: [{ pts: [0, 0, 128, 3000, 1000, 128], color: 'ink', width: 'm' }] } as Block }]).doc
     const store = new EditorStore(doc)
-    store.apply(roomOps(doc, 'ff', 22500), { origin: 'layout' })
+    store.apply(roomOps(doc, 'ff', 21500), { origin: 'layout' })
     const ink = store.doc.block.get('kk') as Extract<Block, { type: 'ink' }>
     expect(store.doc.pages).toHaveLength(2)
-    expect(ink).toMatchObject({ page: store.doc.pages[1], y: 2000 })
+    // Below the frame it lay under, which went there with it.
+    expect(ink).toMatchObject({ page: store.doc.pages[1], y: 2000 + 2000 + 500 })
     expect(store.undo()).toBe(true)
     expect(store.doc.block.get('kk')).toMatchObject({ page: doc.pages[0], y: 24000 })
     expect(store.doc.pages).toHaveLength(1)
   })
 
-  it('never moves a frame off its page, and nothing up', () => {
+  it('pushes a frame past the foot of its page on to a new page, what lies below it too, and nothing up', () => {
     const doc = page()
-    const after = apply(doc, roomOps(doc, 'ff', 26000)).doc
-    expect(yOf(after, 'fz')).toBe(29700 - 2000)
+    const after = apply(doc, roomOps(doc, 'ff', 23000)).doc
+    expect(after.pages).toHaveLength(2)
+    expect(yOf(after, 'fb')).toBe(2000 + 23000 + 200)
+    for (const [id, y] of [['fe', 2000], ['fc', 2000 + 1000 + 500], ['fz', 2000 + 1000 + 500 + 2000 + 500]] as const) expect(after.block.get(id)).toMatchObject({ page: after.pages[1], y })
     expect(roomOps(doc, 'ff', 3000)).toEqual([])
     expect(roomOps(doc, 'ff', 1000)).toEqual([])
   })

@@ -4,26 +4,27 @@
 // cursor still makes a new frame where it clicks. A click on words with another
 // tool in hand (Select, or the pen's tap) puts the caret in them, and a key
 // typed while nothing has the caret goes where the caret last was.
-import type { Doc, Id } from '@shellnote/core'
+import { partsOf, type Doc, type Id } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { frameEditors } from './frame/active.js'
-import { sheetOfSpare } from './seamless.js'
+import { sheetAt, textsDrawnOn } from './running.js'
 import type { EditorStore } from './store.js'
 
-/** The frame on a page nearest a point on the screen, with its editor and where it is drawn. */
-function nearestFrame(doc: Doc, pageId: Id, sheet: Element, x: number, y: number): { editor: Editor; rect: DOMRect } | undefined {
-  let best: { editor: Editor; rect: DOMRect; distance: number } | undefined
-  for (const id of doc.page[pageId]?.free ?? []) {
-    if (doc.block.get(id)?.type !== 'frame') continue
-    const editor = frameEditors.get(id)
-    const element = sheet.querySelector(`.nw-frame[data-id="${CSS.escape(id)}"]`)
-    if (!editor || editor.isDestroyed || !element) continue
-    const rect = element.getBoundingClientRect()
+/**
+ * The text on a page nearest a point on the screen, with its editor and where it is drawn there: for one that runs on
+ * through pages, its part on this one, and whether the text begins and ends on it.
+ */
+function nearestFrame(doc: Doc, pageId: Id, sheet: Element, x: number, y: number): { editor: Editor; rect: DOMRect; begins: boolean; ends: boolean } | undefined {
+  let best: { editor: Editor; rect: DOMRect; begins: boolean; ends: boolean; distance: number } | undefined
+  for (const { frame, rect } of textsDrawnOn(doc, pageId, sheet)) {
+    const editor = frameEditors.get(frame.id)
+    if (!editor || editor.isDestroyed) continue
     const distance = Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom))
-    if (!best || distance < best.distance) best = { editor, rect, distance }
+    const parts = partsOf(doc, frame)
+    if (!best || distance < best.distance) best = { editor, rect, distance, begins: parts[0]!.page === pageId, ends: parts.at(-1)!.page === pageId }
   }
   return best
 }
@@ -47,14 +48,16 @@ function edge(doc: PMNode, end: boolean): Selection {
 export function caretNear(doc: Doc, pageId: Id, sheet: Element, x: number, y: number): boolean {
   const found = nearestFrame(doc, pageId, sheet, x, y)
   if (!found) return false
-  const { editor, rect } = found
+  const { editor, rect, begins, ends } = found
   const state = editor.state
   let selection: Selection
-  if (y < rect.top) selection = edge(state.doc, false)
-  else if (y > rect.bottom) selection = edge(state.doc, true)
+  if (y < rect.top && begins) selection = edge(state.doc, false)
+  else if (y > rect.bottom && ends) selection = edge(state.doc, true)
   else {
-    // Level with a line: its start when left of the text, its end when right of it.
-    const at = editor.view.posAtCoords({ left: Math.min(Math.max(x, rect.left + 1), rect.right - 1), top: y })
+    // Level with a line: its start when left of the text, its end when right of it. In the margin above or below a text
+    // that runs on over the page, its first line there or its last.
+    const top = Math.min(Math.max(y, rect.top + 2), rect.bottom - 2)
+    const at = editor.view.posAtCoords({ left: Math.min(Math.max(x, rect.left + 1), rect.right - 1), top })
     selection = at ? Selection.near(state.doc.resolve(at.pos)) : edge(state.doc, true)
   }
   editor.view.dispatch(state.tr.setSelection(selection).scrollIntoView())
@@ -86,7 +89,7 @@ export function caretAt(store: EditorStore, x: number, y: number): boolean {
       return true
     }
   }
-  const sheet = under.map((el) => el.closest<HTMLElement>('.nw-page') ?? sheetOfSpare(el)).find((el) => el !== null)
+  const sheet = under.map((el) => sheetAt(el, y)).find((el) => el !== null)
   const page = sheet?.dataset.page
   return sheet !== undefined && page !== undefined && store.doc.page[page] !== undefined && caretNear(store.doc, page, sheet, x, y)
 }

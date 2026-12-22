@@ -9,6 +9,7 @@
 // bottom, so it can go to a page out of view; Escape gives the drag up.
 import { idTaken, newId, type Block, type Doc, type Frame, type Id, type Op, sized, sizedPage } from '@shellnote/core'
 import { frameSpotAt, shownSize, unitsPerPx } from './geometry.js'
+import { sheetAt } from './running.js'
 import type { EditorStore } from './store.js'
 
 /** How far the pointer goes, in screen pixels, before a press on the handle is a drag rather than a click. */
@@ -135,7 +136,7 @@ export function dropAt(doc: Doc, id: Id, x: number, y: number): { drop: Drop; li
     }
     return { drop: { frame: frame.id, at }, line: { left: box.left, top, width: box.width } }
   }
-  const sheet = hits.map((el) => el.closest<HTMLElement>('.nw-page[data-page]')).find((el) => el !== null)
+  const sheet = hits.map((el) => sheetAt(el, y)).find((el) => el !== null)
   const page = sheet ? sizedPage(doc.page[sheet.dataset.page!]) : undefined
   if (!sheet || !page) return undefined
   const rect = sheet.getBoundingClientRect()

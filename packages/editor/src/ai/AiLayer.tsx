@@ -19,6 +19,7 @@ import { checkDiagram, prepareDiagrams } from '../diagram.js'
 import { shownSize } from '../geometry.js'
 import { inWindowsApp } from '../host.js'
 import { addPictures, pictureSpot, type PictureSpot } from '../pictures.js'
+import { sheetAt } from '../running.js'
 import type { EditorStore } from '../store.js'
 import { aiAsk, aiEdit, boardView, fileData, isLatest, undoEdit, CHANGED_SINCE, type Undo } from './run.js'
 
@@ -107,13 +108,15 @@ function chosenRect(store: EditorStore, desk: Element): { rect: DOMRect; sheet: 
     const left = Math.min(...rects.map((r) => r.left))
     const top = Math.min(...rects.map((r) => r.top))
     const rect = new DOMRect(left, top, Math.max(...rects.map((r) => r.right)) - left, Math.max(...rects.map((r) => r.bottom)) - top)
-    return { rect, sheet: drawn[0]!.closest<HTMLElement>('.nw-page') }
+    return { rect, sheet: sheetAt(drawn[0]!, rect.top) }
   }
   // Words typed over, while the text has the browser's selection.
   const dom = document.getSelection()
   if (!dom || dom.rangeCount === 0 || dom.isCollapsed || !desk.contains(dom.anchorNode)) return undefined
   const node = dom.anchorNode
-  return { rect: dom.getRangeAt(0).getBoundingClientRect(), sheet: (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('.nw-page') ?? null }
+  const within = node instanceof Element ? node : node?.parentElement
+  const rect = dom.getRangeAt(0).getBoundingClientRect()
+  return { rect, sheet: within ? sheetAt(within, rect.top) : null }
 }
 
 /** The part of the desk in view: below the tool bar where it floats over the desk's top, and above its foot. */

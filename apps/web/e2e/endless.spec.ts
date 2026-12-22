@@ -182,15 +182,14 @@ test('an endless sheet is made pages as it prints, and pages one endless sheet a
   const split = text!.kids.indexOf(moved)
   expect(split).toBeGreaterThan(10)
 
-  // Pages: two, cut as it prints, the text running on from page 1 to page 2 where the moved paragraph begins it.
+  // Pages: two, cut as it prints, the one text running on from page 1 to page 2 where the moved paragraph begins it.
   await shownAs(page, 'Pages, one below another')
   await expect(page.locator('.nw-pages[data-long]')).toHaveCount(0)
   await expect(page.locator('.nw-page')).toHaveCount(2)
   const pages = await page.evaluate(() => window.__shellnote!.doc.pages)
   const parts = await texts(page)
-  expect(parts).toHaveLength(2)
-  expect(parts[0]).toMatchObject({ page: pages[0], kids: text!.kids.slice(0, split), next: expect.any(String), above: 0 })
-  expect(parts[1]).toMatchObject({ page: pages[1], kids: text!.kids.slice(split), next: null, above: 0 })
+  expect(parts).toHaveLength(1)
+  expect(parts[0]).toMatchObject({ page: pages[0], kids: text!.kids, next: null, above: 0 })
   await expect(page.locator('.sh-status')).not.toContainText('endless')
   const cut = await kept(page)
   // One change: Undo gives the endless sheet back as it was.

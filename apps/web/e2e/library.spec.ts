@@ -403,7 +403,7 @@ test('a long press with a finger or a pen opens a card’s menu, as a right-clic
 })
 
 test('the note this browser kept before the library moves in exactly, and the old store is kept', async ({ page }) => {
-  const raw = JSON.parse(await readFile(new URL('../../../packages/core/test/fixtures/mixed.json', import.meta.url), 'utf8')) as { id: string; title: string; asset: Record<string, unknown> }
+  const raw = JSON.parse(await readFile(new URL('../../../packages/core/test/fixtures/mixed.json', import.meta.url), 'utf8')) as { id: string; title: string; rev: number; block: Record<string, unknown>; asset: Record<string, unknown> }
   // An empty page of the same site, to make storage version 1 as the old app did, before the app first runs.
   await page.route('**/seed', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>seed</title>' }))
   await page.goto('/seed')
@@ -434,7 +434,11 @@ test('the note this browser kept before the library moves in exactly, and the ol
   await card(page, raw.title).locator('.card-open').click()
   await page.waitForURL(/#\/note\//u)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(raw.title)
-  expect(await page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as unknown)).toEqual(raw)
+  // Just as it was, but for a text that was written in a box on each page, which opens as texts that run on by themselves.
+  const { fa, ...others } = raw.block
+  const { next, ...text } = fa as { next: string; r: number }
+  expect(next).toBe('fc')
+  expect(await page.evaluate(() => JSON.parse(JSON.stringify(window.__shellnote!.doc)) as unknown)).toEqual({ ...raw, rev: raw.rev + 1, block: { ...others, fa: { ...text, r: raw.rev + 1 } } })
   await expect(page.getByRole('status')).toContainText('Changed since saved to waves.shellnote')
   // The old store is still there, with the note in it, and the move is not done twice.
   const old = await page.evaluate(

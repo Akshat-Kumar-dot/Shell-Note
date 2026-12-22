@@ -14,8 +14,10 @@ export function sampleDoc(search: string): Doc | undefined {
       return parseDoc(physics)
     case 'long':
       return manyPages(30)
+    case 'parts':
+      return twoPages()
     case 'endless':
-      return joinedNote()
+      return joinPages(twoPages())
     default:
       return undefined
   }
@@ -44,12 +46,13 @@ function manyPages(count: number): Doc {
 }
 
 /**
- * A note that ran over two pages, joined into one long sheet, as a note made before is when it becomes Endless: its
- * text runs from page 1 onto page 2, where a long paragraph that did not fit the room left at the foot of page 1 was
- * moved whole. Each text box's height is the one the editor's sizes give (core's estimate), as the editor writes it.
+ * A note that ran over two pages as older versions wrote it: its text in two boxes, the one on page 1 continued by the
+ * one on page 2, where a long paragraph that did not fit the room left at the foot of page 1 was moved whole. Each
+ * text box's height is the one the editor's sizes give (core's estimate), as the editor writes it. Joined into one
+ * long sheet it is the Endless sample.
  */
-function joinedNote(): Doc {
-  let doc = createDoc({ title: 'Endless' })
+function twoPages(): Doc {
+  let doc = createDoc({ title: 'Two pages' })
   const first = doc.pages[0]!
   const frame = doc.page[first]!.free[0]!
   const { w, h } = sized(doc.page[first]!)
@@ -76,6 +79,5 @@ function joinedNote(): Doc {
     line(lines + 1, 'f2', 0, moved),
     ...Array.from({ length: 20 }, (_, i) => line(lines + 2 + i, 'f2', i + 1)),
   ]).doc
-  doc = apply(doc, [{ op: 'update', id: 'f2', set: { h: height(doc, 'f2') } }]).doc
-  return joinPages(doc)
+  return apply(doc, [{ op: 'update', id: 'f2', set: { h: height(doc, 'f2') } }]).doc
 }
