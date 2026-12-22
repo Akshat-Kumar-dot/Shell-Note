@@ -67,11 +67,12 @@ export function lookOf(run: Run, line: Look, normal: number): Look & Pick<Piece,
 }
 
 /**
- * Lay runs out in lines no wider than `width`, breaking between words. A word
+ * Lay runs out in lines no wider than `width` (each line its own, by its
+ * number, beside a picture), breaking between words. A word
  * too long for a line has a line of its own. `measure` gives a text's width in
  * a look.
  */
-export function layoutRuns(runs: readonly Run[], line: Look, normal: number, width: number, measure: (text: string, look: Look) => number): Line[] {
+export function layoutRuns(runs: readonly Run[], line: Look, normal: number, width: number | ((line: number) => number), measure: (text: string, look: Look) => number): Line[] {
   const lines: Line[] = []
   let current: Piece[] = []
   let x = 0
@@ -91,7 +92,7 @@ export function layoutRuns(runs: readonly Run[], line: Look, normal: number, wid
       // A line starts with a word, never with the spaces after the last one.
       if (space && current.length === 0) continue
       const tokenWidth = measure(token, look)
-      if (!space && current.length > 0 && x + tokenWidth > width) finish()
+      if (!space && current.length > 0 && x + tokenWidth > (typeof width === 'number' ? width : width(lines.length))) finish()
       current.push({ ...look, text: token, x, width: tokenWidth })
       x += tokenWidth
     }

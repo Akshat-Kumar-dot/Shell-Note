@@ -4,7 +4,7 @@
 // by line at the page's own sizes, with its marks (textLayout.ts), pictures
 // from their bytes, tables as grids, handwriting as its strokes, and a diagram
 // as a box: enough to know a page at a glance.
-import { runsOn, sizedPage, toRuns, writingArea, type Block, type Color, type Doc, type TextBlock } from '@shellnote/core'
+import { BESIDE_WIDTH, runsOn, SHARE_TOTAL, sizedPage, toRuns, writingArea, type Block, type Color, type Doc, type TextBlock } from '@shellnote/core'
 import { NAMED_HEX } from '@shellnote/editor'
 import { drawBoardPicture } from './boardPicture.js'
 import { fontStyle, layoutRuns, LINE, SIZE_FACTOR, tableColumns, type Line, type Look } from './textLayout.js'
@@ -75,11 +75,11 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
   }
   const normal = px(11 * POINT)
   /** Lines of words drawn at a top-left corner, each line placed by `left`, with every piece's own look. */
-  const drawLines = (laid: readonly Line[], top: number, left: (line: Line) => number): void => {
+  const drawLines = (laid: readonly Line[], top: number, left: (line: Line, i: number) => number): void => {
     g.textBaseline = 'top'
     let y = top
-    for (const line of laid) {
-      const x0 = left(line)
+    for (const [i, line] of laid.entries()) {
+      const x0 = left(line, i)
       for (const piece of line.pieces) {
         const x = x0 + piece.x
         const py = y + piece.shift
@@ -120,26 +120,43 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
     g.fillText(label, x + 3, y + Math.min(h - 3, 10))
   }
 
-  /** One block in a frame, drawn at the top-left corner given; returns its height in pixels. */
-  const child = async (block: Block, x: number, y: number, w: number): Promise<number> => {
+  /** A picture's width and height in a text `w` wide, as the page draws it: its share of the text, or its own size. */
+  const pictureIn = (block: Extract<Block, { type: 'image' }>, w: number): { width: number; height: number } => {
+    const { width: share, wrap } = 'parent' in block ? block : {}
+    const asset = doc.asset[block.asset]
+    const most = (w * (share ?? (wrap ? BESIDE_WIDTH : SHARE_TOTAL))) / SHARE_TOTAL
+    const width = share === undefined && asset?.w ? Math.min(most, px((asset.w * 2540) / 96)) : most
+    return { width, height: asset?.w && asset.h ? (width * asset.h) / asset.w : width * 0.6 }
+  }
+
+  /**
+   * One block in a frame, drawn at the top-left corner given, its words beside the pictures at the text's sides
+   * (`taken`: how much one side's pictures take at a height); returns its height in pixels.
+   */
+  const child = async (block: Block, x: number, y: number, w: number, taken: (side: 'left' | 'right', at: number) => number = () => 0): Promise<number> => {
     switch (block.type) {
       case 'text': {
         const size = normal * SIZE_FACTOR[block.style?.size ?? 'm'] * (ROLES[block.role] ?? 1)
         const indent = px(block.indent * 600) + (block.role === 'li' || block.role === 'oli' || block.role === 'todo' ? size * 1.2 : 0)
         const look: Look = { size, font: fontStyle(block.style?.font), bold: ROLES[block.role] !== undefined, italic: block.role === 'quote', color: block.style?.color }
         const quote = block.role === 'quote' ? size : 0
-        const laid = layoutRuns(toRuns(block.md), look, normal, Math.max(10, w - indent - quote), measure)
+        const beside = (side: 'left' | 'right', line: number): number => taken(side, y + line * size * LINE)
+        const laid = layoutRuns(toRuns(block.md), look, normal, (line) => Math.max(10, w - indent - quote - beside('left', line) - beside('right', line)), measure)
         const height = laid.reduce((sum, line) => sum + line.height, 0) || size * LINE
+        const from = x + beside('left', 0)
         g.fillStyle = colour(block.style?.color)
         g.textBaseline = 'top'
         if (block.role === 'li') {
           g.font = fontOf(look)
-          g.fillText('•', x + px(block.indent * 600), y)
+          g.fillText('•', from + px(block.indent * 600), y)
         }
-        if (block.role === 'todo') g.strokeRect(x + px(block.indent * 600) + 0.5, y + size * 0.15, size * 0.8, size * 0.8)
-        if (block.role === 'quote') g.fillRect(x, y, 1, height)
+        if (block.role === 'todo') g.strokeRect(from + px(block.indent * 600) + 0.5, y + size * 0.15, size * 0.8, size * 0.8)
+        if (block.role === 'quote') g.fillRect(from, y, 1, height)
         const align = block.style?.align ?? 'left'
-        drawLines(laid, y, (line) => (align === 'center' ? x + (w - line.width) / 2 : align === 'right' ? x + w - line.width : x + indent + quote))
+        drawLines(laid, y, (line, i) => {
+          const [left, right] = [x + beside('left', i), x + w - beside('right', i)]
+          return align === 'center' ? (left + right - line.width) / 2 : align === 'right' ? right - line.width : left + indent + quote
+        })
         return height + size * 0.35
       }
       case 'math': {
@@ -151,11 +168,8 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
         return size * 1.8
       }
       case 'image': {
-        const asset = doc.asset[block.asset]
-        const natural = asset?.w ? px((asset.w * 2540) / 96) : w
-        const width = Math.min(w, natural)
-        const height = asset?.w && asset.h ? (width * asset.h) / asset.w : width * 0.6
-        await picture(block.asset, x, y, width, height)
+        const { width, height } = pictureIn(block, w)
+        await picture(block.asset, x + (w - width) / 2, y, width, height)
         return height + px(300)
       }
       case 'table': {
@@ -231,10 +245,22 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
       g.rect(0, 0, canvas.width, foot)
       g.clip()
       let at = y
+      // The pictures at the text's sides: how far across each reaches, and down to where.
+      const sides: { side: 'left' | 'right'; across: number; foot: number }[] = []
+      const taken = (side: 'left' | 'right', height: number): number => Math.max(0, ...sides.filter((one) => one.side === side && one.foot > height + 0.5).map((one) => one.across))
       for (const kid of block.kids) {
         const inner = doc.block.get(kid)
         if (!inner || at > foot) break
-        at += await child(inner, x, at, w)
+        if (inner.type === 'image' && 'parent' in inner && inner.wrap) {
+          const { wrap } = inner
+          const { width, height } = pictureIn(inner, w)
+          const top = Math.max(at, ...sides.filter((one) => one.side === wrap).map((one) => one.foot))
+          await picture(inner.asset, wrap === 'left' ? x : x + w - width, top, width, height)
+          sides.push({ side: wrap, across: width + px(400), foot: top + height + px(155) })
+          continue
+        }
+        if (inner.type !== 'text') at = Math.max(at, ...sides.map((one) => one.foot))
+        at += await child(inner, x, at, w, taken)
       }
       g.restore()
     } else if (block.type === 'image') {
