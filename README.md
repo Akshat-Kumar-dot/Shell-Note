@@ -17,6 +17,12 @@ notes on your own device.
 - Text, headings, lists, to-dos, tables, equations (LaTeX), pictures and Mermaid diagrams on real pages.
 - Editing that feels like a word processor: fonts, colours, sizes, a table grid, and a Select box you drag over any
   part of a page, like a snipping tool. Double-click anywhere on the paper to start typing there.
+- Type `**bold**`, `# ` for a heading or `- ` for a list, and it becomes one as you type. Straight quotes and `--` become
+  curly quotes and dashes, in the way of your language; Backspace at once gives back what you typed, and a switch in
+  Settings turns it off.
+- `/` on an empty line lists what the line can become: a heading, a list, a table (`/table 4x2`), a picture, a formula.
+- Find and replace words anywhere in a note: its text, tables, captions and a board's steps (Ctrl+F, Ctrl+H).
+- A note opens with the caret where you left it.
 - Add a page anywhere, between two pages or at the end, and delete one, with Undo.
 - Your choice of paper for each new note: A4 pages, one A4 sheet that grows down as you write, or one sheet that grows
   every way, left, right and down. An endless sheet is written on anywhere and prints on A4, each line whole on a page,
@@ -127,8 +133,12 @@ The AI is optional; everything else works without it. Open the AI settings in th
 | Ctrl+S, Ctrl+Shift+S | Save, save as a new file |
 | Ctrl+O | Open a `.shellnote` file |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+F, Ctrl+H | Find, or find and replace, in the note |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+E, Ctrl+Shift+X, Ctrl+Shift+H | Code, strikethrough, highlight |
+| `/` on an empty line | Make it a heading, a list, a table, a picture, a formula or a diagram |
+| Alt+Shift+↑, Alt+Shift+↓ | Move the paragraph up, down |
+| Ctrl+Shift+V | Paste the words alone, without their look |
 | **On a board** | |
 | Space and a drag | Move the board, with any tool |
 | Tab | Add a step after the chosen one, and type its words |
