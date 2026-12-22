@@ -3,7 +3,8 @@
 // one operation at a time; this checks a document read from outside (a file,
 // another program) and backs the property tests.
 import { Blocks } from '../blocks.js'
-import { isEndless, isLong, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
+import { isEndless, isLong, tieOf, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
+import { tieProblem } from '../tie/check.js'
 import { has } from '../util.js'
 
 const MAX_PROBLEMS = 50
@@ -114,6 +115,12 @@ export function structureProblems(note: Doc | PlainDoc): string[] {
       const frame = doc.block.get(block.parent)
       if (frame?.type === 'frame' && !onLong(frame.page)) problem(`block ${block.id} keeps room above it, and its frame is not on a long page`)
     }
+  }
+
+  // A thing fastened to words (version 9) lies on the long page with the text it names, and never goes round.
+  for (const block of doc.block.list()) {
+    const wrong = tieOf(block) && 'page' in block ? tieProblem(block, tieOf(block)!, doc.block, onLong(block.page)) : undefined
+    if (wrong) problem(`block ${block.id} is fastened to ${tieOf(block)!.text}, ${wrong.what}`)
   }
 
   // The cover (version 5) is one of the note's own pictures.

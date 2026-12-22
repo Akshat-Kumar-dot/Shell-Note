@@ -3,8 +3,10 @@
 // edit checkable and undoable with no extra code.
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
-import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock, type SizedPage } from './schema/doc.js'
+import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock, type SizedPage, type Tie } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
+import { carried, sameTie } from './tie/carry.js'
+import { tieProblem } from './tie/check.js'
 import { has, isWellFormed, splitsCharacter } from './util.js'
 import { CONTENT_FIELDS, checkContent, type ContentField, type ContentValidators } from './validate/content.js'
 import { ValidationError, type ErrorCode } from './validate/errors.js'
@@ -48,6 +50,7 @@ export function apply(doc: Doc, ops: readonly Op[], options: ApplyOptions = {}):
   // Last, and once: a board's nodes, links and ink, then the fields set anywhere in the transaction, are checked as
   // they finally stand. So a chart's nodes may be added in any order, each with its links.
   checkBoard(draft)
+  undo.push(carryFastened(draft))
   if (options.validators) checkContent(draft.doc, draft.edited, options.validators)
   // The last operation undone first: each inverse assumes the document as its own operation left it.
   return { doc: draft.finish(), inverse: undo.reverse().flat(), changed: [...draft.changed] }
@@ -112,6 +115,7 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
     draft.insert(page.id, at, block.id)
   }
   draft.putBlock(block)
+  if (tieOf(block)) draft.fastened.add(block.id)
   for (const field of CONTENT_FIELDS) if (has(block, field)) draft.markEdited(block.id, field)
   // A node added after ink this transaction put on it: taken away, it would take that ink with it, ahead of the ink's
   // own undo. So its undo lets go of the ink first.
@@ -215,6 +219,8 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   area: ['name'],
   break: ['paper', 'bg'],
 }
+/** What may be fastened to words, placed on a note's long page. */
+const FASTENED: ReadonlySet<BlockType> = new Set(['frame', 'math', 'image', 'diagram', 'ink'])
 /**
  * A page's paper, its size and style; and for a note's page, whether it is the note's one long page, and endless across
  * too. A note's pages become one long page, and it becomes pages again, in one change (checkBoard).
@@ -231,6 +237,7 @@ const BLOCK_ELSEWHERE: Record<string, string> = {
   x: MOVED,
   y: MOVED,
   above: 'Room above a block is kept only for a block in a frame: a block on a page is placed by x and y.',
+  tie: "Only what a person writes, draws or puts on a note's page (ink, a picture, a formula, a diagram, a frame) is fastened to words: not a block in a frame, which stays in its text already.",
   kids: "Use add, remove and move to change a frame's children.",
   strokes: 'Use stroke to add or remove strokes.',
   id: 'Ids never change.',
@@ -305,7 +312,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
 
   const block = needBlock(draft, op.id)
   draft.checkFresh(block.id)
-  const allowed = [...BLOCK_FIELDS[block.type], ...('page' in block ? ['w', 'h'] : ['above'])]
+  const allowed = [...BLOCK_FIELDS[block.type], ...('page' in block ? ['w', 'h', ...(FASTENED.has(block.type) ? ['tie'] : [])] : ['above'])]
   checkFields(op.set, allowed, BLOCK_ELSEWHERE, `Block ${block.id} (${block.type})`)
   const set = { ...op.set }
   // `value` caches the result of `tex`, so a new tex clears it unless a value comes with it.
@@ -325,6 +332,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
     fail('bad_ref', `Asset ${updated.asset} does not exist. Add it with an asset operation first.`)
   }
   draft.putBlock(updated)
+  if (has(set, 'tie')) draft.fastened.add(block.id)
   for (const field of CONTENT_FIELDS) if (has(set, field) && set[field] !== null) draft.markEdited(block.id, field)
   return [{ op: 'update', id: block.id, set: undo }]
 }
@@ -369,13 +377,17 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
   const index = indexIn(draft, block)
   const shapes = BLOCK_SHAPES[block.type]
   const to = op.to
+  // Fastened to words, a thing moved lies as much further from them; its undo gives back exactly how far it lay.
+  const tie = tieOf(block)
+  const back: Op[] = [{ op: 'move', id: block.id, to: before }, ...(tie ? [{ op: 'update', id: block.id, set: { tie } } as const] : [])]
 
   if ('parent' in to) {
     if (!shapes.child) {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which is placed on a page. Move it with { page, x, y }.`)
     }
     needFrame(draft, to.parent)
-    const moved = checkedPlace(placed(block, { parent: to.parent }))
+    // In a text it stays with its words by being among them.
+    const moved = checkedPlace(placed(retied(block, undefined), { parent: to.parent }))
     detach(draft, block, index)
     const frame = needFrame(draft, to.parent) // read again: detaching may have changed it
     // `to.at` counts in the list without the block, as it now stands.
@@ -394,7 +406,8 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     if (!draft.page(to.page)) missing('page', to.page)
     // Room above a block is kept in a frame only: a block put on a page leaves it there, and its undo gives it back.
     const { above, ...rest } = block as Block & { above?: number }
-    const moved = checkedPlace(placed(rest as Block, { page: to.page, x: to.x, y: to.y, w, h }))
+    const further = tie && 'page' in block ? { ...tie, dx: tie.dx + to.x - block.x, dy: tie.dy + to.y - block.y } : undefined
+    const moved = checkedPlace(placed(tie ? retied(rest as Block, further) : (rest as Block), { page: to.page, x: to.x, y: to.y, w, h }))
     detach(draft, block, index)
     const page = draft.page(to.page)!
     const samePage = 'page' in block && block.page === to.page
@@ -403,9 +416,17 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     checkIndex(at, page.free.length, `Page ${page.id}`)
     draft.insert(page.id, at, block.id)
     draft.putBlock(moved)
-    if (above !== undefined) return [{ op: 'move', id: block.id, to: before }, { op: 'update', id: block.id, set: { above } }]
+    if (above !== undefined) return [...back, { op: 'update', id: block.id, set: { above } }]
   }
-  return [{ op: 'move', id: block.id, to: before }]
+  return back
+}
+
+/** A block fastened as `tie` says, or to nothing. */
+function retied(block: Block, tie: Tie | undefined): Block {
+  const out = { ...block } as Block & { tie?: Tie }
+  if (tie === undefined) delete out.tie
+  else out.tie = tie
+  return out
 }
 
 /**
@@ -628,6 +649,44 @@ function checkBoard(draft: Draft): void {
       if (frame?.type !== 'frame' || !isLong(draft.page(frame.page))) fail('wrong_type', `Block ${id}: room above a block (above) is kept in a frame on a note's long page, where its pages are worked out. Take it off, or leave a blank line.`)
     }
   }
+}
+
+/**
+ * What the change did to the things fastened to words (version 9), once it stands: each follows its word, to another
+ * paragraph too when one was split or joined; one whose paragraph is gone, its words with it, is fastened to the nearest
+ * words left (tie/carry.ts), and one with none left lies where it lay, fastened to nothing. What the change itself
+ * says a thing is fastened to stands, or is refused when it cannot. Returns the operations that undo it.
+ */
+function carryFastened(draft: Draft): Op[] {
+  const undo: Op[] = []
+  // Only a note of one long page has things fastened: the others are not looked through.
+  const long = longPageOf(draft.base) !== undefined
+  const seen = new Set<Id>()
+  const look = (id: Id): void => {
+    if (seen.has(id)) return
+    seen.add(id)
+    const thing = draft.block(id)
+    const tie = tieOf(thing)
+    if (!tie || !thing || !('page' in thing)) return
+    const said = draft.fastened.has(id)
+    let next = said ? tie : carried(tie, draft.base, { get: (block) => draft.block(block) })
+    const wrong = next && tieProblem(thing, next, { get: (block) => draft.block(block) }, isLong(draft.page(thing.page)))
+    if (wrong && said) fail(wrong.code, `Block ${id} is fastened to ${tie.text}, ${wrong.what}. ${wrong.fix}`, { got: tie.text })
+    if (wrong) next = undefined
+    if (next !== tie) draft.putBlock(retied(thing, next))
+    // Undone, the words change back and it follows them back; where that would not come to the same letter, it is said.
+    else if (said || sameTie(carried(tie, draft.doc, draft.base.block), tie)) return
+    undo.push({ op: 'update', id, set: { tie } })
+  }
+  for (const id of [...draft.changed]) {
+    if (tieOf(draft.block(id))) look(id)
+    if (!long) continue
+    const page = draft.page(id)
+    // Pages again: nothing is fastened on them.
+    if (page && !isLong(page)) for (const lying of page.free) look(lying)
+    else if (!page) for (const thing of draft.fastenedTo(id)) look(thing)
+  }
+  return undo
 }
 
 /** A page that became the note's long page, or stopped being it, in this transaction: all it holds, as it stands. */

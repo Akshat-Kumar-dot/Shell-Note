@@ -12,7 +12,7 @@
 // A function of the note and its texts' lines alone: the same note always gives the same pages, ids and all.
 import { Blocks } from '../blocks.js'
 import { idTaken } from '../ids.js'
-import { longPageOf, MAX_BLOCKS, type Block, type Doc, type FreeBlock, type Frame, type Id, type SizedPage } from '../schema/doc.js'
+import { longPageOf, MAX_BLOCKS, type Block, type Doc, type FastenedBlock, type FreeBlock, type Frame, type Id, type SizedPage } from '../schema/doc.js'
 import { idFrom } from '../sync/merge.js'
 import { cutPages, pageIndexAt, type CutPage, type TextLines } from './cut.js'
 import { scaledStroke } from './resize.js'
@@ -76,6 +76,7 @@ export function splitLong(doc: Doc, lines: TextLines): Doc {
         for (const kid of part.kids) partOf.set(kid, part.id)
         const out: Record<string, unknown> = { ...block, id: part.id, page: ids[i], x: across(block.x), y: down(i, part.y), w: size(block.w), h: Math.max(0, Math.round(part.h * fit)), kids: part.kids }
         if (part.id !== block.id) out.r = 0
+        delete out.tie
         if (part.next === undefined) delete out.next
         else out.next = part.next
         blocks.push(out as Block)
@@ -85,7 +86,9 @@ export function splitLong(doc: Doc, lines: TextLines): Doc {
     if (!isPlacedBlock(block)) continue
     const i = overOn.get(id) ?? pageOf(bodyOf(block).y)
     free.get(ids[i]!)!.push(id)
-    const moved = { ...block, page: ids[i]!, x: across(block.x), y: down(i, block.y), w: size(block.w), h: size(block.h) } as FreeBlock
+    // On pages nothing is fastened to words: each thing lies on its page.
+    const moved = { ...block, page: ids[i]!, x: across(block.x), y: down(i, block.y), w: size(block.w), h: size(block.h) } as Exclude<FastenedBlock, { type: 'frame' }>
+    delete moved.tie
     if (moved.type === 'ink' && fit !== 1) moved.strokes = moved.strokes.map((stroke) => scaledStroke(stroke, fit))
     blocks.push(moved)
   }

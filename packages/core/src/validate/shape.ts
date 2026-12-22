@@ -67,7 +67,7 @@ function blockSchema(value: unknown): { schema: z.ZodType; where: string } {
   }
   const schema = inFrame ? shapes.child! : shapes.free!
   parseWith(schema, value, where)
-  rejectUndefined([value, value.style, ...(Array.isArray(value.strokes) ? value.strokes : [])], where)
+  rejectUndefined([value, value.style, value.tie, ...(Array.isArray(value.strokes) ? value.strokes : [])], where)
   return { schema, where }
 }
 

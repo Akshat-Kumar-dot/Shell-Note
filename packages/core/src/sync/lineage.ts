@@ -7,7 +7,7 @@ import { strToU8 } from 'fflate'
 import { z } from 'zod'
 import { hashBytes } from '../io/hash.js'
 import { Id, type Doc } from '../schema/doc.js'
-import { stable } from './diff.js'
+import { bare, stable } from './diff.js'
 import type { MergeOptions } from './merge.js'
 
 /** The latest change of each device a version includes: the device's own `rev` of the note when it wrote that change. */
@@ -99,8 +99,8 @@ export function mergeOptions(mine: Lineage, theirs: Lineage): Pick<MergeOptions,
   return { ...(mineSince !== undefined ? { mineSince } : {}), ...(theirsSince !== undefined ? { theirsSince } : {}), first: mineFirst ? 'mine' : 'theirs' }
 }
 
-/** The fingerprint of a note's content: the same for two notes that differ only in `rev` and each block's `r`. */
+/** The fingerprint of a note's content: the same for two notes that differ only in what each device keeps for itself (sameContent). */
 export async function contentId(doc: Doc): Promise<string> {
-  const content = { ...doc, rev: 0, block: Object.fromEntries(doc.block.pairs().map(([id, block]) => [id, { ...block, r: 0 }])) }
+  const content = { ...doc, rev: 0, block: Object.fromEntries(doc.block.pairs().map(([id, block]) => [id, bare(block)])) }
   return (await hashBytes(strToU8(stable(content)))).slice(0, 32)
 }

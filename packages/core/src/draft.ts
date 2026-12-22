@@ -7,7 +7,7 @@
 import type { Blocks } from './blocks.js'
 import { Squares } from './board/squares.js'
 import { overlaps, type Box } from './ink/geometry.js'
-import type { Asset, Block, Clip, Doc, Hash, Id, Media, NoteKind, NoteView, Page, PenOverrides, ProgramSource } from './schema/doc.js'
+import { tieOf, type Asset, type Block, type Clip, type Doc, type Hash, type Id, type Media, type NoteKind, type NoteView, type Page, type PenOverrides, type ProgramSource } from './schema/doc.js'
 import { has } from './util.js'
 import type { ContentField } from './validate/content.js'
 import { ValidationError } from './validate/errors.js'
@@ -38,6 +38,12 @@ export function linkingTo(blocks: Blocks, node: Id): Id[] {
   return [...(pointersOf(blocks).links.get(node) ?? [])]
 }
 
+/** The things fastened to the words of block `text`, through what points to what. In no particular order. */
+export function fastenedTo(blocks: Blocks, text: Id): Id[] {
+  if (blocks.changing) return blocks.filter((block) => tieOf(block)?.text === text).map((block) => block.id)
+  return [...(pointersOf(blocks).fastened.get(text) ?? [])]
+}
+
 /** The blocks placed on page `page` whose boxes overlap `box`, through the squares kept with what points to what. In no particular order. */
 export function placedNear(blocks: Blocks, page: Id, box: Box): Id[] {
   if (blocks.changing) return blocks.filter((block) => 'page' in block && block.page === page && overlaps(box, block)).map((block) => block.id)
@@ -66,6 +72,8 @@ export class Draft {
   readonly edited = new Map<Id, Set<ContentField>>()
   /** Ink put in this transaction, by the node it was put on: a node added after it holds it (see add in apply.ts). */
   readonly inkOn = new Map<Id, Set<Id>>()
+  /** Things this transaction itself says what they are fastened to: that stands, whatever else it changes. */
+  readonly fastened = new Set<Id>()
   /** Which blocks point to which (see Refs), for taking one away: the base's own if it had them, else made on first need, then kept as blocks change. */
   private refs: Refs | undefined
   /** The lists of pages (`free`) and frames (`kids`) this transaction changed, by page or frame: its own copies. */
@@ -119,6 +127,12 @@ export class Draft {
   continuing(id: Id): Id[] {
     const refs = this.pointers()
     return refs.ordered(refs.continued, id)
+  }
+
+  /** The things fastened to the words of block `id`, as the draft now stands. */
+  fastenedTo(id: Id): Id[] {
+    const refs = this.pointers()
+    return refs.ordered(refs.fastened, id)
   }
 
   private pointers(): Refs {
@@ -289,14 +303,15 @@ export class Draft {
 }
 
 /**
- * Which blocks point to each block: the ink written on a node, the nodes that link to a node, and the frame that
- * continues in a frame. Each is given in the order a walk through the note's blocks meets them, so what is done with
+ * Which blocks point to each block: the ink written on a node, the nodes that link to a node, the frame that
+ * continues in a frame, and the things fastened to a text's words. Each is given in the order a walk through the note's blocks meets them, so what is done with
  * them comes out exactly as that walk would have it.
  */
 class Refs {
   readonly ink = new Map<Id, Set<Id>>()
   readonly links = new Map<Id, Set<Id>>()
   readonly continued = new Map<Id, Set<Id>>()
+  readonly fastened = new Map<Id, Set<Id>>()
   /** Where each block placed on a page lies, in squares of 50 mm, with its page: what lies near a spot, found at once. */
   readonly near = new Squares<Id>(5000)
   /** Each block's place among the note's blocks, the first met first: a block added comes last, as in the note. */
@@ -315,6 +330,7 @@ class Refs {
     else if (!now) this.place.delete(id)
     moved(this.ink, id, old?.type === 'ink' ? old.on : undefined, now?.type === 'ink' ? now.on : undefined)
     moved(this.continued, id, old?.type === 'frame' ? old.next : undefined, now?.type === 'frame' ? now.next : undefined)
+    moved(this.fastened, id, tieOf(old)?.text, tieOf(now)?.text)
     const before = linked(old)
     const after = linked(now)
     for (const node of before) if (!after.includes(node)) this.links.get(node)?.delete(id)

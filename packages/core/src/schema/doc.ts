@@ -16,9 +16,9 @@ import { isWellFormed } from '../util.js'
  * cover picture. Version 6, 16 November 2026: the board, a note of one endless page; its nodes, each with the nodes
  * it points to; ink that belongs to a node. Version 7, 28 November 2026: a board's areas, each printing as one page.
  * Version 8, 6 December 2026: a note's one long page, its pages worked out from it; page breaks; space above a block
- * in a frame.
+ * in a frame. Version 9, 23 December 2026: a thing on a note's long page fastened to the words of a text there.
  */
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -158,6 +158,29 @@ const free = { page: Id, x: Pos, y: Pos, w: Len, h: Len }
 // above it in its frame, as where a page's foot was kept when a note's pages were joined into one long page.
 const child = { parent: Id, above: Len.optional() }
 
+/**
+ * What a thing on a note's long page is fastened to (version 9): a paragraph of a text there, or a table, a picture, a
+ * formula or a diagram in one, and where it lies from it. It lies over a word, beside a line, or below the paragraph;
+ * `char` is the letter the word begins with, counted in the words as they are shown, and `word` the word itself, to
+ * find it again when both are changed apart. `dx` is how far right it lies from the word (over) or from the text's left
+ * edge (beside, below); `dy`, how far down from the top of the line, or from the paragraph's foot (below). Its `x` and
+ * `y` are where that came to on the device that last wrote the note, each device works them out for itself
+ * (tie/place.ts), so they are never a change of their own.
+ */
+export const Tie = z
+  .strictObject({
+    text: Id,
+    at: z.enum(['over', 'beside', 'below']),
+    char: z.int().nonnegative().optional(),
+    word: Str.min(1).max(40).optional(),
+    dx: Pos,
+    dy: Pos,
+  })
+  .refine((tie) => tie.at !== 'below' || (tie.char === undefined && tie.word === undefined), { error: 'Below a paragraph, a thing hangs on no letter: leave out char and word.' })
+export type Tie = z.infer<typeof Tie>
+/** Fastened to a text's words, on a note's long page (version 9). */
+const fastened = { tie: Tie.optional() }
+
 /** The paper a page is drawn on. */
 const Paper = z.enum(['blank', 'ruled', 'grid', 'dots'])
 
@@ -172,6 +195,7 @@ const frame = z.strictObject({
   ...free,
   kids: z.array(Id),
   next: Id.optional(),
+  ...fastened,
 })
 const text = z
   .strictObject({
@@ -188,11 +212,11 @@ const text = z
   .refine((block) => block.done === undefined || block.role === 'todo', {
     error: 'done is only for to-do items (role todo).',
   })
-const mathFree = z.strictObject({ ...base, type: z.literal('math'), ...free, ...mathContent })
+const mathFree = z.strictObject({ ...base, type: z.literal('math'), ...free, ...mathContent, ...fastened })
 const mathChild = z.strictObject({ ...base, type: z.literal('math'), ...child, ...mathContent })
-const imageFree = z.strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent })
+const imageFree = z.strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent, ...fastened })
 const imageChild = z.strictObject({ ...base, type: z.literal('image'), ...child, ...imageContent })
-const diagramFree = z.strictObject({ ...base, type: z.literal('diagram'), ...free, ...diagramContent })
+const diagramFree = z.strictObject({ ...base, type: z.literal('diagram'), ...free, ...diagramContent, ...fastened })
 const diagramChild = z.strictObject({ ...base, type: z.literal('diagram'), ...child, ...diagramContent })
 const ink = z.strictObject({
   ...base,
@@ -202,6 +226,7 @@ const ink = z.strictObject({
   text: Str.optional(),
   /** The node of a board this ink was written on (version 6): it moves with the node, and goes when the node does. */
   on: Id.optional(),
+  ...fastened,
 })
 
 /**
@@ -347,6 +372,13 @@ export type InkBlock = z.infer<typeof ink>
 export type NodeBlock = z.infer<typeof node>
 export type AreaBlock = z.infer<typeof area>
 export type BreakBlock = z.infer<typeof pageBreak>
+/** The blocks that may be fastened to a text's words: what a person writes, draws or puts on a page. */
+export type FastenedBlock = Extract<FreeBlock, { tie?: Tie | undefined }>
+
+/** What a block is fastened to; none for one that is not, or never is (a board's node, a page break). */
+export function tieOf(block: Block | undefined): Tie | undefined {
+  return block !== undefined && 'tie' in block ? block.tie : undefined
+}
 
 /** The schema for each block type, by placement. A missing entry means "not allowed". */
 export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodType }> = {
@@ -612,13 +644,14 @@ export const DocFields = Doc.pick({ title: true, kind: true, view: true, cover: 
  * The version a note is written as when it leaves the app (its file, the library's copies): the lowest that holds
  * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
  * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
- * still opens it. Read again, it is brought up to the current version as any older note is.
+ * still opens it; version 9 adds only what is fastened to words. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
-  if (doc.pages.some((id) => isLong(doc.page[id]))) return SCHEMA_VERSION
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
-  if (blocks.some((block) => block.type === 'break' || ('above' in block && block.above !== undefined))) return SCHEMA_VERSION
+  if (blocks.some((block) => tieOf(block) !== undefined)) return SCHEMA_VERSION
+  if (doc.pages.some((id) => isLong(doc.page[id]))) return 8
+  if (blocks.some((block) => block.type === 'break' || ('above' in block && block.above !== undefined))) return 8
   return blocks.some((block) => block.type === 'area') ? 7 : 6
 }
 

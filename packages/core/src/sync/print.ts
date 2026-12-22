@@ -4,6 +4,7 @@
 // blocks, as I left them" in a few letters, and another tell whether its own
 // are still so: what an edit made elsewhere needs before it is undone here.
 import type { Block } from '../schema/doc.js'
+import { bare } from './diff.js'
 import { idFrom } from './merge.js'
 
 /** A value as text, its fields in one order always. */
@@ -18,5 +19,5 @@ function steady(value: unknown): string {
 
 /** The mark of a block. Two blocks that are the same but for `r` (sameBlock) have one mark. */
 export function blockPrint(block: Block): string {
-  return idFrom(steady({ ...block, r: 0 }))
+  return idFrom(steady(bare(block)))
 }

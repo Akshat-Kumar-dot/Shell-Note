@@ -15,7 +15,9 @@
 //   from the side named `first`.
 // Which side is `first` must be the same on every device, so the same two
 // versions merge into the same note wherever it is done.
-import { isEndless, isLong, MAX_LINKS, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage } from '../schema/doc.js'
+import { isEndless, isLong, MAX_LINKS, tieOf, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage, type Tie } from '../schema/doc.js'
+import { carried } from '../tie/carry.js'
+import { tieProblem } from '../tie/check.js'
 import { MARGIN } from '../units.js'
 import { has } from '../util.js'
 import { same, sameBlock, stable } from './diff.js'
@@ -50,8 +52,8 @@ type Fields = Record<string, unknown>
 const TEXT = new Set(['md', 'caption', 'text'])
 /** Fields that hold what a person wrote or chose to show: never dropped, so a block is kept twice when both changed one. */
 const CONTENT = new Set(['md', 'caption', 'text', 'tex', 'src', 'asset', 'alt', 'rows'])
-/** Where a block is. */
-const PLACE = ['page', 'x', 'y', 'parent'] as const
+/** Where a block is; for a thing fastened to words, what it is fastened to says where. */
+const PLACE = ['page', 'x', 'y', 'parent', 'tie'] as const
 const SIZE = ['w', 'h'] as const
 const SKIPPED = new Set(['id', 'r', 'type', 'kids', 'strokes', ...PLACE, ...SIZE])
 
@@ -167,6 +169,8 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   const block: Record<Id, Block> = {}
   /** Copies of blocks kept twice, each after the block it is a copy of. */
   const copies: { after: Id; copy: Block }[] = []
+  /** The version whose fastening a thing took: its letters are counted in that version's words. */
+  const tiedIn = new Map<Id, Doc>()
 
   const both = (w: Block, l: Block): Block => {
     if (w.type !== l.type) return w
@@ -176,10 +180,16 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     const out: Fields = { ...w }
     let twice = false
 
-    // Where it is: a block moved on one side goes there; moved on both, where the first side put it.
-    const place = (side: Fields): unknown[] => PLACE.map((key) => side[key])
+    // Where it is: a block moved on one side goes there; moved on both, where the first side put it. A thing fastened
+    // to words lies where they are: only another word, or another place beside it, is a move. The letter its word
+    // begins with changes as its paragraph is typed in, and is found again in the merged words (below).
+    const place = (side: Fields): unknown[] => {
+      const tie = side.tie as Tie | undefined
+      return tie ? [side.page, tie.text, tie.at, tie.dx, tie.dy] : [side.page, side.x, side.y, side.parent]
+    }
     const moved = three(place(fw), place(fl), b && place(b), b !== undefined)
     const from = moved.clash || same(moved.value, place(fw)) ? fw : fl
+    if (from.tie !== undefined) tiedIn.set(w.id, from === fw ? W : L)
     for (const key of [...PLACE, ...SIZE]) delete out[key]
     for (const key of PLACE) if (from[key] !== undefined) out[key] = from[key]
     if ('page' in from) {
@@ -255,6 +265,11 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
         else {
           delete copy.above
           Object.assign(copy, { page: out.page, x: (out.x as number) + COPY_STEP, y: (out.y as number) + COPY_STEP, w: fl.w ?? out.w, h: fl.h ?? out.h })
+          const tie = out.tie as Tie | undefined
+          if (tie) {
+            copy.tie = { ...tie, dx: tie.dx + COPY_STEP, dy: tie.dy + COPY_STEP }
+            tiedIn.set(id, tiedIn.get(w.id)!)
+          }
         }
         copies.push({ after: w.id, copy: copy as Block })
       }
@@ -271,8 +286,12 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
         const cw = changed(w, sinceW)
         const cl = changed(l, sinceL)
         block[id] = cw && !cl ? w : cl && !cw ? l : both(w, l)
+        if (block[id] === l) tiedIn.set(id, L)
       }
-    } else if (w ? changed(w, sinceW) : changed(l!, sinceL)) block[id] = (w ?? l)!
+    } else if (w ? changed(w, sinceW) : changed(l!, sinceL)) {
+      block[id] = (w ?? l)!
+      if (!w) tiedIn.set(id, L)
+    }
   }
   for (const { copy } of copies) block[copy.id] = copy
   // A block that stays keeps its frame, even one the other side took away.
@@ -383,6 +402,22 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
       delete ended.next
       block[id] = ended as Block
     }
+  }
+
+  // What is fastened to words stays on them as they stand merged; to the nearest words left when its own are gone; to
+  // nothing when none are left, or when the note is not one long page any more. Two text boxes each fastened to the
+  // other, one on each side: the first by its id lets go.
+  const blocks = { get: (id: Id): Block | undefined => (has(block, id) ? block[id] : undefined) }
+  for (const id of Object.keys(block).sort()) {
+    const thing = block[id]!
+    const tie = tieOf(thing)
+    if (!tie || !('page' in thing)) continue
+    let next = carried(tie, tiedIn.get(id) ?? W, blocks)
+    if (next && tieProblem(thing, next, blocks, isLong(page[thing.page]))) next = undefined
+    if (next === tie) continue
+    const out: Fields = { ...thing, tie: next }
+    if (!next) delete out.tie
+    block[id] = out as Block
   }
 
   // The note's own fields.

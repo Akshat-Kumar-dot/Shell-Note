@@ -127,5 +127,7 @@ export function editInk(doc: Doc, id: Id, edit: InkEdit): Op[] {
   }
   const at = doc.page[block.page]?.free.indexOf(id) ?? -1
   const moved: InkBlock = { ...block, x: block.x + minX, y: block.y + minY, w, h, strokes: strokes.map((stroke) => shifted(stroke, -minX, -minY)) }
+  // Fastened to words, its corner lies as much further from them.
+  if (block.tie) moved.tie = { ...block.tie, dx: block.tie.dx + minX, dy: block.tie.dy + minY }
   return [{ op: 'remove', id }, at >= 0 ? { op: 'add', block: moved, at } : { op: 'add', block: moved }]
 }

@@ -29,6 +29,9 @@ const MIGRATIONS: Partial<Record<number, (doc: RawDoc) => RawDoc>> = {
   // version 7 note holds them, so each means in version 8 what it meant; its pages are joined into a long page only
   // when the app is asked to (pages/join.ts), and a note without these is written as version 6 or 7 still.
   7: (doc) => doc,
+  // Version 8 to 9 (a thing fastened to words): only a new, optional field. Nothing in a version 8 note is fastened,
+  // so each lies where it lay; and a note with nothing fastened is written as version 8 or lower still.
+  8: (doc) => doc,
 }
 
 /**

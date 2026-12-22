@@ -4,7 +4,7 @@
 // on each device by its own apply(), so two notes are the same when everything
 // else in them is.
 import { apply, type Applied } from '../apply.js'
-import { isEndless, isLong, type Block, type Doc, type Id, type Page } from '../schema/doc.js'
+import { isEndless, isLong, tieOf, type Block, type Doc, type Id, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { has } from '../util.js'
 import { ValidationError } from '../validate/errors.js'
@@ -31,13 +31,17 @@ export function stable(value: unknown): string {
   )
 }
 
-/** True when two blocks are the same but for `r`, the count of when each was last changed. */
+/**
+ * True when two blocks are the same but for `r`, the count of when each was last changed; and, for a thing fastened to
+ * words (`tie`), but for where that comes to on the page, which each device works out for itself.
+ */
 export function sameBlock(a: Block | undefined, b: Block | undefined): boolean {
   if (a === b) return true
   if (!a || !b) return false
   const keys = Object.keys(a)
   if (keys.length !== Object.keys(b).length) return false
-  for (const key of keys) if (key !== 'r' && (!has(b, key) || !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))) return false
+  const fastened = tieOf(a) !== undefined && tieOf(b) !== undefined
+  for (const key of keys) if (key !== 'r' && !(fastened && (key === 'x' || key === 'y')) && (!has(b, key) || !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))) return false
   return true
 }
 
@@ -53,6 +57,14 @@ export function sameContent(a: Doc, b: Doc): boolean {
   if (ids.length !== b.block.size) return false
   for (const id of ids) if (!b.block.has(id) || !sameBlock(a.block.get(id), b.block.get(id))) return false
   return true
+}
+
+/**
+ * A block with what each device keeps for itself taken off: when it was last changed, and, fastened to words, where
+ * that comes to on its page. Two blocks that are the same (sameBlock) give the same.
+ */
+export function bare(block: Block): Block {
+  return tieOf(block) && 'page' in block ? { ...block, r: 0, x: 0, y: 0 } : { ...block, r: 0 }
 }
 
 /** What `update` may set on each kind of block, a frame's `next` apart (it is linked last). */
@@ -254,10 +266,14 @@ export function difference(from: Doc, to: Doc): Op[] {
       list.push(after.id)
     } else {
       const stays = 'page' in before && before.page === after.page
-      if (stays && before.x === after.x && before.y === after.y) continue
+      // Fastened to the same words as before, it lies where they are: that is no move.
+      if (stays && ((before.x === after.x && before.y === after.y) || (tieOf(after) !== undefined && same(tieOf(before), tieOf(after))))) continue
       ops.push({ op: 'move', id: after.id, to: { page: after.page, x: after.x, y: after.y, w: after.w, h: after.h } })
       sized.add(after.id)
-      if (stays) continue
+      if (stays) {
+        here.set(after.id, after)
+        continue
+      }
       take(before)
       free.get(after.page)!.push(after.id)
     }
@@ -278,7 +294,7 @@ export function difference(from: Doc, to: Doc): Op[] {
   reorder(pages, to.pages, (id, at) => ops.push({ op: 'page', move: id, to: at }))
   for (const id of to.pages) {
     reorder(free.get(id)!, to.page[id]!.free, (blockId, at) => {
-      const block = to.block.get(blockId) as Extract<Block, { page: Id }>
+      const block = here.get(blockId) as Extract<Block, { page: Id }>
       ops.push({ op: 'move', id: blockId, to: { page: block.page, x: block.x, y: block.y, at } })
     })
   }
@@ -291,7 +307,9 @@ export function difference(from: Doc, to: Doc): Op[] {
     const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
     // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8).
-    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after ? (sized.has(after.id) ? [] : ['w', 'h']) : ['above'])])
+    const set = fieldsToSet(before, after, [...FIELDS[after.type], ...('page' in after ? (sized.has(after.id) ? ['tie'] : ['w', 'h', 'tie']) : ['above'])])
+    // A move takes a fastened thing further from its words: what it is fastened to, and how far, is said after it.
+    if (sized.has(after.id) && tieOf(before)) set.tie = tieOf(after) ?? null
     // apply() clears a math block's cached value when its tex changes, unless the value comes too.
     if (after.type === 'math' && has(set, 'tex') && after.value !== undefined) set.value = after.value
     if (Object.keys(set).length > 0) ops.push({ op: 'update', id: after.id, set })
