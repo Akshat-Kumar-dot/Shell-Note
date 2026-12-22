@@ -5,6 +5,7 @@
 // the editor draws them, at most the text's width, and as tall as their shape makes them; formulas, diagrams and table
 // rows of a usual height. Close, not exact: the editor's own measures, where it draws a note, are what it cuts by.
 import type { Asset, ChildBlock, Doc, Frame, Role, TableBlock, TextBlock } from '../schema/doc.js'
+import { shownWords } from '../tie/words.js'
 import type { TextLine, TextLines } from './cut.js'
 
 /** A point and a pixel, in 0.01 mm. */
@@ -64,36 +65,57 @@ function wordsOf(md: string): string {
     .replace(/[*_~`]+/gu, '')
 }
 
-/** How wide a word is, in half ems. */
-function widthOf(word: string): number {
+/** How wide words are, in half ems. */
+export function widthOf(word: string): number {
   let width = 0
   for (const letter of word) width += WIDE.test(letter) ? 2 : 1
   return width
 }
 
-/** How many lines words take, wrapped at spaces into lines `room` half ems wide, each line break starting a line. */
-export function lineCount(words: string, room: number): number {
+/**
+ * The letter each line begins with, for words wrapped at spaces into lines `room` half ems wide, each line break
+ * starting a line, and a word longer than a line cut where the line is full.
+ */
+export function lineStarts(words: string, room: number): number[] {
   const perLine = Math.max(1, Math.floor(room))
-  let lines = 0
+  const starts: number[] = []
+  let at = 0
   for (const run of words.split('\n')) {
-    lines++
+    starts.push(at)
     let used = 0
     for (const word of run.split(' ')) {
       let width = widthOf(word)
       const gap = used > 0 ? 1 : 0
-      if (used + gap + width <= perLine) {
-        used += gap + width
-        continue
+      if (used + gap + width <= perLine) used += gap + width
+      else {
+        if (used > 0) starts.push(at)
+        for (let from = at; width > perLine; width -= perLine) {
+          from = letterAfter(words, from, perLine)
+          starts.push(from)
+        }
+        used = width
       }
-      if (used > 0) lines++
-      while (width > perLine) {
-        lines++
-        width -= perLine
-      }
-      used = width
+      at += word.length + 1
     }
   }
-  return lines
+  return starts
+}
+
+/** The letter `width` half ems after letter `from`. */
+function letterAfter(words: string, from: number, width: number): number {
+  let used = 0
+  let at = from
+  for (const letter of words.slice(from, from + width * 2)) {
+    if (used >= width) break
+    used += widthOf(letter)
+    at += letter.length
+  }
+  return at
+}
+
+/** How many lines words take (lineStarts). */
+export function lineCount(words: string, room: number): number {
+  return lineStarts(words, room).length
 }
 
 /** One line of a block, as the room above it (a caption's, below its picture) and its height. */
@@ -119,6 +141,14 @@ function typeOf(block: TextBlock): Type {
   const type = TYPES[block.role]
   const size = block.style?.size
   return size === undefined ? type : { ...type, size: SIZES[size] }
+}
+
+/** How a paragraph's words are set in a text `width` wide: where they begin, how wide half an em is, and how many a line holds. */
+export function typeAt(block: TextBlock, width: number): { left: number; half: number; room: number } {
+  const type = typeOf(block)
+  const left = block.indent * INDENT + type.left
+  const half = (type.size * PT) / 2
+  return { left, half, room: (width - left) / half }
 }
 
 /** A picture's height in a text `width` wide: as the editor draws it, its own size at most as wide as the text. */
@@ -172,8 +202,7 @@ function estimate(doc: Doc, frame: Frame): TextLine[] {
     if (block.type === 'text') {
       const type = typeOf(block)
       const em = type.size * PT
-      const room = width - block.indent * INDENT - type.left
-      place(block, type.above * em, type.below * em, lines(lineCount(wordsOf(block.md), room / (em / 2)), em * type.line))
+      place(block, type.above * em, type.below * em, lines(lineCount(shownWords(block), typeAt(block, width).room), em * type.line))
     } else if (block.type === 'image') {
       place(block, figure, figure, [{ gap: 0, height: pictureHeight(doc.asset[block.asset], width) }, ...captionOf(wordsOf(block.caption ?? ''), width)])
     } else if (block.type === 'math' || block.type === 'diagram') {
