@@ -443,11 +443,18 @@ export function FreeView({ block, doc, assets }: { block: FreeBlock; doc: Doc; a
   if (block.type === 'frame') return <FrameView frame={block} doc={doc} assets={assets} />
   const box: CSSProperties = { left: mm(block.x), top: mm(block.y), width: mm(block.w), height: mm(block.h) }
   return (
-    <div className="nw-free" data-free={block.type} style={box}>
+    <div className="nw-free" data-free={block.type} data-behind={block.type === 'image' && 'page' in block && block.behind ? '' : undefined} style={box}>
       <PlacedView block={block} doc={doc} assets={assets} />
     </div>
   )
 }
+
+/** Whether a picture on a page lies behind its text: the page then keeps what lies on it together, over its paper (theme.css). */
+export const hasBehind = (doc: Doc, page: SizedPage): boolean =>
+  page.free.some((id) => {
+    const block = doc.block.get(id)
+    return block?.type === 'image' && 'page' in block && block.behind === true
+  })
 
 /** A page's size when a block's page cannot be found: A4. */
 const A4 = { w: 21000, h: 29700 }
@@ -503,7 +510,7 @@ export function PlacedView({ block, doc, assets }: { block: Exclude<FreeBlock, {
 export function PageBox({ page, doc, assets, render, near, left, text, under, children }: { page: SizedPage; doc: Doc; assets: AssetUrls; render?: FreeRenderer | undefined; near?: ((block: FreeBlock) => boolean) | undefined; left?: number | undefined; text?: { from: boolean; over: boolean } | undefined; under?: ReactNode; children?: ReactNode }) {
   const grown = left !== undefined && left < 0
   return (
-    <div className="nw-page" data-page={page.id} data-bg={page.bg} data-left={grown ? '' : undefined} data-from={text?.from ? '' : undefined} data-over={text?.over ? '' : undefined} style={{ width: mm(page.w), height: mm(page.h) }}>
+    <div className="nw-page" data-page={page.id} data-bg={page.bg} data-left={grown ? '' : undefined} data-behind={hasBehind(doc, page) ? '' : undefined} data-from={text?.from ? '' : undefined} data-over={text?.over ? '' : undefined} style={{ width: mm(page.w), height: mm(page.h) }}>
       {grown ? <div className="nw-page-left" style={{ left: mm(left), width: mm(-left) }} aria-hidden /> : null}
       {under}
       {page.free.map((id) => {

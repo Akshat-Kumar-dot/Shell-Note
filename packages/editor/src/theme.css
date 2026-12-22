@@ -497,7 +497,8 @@ p.nw-board {
 }
 .nw-paper {
   position: absolute;
-  z-index: -1;
+  /* Under a picture that lies behind the text. */
+  z-index: -2;
   inset: 0;
   pointer-events: auto;
 }
@@ -1312,6 +1313,29 @@ body[data-dragging] * {
 .nw-ink-under {
   mix-blend-mode: var(--nw-under-blend, multiply);
 }
+/*
+ * A picture behind the text: drawn over the paper and under every word and thing on the page, which the page keeps
+ * together for it (where a text runs through pages, the pages' stage does). A press reaches it where nothing lies over
+ * it; its corners, its button and the line round it, once it is chosen, are drawn over the words.
+ */
+.nw-page[data-behind]:not([data-from], [data-over]) {
+  isolation: isolate;
+}
+.nw-page[data-behind] > .nw-page-left {
+  z-index: -2;
+}
+.nw-free[data-behind] {
+  pointer-events: none;
+}
+.nw-free[data-behind] > .nw-image {
+  position: relative;
+  z-index: -1;
+  pointer-events: auto;
+}
+.nw-free[data-behind] > :is(.nw-handle, .nw-layout-button) {
+  z-index: 2;
+  pointer-events: auto;
+}
 /* A press reaches handwriting only where there is ink, so the words under it and around it stay easy to click; once chosen, its whole box moves. */
 .nw-box[data-free='ink'] {
   pointer-events: none;
@@ -1836,6 +1860,81 @@ div.nw-board[data-panning] * {
 .ProseMirror .nw-image:is(.ProseMirror-selectednode, [data-chosen]) > .nw-image-pic > .nw-handle {
   display: block;
 }
+/* How the picture lies: a button in its corner while it is chosen alone, beside the corner of a small one. The same size on the screen at any zoom. */
+.nw-layout-button {
+  position: absolute;
+  top: calc(min(8px, 100% * var(--nw-zoom, 1) - 36px) / var(--nw-zoom, 1));
+  right: calc(min(8px, 100% * var(--nw-zoom, 1) - 72px) / var(--nw-zoom, 1));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(36px / var(--nw-zoom, 1));
+  height: calc(28px / var(--nw-zoom, 1));
+  padding: 0;
+  box-sizing: border-box;
+  border: calc(1px / var(--nw-zoom, 1)) solid var(--ui-border);
+  border-radius: calc(8px / var(--nw-zoom, 1));
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 calc(1px / var(--nw-zoom, 1)) calc(4px / var(--nw-zoom, 1)) rgb(0 0 0 / 0.18);
+  cursor: pointer;
+}
+.nw-layout-button:hover {
+  background: var(--ui-hover);
+}
+.nw-layout-button:focus-visible {
+  outline: calc(2px / var(--nw-zoom, 1)) solid var(--ui-accent);
+  outline-offset: calc(1px / var(--nw-zoom, 1));
+}
+.nw-layout-button > .nw-layout-drawing {
+  width: calc(25.2px / var(--nw-zoom, 1));
+  height: calc(18px / var(--nw-zoom, 1));
+}
+.ProseMirror .nw-image-pic > .nw-layout-button {
+  display: none;
+}
+.ProseMirror .nw-image:is(.ProseMirror-selectednode, [data-chosen]) > .nw-image-pic > .nw-layout-button {
+  display: flex;
+}
+.nw-layout-drawing {
+  flex: none;
+  width: 28px;
+  height: 20px;
+}
+.nw-layout-drawing path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.nw-layout-drawing rect {
+  fill: var(--ui-accent);
+  rx: 1.5px;
+}
+.nw-layout-drawing[data-layout='behind'] rect {
+  opacity: 0.45;
+}
+.nw-layout-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  font: 13px/1.4 var(--ui-font);
+}
+.nw-layout-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nw-layout-menu button[aria-checked='true'] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+.nw-layout-menu button[data-first] {
+  margin-top: 5px;
+  box-shadow: 0 -3px 0 -2px var(--ui-border);
+}
+
 /* For a picture, the outline goes round the picture rather than the whole line. */
 .nw-frame .nw-image.ProseMirror-selectednode {
   outline: none;

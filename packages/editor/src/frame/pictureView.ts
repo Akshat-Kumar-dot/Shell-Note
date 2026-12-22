@@ -1,12 +1,14 @@
 // A picture in a frame's text, as Word shows one: as wide as it was made, on a line of its own or at one side with the
 // words beside it (file format version 10), its caption typed under it. Chosen, it has a handle at each corner: a drag
-// makes it wider or narrower, its shape kept, shown at once and handed to the editor on release, one undo step.
+// makes it wider or narrower, its shape kept, shown at once and handed to the editor on release, one undo step; and a
+// button for how it lies, in the text, beside it, behind it or in front of it (pictureLayout.ts).
 import { MIN_PICTURE, SHARE_TOTAL, type Asset } from '@shellnote/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { CORNERS, type Corner } from '../drag.js'
 import { inText } from '../geometry.js'
+import { layoutDrawing } from '../pictureLayout.js'
 import { track } from './track.js'
 
 /** The widest a picture with words beside it is dragged: past this too little room is left for them. */
@@ -24,6 +26,13 @@ export function draggedWidth(share: number, corner: Corner, dx: number, dy: numb
   return Math.round(Math.min(wrap === null ? SHARE_TOTAL : MOST_BESIDE, Math.max(MIN_PICTURE, share + by)))
 }
 
+/** What a picture's view reads: its picture's bytes and size, and where a press on its layout button goes. */
+interface PictureOptions {
+  assetUrl: (hash: string) => string | undefined
+  asset: (hash: string) => Asset | undefined
+  pictureLayout?: ((id: string, button: HTMLElement) => void) | undefined
+}
+
 export class PictureView implements NodeView {
   readonly dom: HTMLElement
   readonly contentDOM: HTMLElement
@@ -32,9 +41,10 @@ export class PictureView implements NodeView {
   #shown: string | undefined
   readonly #view: EditorView
   readonly #getPos: () => number | undefined
-  readonly #assets: { assetUrl: (hash: string) => string | undefined; asset: (hash: string) => Asset | undefined }
+  readonly #assets: PictureOptions
+  #button: HTMLButtonElement | undefined
 
-  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined, assets: { assetUrl: (hash: string) => string | undefined; asset: (hash: string) => Asset | undefined }) {
+  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined, assets: PictureOptions) {
     this.#node = node
     this.#view = view
     this.#getPos = getPos
@@ -54,6 +64,7 @@ export class PictureView implements NodeView {
       handle.addEventListener('pointerdown', (event) => this.#drag(event, handle, corner))
       this.#picture.append(handle)
     }
+    this.#addButton()
     this.dom.append(this.#picture, this.contentDOM)
     this.#draw()
   }
@@ -70,9 +81,9 @@ export class PictureView implements NodeView {
     return mutation.type !== 'selection' && !this.contentDOM.contains(mutation.target)
   }
 
-  /** A press on a corner is the corner's. */
+  /** A press on a corner is the corner's, and one on the button the button's. */
   stopEvent(event: Event): boolean {
-    return event.target instanceof Element && event.target.closest('.nw-handle') !== null
+    return event.target instanceof Element && event.target.closest('.nw-handle, .nw-layout-button') !== null
   }
 
   #draw(): void {
@@ -82,6 +93,11 @@ export class PictureView implements NodeView {
     if (wrap) this.dom.dataset.wrap = wrap
     else delete this.dom.dataset.wrap
     this.#size(width, wrap)
+    const layout = wrap ?? 'text'
+    if (this.#button && this.#button.dataset.layout !== layout) {
+      this.#button.dataset.layout = layout
+      this.#button.replaceChildren(layoutDrawing(layout))
+    }
     const url = this.#assets.assetUrl(asset)
     const shown = `${url ?? ''} ${alt ?? ''}`
     if (shown === this.#shown) return
@@ -106,6 +122,26 @@ export class PictureView implements NodeView {
     this.dom.style.width = size.figure?.width ?? ''
     this.#picture.style.width = size.picture.width
     this.#picture.style.aspectRatio = size.picture.aspectRatio ?? ''
+  }
+
+  /** The button in the picture's corner, shown while it is chosen. */
+  #addButton(): void {
+    const { pictureLayout } = this.#assets
+    if (!pictureLayout) return
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'nw-layout-button'
+    button.title = 'How the picture lies: in the text, beside it, behind it or in front of it'
+    button.setAttribute('aria-label', 'Picture layout')
+    button.setAttribute('aria-haspopup', 'menu')
+    // The picture stays chosen, and the keys where they are.
+    button.addEventListener('mousedown', (event) => event.preventDefault())
+    button.addEventListener('click', () => {
+      const id = this.#node.attrs.id as string | null
+      if (id && this.#view.editable) pictureLayout(id, button)
+    })
+    this.#button = button
+    this.#picture.append(button)
   }
 
   #drag(down: PointerEvent, handle: HTMLElement, corner: Corner): void {

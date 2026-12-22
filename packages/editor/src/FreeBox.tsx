@@ -5,7 +5,8 @@
 // block. A picture or a diagram also resizes from a corner, keeping its
 // shape, and a picture takes a caption, which Enter goes to. The page shows a
 // drag as it happens, and core hears of it once, when the button is let go,
-// so each move or resize is one undo step.
+// so each move or resize is one undo step. A picture chosen alone has a button for how it lies: in the text, beside
+// it, behind it or in front of it.
 import { sized } from '@shellnote/core'
 import type { Doc, FreeBlock, Op } from '@shellnote/core'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
@@ -13,6 +14,7 @@ import { ImageView, PlacedView, type AssetUrls } from './blocks.js'
 import { CORNERS, moveBox, resizeBox, type Box, type Corner } from './drag.js'
 import { CaptionEditor } from './frame/CaptionEditor.js'
 import { mm, shownSize } from './geometry.js'
+import { LayoutButton } from './PictureLayoutMenu.js'
 import { removeChosen, toggleChosen } from './selection.js'
 import type { EditorStore } from './store.js'
 
@@ -153,6 +155,7 @@ export function FreeBox({ block, doc, store, urls }: { block: Placed; doc: Doc; 
       className={picture ? 'nw-free nw-box nw-picture' : 'nw-free nw-box'}
       data-free={block.type}
       data-selected={selected ? '' : undefined}
+      data-behind={picture?.behind ? '' : undefined}
       data-dragging={live ? '' : undefined}
       tabIndex={0}
       aria-label={picture?.alt ? `Picture: ${picture.alt}` : NAMES[block.type]}
@@ -170,6 +173,7 @@ export function FreeBox({ block, doc, store, urls }: { block: Placed; doc: Doc; 
       {(picture || block.type === 'diagram') && alone
         ? CORNERS.map((corner) => <span key={corner} className="nw-handle" data-corner={corner} aria-hidden="true" onPointerDown={(event) => begin(event, corner)} />)
         : null}
+      {picture && alone && !live ? <LayoutButton store={store} picture={picture} /> : null}
     </div>
   )
 }

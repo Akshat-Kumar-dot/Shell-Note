@@ -230,7 +230,12 @@ export async function drawThumbnail(doc: Doc, blob: (hash: string) => Blob | und
     }
   }
 
-  for (const id of page.free) {
+  // The pictures that lie behind the text first, under everything else.
+  const behind = (id: string): boolean => {
+    const block = doc.block.get(id)
+    return block?.type === 'image' && 'page' in block && block.behind === true
+  }
+  for (const id of [...page.free.filter(behind), ...page.free.filter((one) => !behind(one))]) {
     const block = doc.block.get(id)
     if (!block || !('page' in block)) continue
     const x = px(block.x)

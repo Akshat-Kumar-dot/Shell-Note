@@ -19,6 +19,7 @@ import { frameStyle } from '../running.js'
 import { historyInput } from '../shortcuts.js'
 import { isInkTool, type EditorStore } from '../store.js'
 import { startObjectDrag } from '../objectDrag.js'
+import { openLayout } from '../pictureLayout.js'
 import { addTable, enterTable } from '../tables.js'
 import { activeEditor, focusAt, frameDrawn, frameEditors } from './active.js'
 import { blockJSON, draftsOf, editorOffset, frameJSON, keepForms, selectionOf } from './convert.js'
@@ -98,6 +99,7 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
           asset: (hash) => store.doc.asset[hash],
           // A table's or a diagram's ⊕: a click chooses it, a drag moves it.
           objectHandle: (id, event) => startObjectDrag(store, id, event),
+          pictureLayout: (id, button) => openLayout(store, id, button),
           pushes: () => {
             const now = store.doc.block.get(frameId)
             return now?.type === 'frame' && host.current ? pushesIn(store.doc, now, host.current) : new Map()

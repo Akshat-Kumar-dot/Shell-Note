@@ -33,6 +33,8 @@ import { FrameEditor } from './frame/FrameEditor.js'
 import { isInkTool, PenLayer } from './ink/PenLayer.js'
 import { chosenPieces, marksOver, wordOps, type WordMarks } from './format.js'
 import { FreeBox } from './FreeBox.js'
+import { behindAt, pressBehind } from './pictureLayout.js'
+import { PictureLayoutMenu } from './PictureLayoutMenu.js'
 import { clampZoom, fitZoom, frameSpotAt, keepTextFoot, mm, PAGE_GAP, pageAt, pagesInView, px, shownSize, strips } from './geometry.js'
 import { freshIds, useOverflow } from './overflow.js'
 import { addPictures, pictureSpot } from './pictures.js'
@@ -501,11 +503,22 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       const pageId = sheet?.dataset.page
       const before = store.selectionKind === 'objects' ? store.selection.blocks : []
       // Found now: letting go of the choice below redraws chosen words, taking the element pressed out of the page.
-      const hit = blockUnder(store.doc, target)
-      const words = !event.shiftKey && target.closest(TEXT_LINE) !== null
+      const on = blockUnder(store.doc, target)
+      // A picture that lies behind the text is what is pressed, whatever words lie over it; anything else over it comes first.
+      const behind = on === undefined || store.doc.block.get(on)?.type === 'text' ? behindAt(event.clientX, event.clientY) : undefined
+      const hit = behind?.querySelector<HTMLElement>('[data-id]')?.dataset.id ?? on
+      const words = !behind && !event.shiftKey && target.closest(TEXT_LINE) !== null
       // A block placed on the page that is already chosen, alone, moves, or resizes from a corner, as with Type.
       const placed = target.closest<HTMLElement>('[data-free]')
       if (placed?.dataset.selected !== undefined && !event.shiftKey && before.length === 1) return
+      // So does one behind the text, pressed through the words over it; and a chosen picture's corners and button are its own.
+      if (behind?.dataset.selected !== undefined && !event.shiftKey && before.length === 1) {
+        event.preventDefault()
+        event.stopPropagation()
+        pressBehind(behind, event)
+        return
+      }
+      if (target.closest('.nw-image-pic > :is(.nw-handle, .nw-layout-button)')) return
       ;(document.activeElement as HTMLElement | null)?.blur?.()
       store.select({ blocks: [] }, 'objects')
       // Beside the pages, such as on the scroll bar, the press is the desk's own.
@@ -773,6 +786,7 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
         ) : null}
         {store && seamless && !long ? <SpareRoom doc={doc} zoom={zoom} /> : null}
       </div>
+      {store ? <PictureLayoutMenu store={store} /> : null}
       {store ? <PenLayer store={store} desk={desk} zoom={zoom} onZoom={onZoom} /> : null}
       {gone
         ? createPortal(

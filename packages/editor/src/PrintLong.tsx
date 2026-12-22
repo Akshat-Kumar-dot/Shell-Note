@@ -14,7 +14,7 @@ import { bodyOf, cutPages, isPlacedBlock, listNumbering, type CutPage, type Doc,
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { atSide, drawnFrom } from './beside.js'
-import { DrawnDiagrams, FreeView, SomeKids, type AssetUrls } from './blocks.js'
+import { DrawnDiagrams, FreeView, hasBehind, SomeKids, type AssetUrls } from './blocks.js'
 import type { DrawnText } from './drawnLines.js'
 import { mm } from './geometry.js'
 import { measurePrinted } from './printed.js'
@@ -108,6 +108,7 @@ export function LongPages({ doc, long, assets, heading, onReady }: LongPagesProp
               data-page={long.id}
               data-bg={page.bg}
               data-shift=""
+              data-behind={hasBehind(doc, long) ? '' : undefined}
               style={
                 {
                   width: mm(w),

@@ -1,8 +1,9 @@
-// How a picture lies in its text, as in Word: as wide as its corners make it, on a line of its own or at one side with
-// the words beside it; each change one undo step, and drawn the same without an editor.
+// How a picture lies, as in Word: as wide in its text as its corners make it, on a line of its own or at one side with
+// the words beside it, or on the page behind the words or in front of them, chosen from its button; each change one undo
+// step, and drawn the same without an editor.
 import { expect, test, type Page } from './fixtures.js'
 
-type Picture = { id: string; parent?: string; page?: string; width?: number; wrap?: string; caption?: string }
+type Picture = { id: string; parent?: string; page?: string; x?: number; y?: number; w?: number; width?: number; wrap?: string; caption?: string; behind?: boolean; fixed?: boolean }
 type Box = { x: number; y: number; width: number; height: number }
 
 const picture = (page: Page): Promise<Picture> => page.evaluate(() => window.__shellnote!.doc.block.list().find((b) => b.type === 'image') as unknown as Picture)
@@ -268,4 +269,182 @@ test('an endless sheet prints with each picture whole on a page, the words besid
     const beside = shown.filter((one) => one.id !== id && one.top < here[0]!.bottom - 1 && one.bottom > here[0]!.top + 1).length
     expect(printed.filter((one) => one.id !== id && one.page === there[0]!.page && one.top < there[0]!.bottom - 1 && one.bottom > there[0]!.top + 1).length, id).toBe(beside)
   }
+})
+
+/** The chosen picture's button pressed, and one of its ways. */
+async function lay(page: Page, way: string): Promise<void> {
+  await page.getByRole('button', { name: 'Picture layout' }).click()
+  await page.getByRole('menuitemradio', { name: way, exact: true }).click()
+  await expect(page.getByRole('menu', { name: 'Picture layout' })).toHaveCount(0)
+}
+
+/** What is drawn at a point, the topmost first: the words, or the picture. */
+const over = (page: Page, x: number, y: number): Promise<string[]> =>
+  page.evaluate(([x, y]) => [...new Set(document.elementsFromPoint(x!, y!).flatMap((el) => (el.closest('.nw-image') ? ['picture'] : el.closest('.nw-text, .ProseMirror') ? ['words'] : [])))], [x, y])
+
+const kids = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const { doc } = window.__shellnote!
+    return (doc.block.list().find((b) => b.type === 'frame') as unknown as { kids: string[] }).kids
+  })
+
+test("a chosen picture's button lays it each way, one undo step each, and it stays chosen", async ({ page }) => {
+  await start(page, ['Above', 'picture', WORDS.repeat(8), 'After'], { width: 500, caption: 'The bay' })
+  await expect(page.getByRole('button', { name: 'Picture layout' })).toHaveCount(0)
+  await page.locator('.nw-image-pic img').click()
+  const button = page.getByRole('button', { name: 'Picture layout' })
+  await button.click()
+  await expect(page.getByRole('menuitemradio')).toHaveCount(5)
+  await expect(page.getByRole('menuitemradio', { name: 'In the text', exact: true })).toHaveAttribute('aria-checked', 'true')
+  // Closed by its button, by Escape, and by a press elsewhere, which leaves the picture as it is.
+  await button.click()
+  await expect(page.getByRole('menu', { name: 'Picture layout' })).toHaveCount(0)
+  await button.click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: 'Picture layout' })).toHaveCount(0)
+  const drawn = await box(page, '.nw-image-pic')
+
+  await lay(page, 'Text on its right')
+  await expect.poll(() => picture(page)).toMatchObject({ wrap: 'left', width: 500, caption: 'The bay' })
+  // By the keys too, from the way it lies now.
+  await button.click()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitemradio', { name: 'Text on its left', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => picture(page)).toMatchObject({ wrap: 'right' })
+  await lay(page, 'In the text')
+  await expect.poll(async () => (await picture(page)).wrap).toBeUndefined()
+
+  // In front of the text and behind it, just where it was drawn.
+  await lay(page, 'In front of the text')
+  await expect.poll(() => picture(page)).toMatchObject({ page: expect.any(String), caption: 'The bay' })
+  expect(await kids(page)).not.toContain('pic')
+  const free = await box(page, '.nw-image-pic')
+  for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(free[side] - drawn[side]), side).toBeLessThan(1.5)
+  const middle = { x: free.x + 40, y: free.y + free.height / 2 }
+  expect(await over(page, middle.x, middle.y)).toEqual(['picture', 'words'])
+  await lay(page, 'Behind the text')
+  await expect.poll(() => picture(page)).toMatchObject({ behind: true })
+  expect(await over(page, middle.x, middle.y)).toEqual(['words', 'picture'])
+  await lay(page, 'Text on its left')
+  await expect.poll(() => picture(page)).toMatchObject({ wrap: 'right', width: 500, caption: 'The bay' })
+  expect(await kids(page)).toEqual(['b0', 'pic', 'b2', 'b3'])
+
+  // Each was one step.
+  for (const was of [{ behind: true }, { page: expect.any(String) }, { width: 500 }, { wrap: 'right' }, { wrap: 'left' }, { width: 500 }]) {
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => picture(page)).toMatchObject(was)
+  }
+  expect(await kids(page)).toEqual(['b0', 'pic', 'b2', 'b3'])
+  expect((await picture(page)).wrap).toBeUndefined()
+})
+
+test('a picture behind the text: a click on the words types, Select chooses it and drags it, and it prints behind them', async ({ page }) => {
+  await start(page, ['Above', 'picture', WORDS.repeat(12)], { width: 500 })
+  await page.locator('.nw-image-pic img').click()
+  await lay(page, 'Behind the text')
+  const pic = await box(page, '.nw-image-pic')
+  const on = { x: pic.x + 60, y: pic.y + pic.height / 2 }
+  await page.mouse.click(on.x, on.y)
+  await page.keyboard.type('typed')
+  await expect.poll(() => page.evaluate(() => (window.__shellnote!.doc.block.get('b2') as unknown as { md: string }).md)).toContain('typed')
+  await expect(page.getByRole('button', { name: 'Picture layout' })).toHaveCount(0)
+
+  // Select takes the picture through the words, and moves it once it is chosen.
+  await page.evaluate(() => window.__shellnote!.store.setTool('select'))
+  await page.mouse.click(on.x, on.y)
+  await expect(page.locator('.nw-picture[data-selected]')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Picture layout' })).toBeVisible()
+  const { x, y } = await picture(page)
+  await drag(page, on, { x: 0, y: 60 })
+  await expect.poll(async () => (await picture(page)).y! - y!).toBeGreaterThan(1000)
+  expect((await picture(page)).x).toBe(x)
+  // Where no text lies over it, a click with Type chooses it too.
+  await page.evaluate(() => {
+    const { store } = window.__shellnote!
+    store.setTool('type')
+    store.select({ blocks: [] }, 'objects')
+    store.apply([{ op: 'move', id: 'pic', to: { page: store.doc.pages[0]!, x: 3000, y: 19000 } }])
+  })
+  await page.locator('.nw-image-pic img').click()
+  await expect(page.locator('.nw-picture[data-selected]')).toHaveCount(1)
+  await page.evaluate(() => {
+    const { store } = window.__shellnote!
+    store.apply([{ op: 'move', id: 'pic', to: { page: store.doc.pages[0]!, x: 3000, y: 4000 } }])
+  })
+  await print(page)
+  const printed = await box(page, '.nw-print .nw-image-pic')
+  await page.locator('.nw-print').evaluate((el) => (el.style.pointerEvents = 'auto'))
+  expect(await over(page, printed.x + 60, printed.y + printed.height / 2)).toEqual(['words', 'picture'])
+})
+
+test('a picture on the second page of a text goes behind it there, over the paper, and back into the text at its height', async ({ page }) => {
+  await start(page, [...Array.from({ length: 9 }, () => WORDS.repeat(7)), 'picture', WORDS.repeat(6)], { width: 400 })
+  await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.pages.length)).toBe(2)
+  await page.locator('.nw-image-pic img').click()
+  await lay(page, 'Behind the text')
+  const second = await page.evaluate(() => window.__shellnote!.doc.pages[1])
+  await expect.poll(() => picture(page)).toMatchObject({ page: second, behind: true })
+  const pic = await box(page, '.nw-image-pic')
+  expect(await over(page, pic.x + 60, pic.y + pic.height / 2)).toEqual(['words', 'picture'])
+  // Over the paper: the picture's own colour shows between the lines.
+  const shown = await page.evaluate(([x, y]) => document.elementsFromPoint(x!, y!).findIndex((el) => el.closest('.nw-image')) < document.elementsFromPoint(x!, y!).findIndex((el) => el.closest('.nw-paper')), [pic.x + 60, pic.y + pic.height / 2])
+  expect(shown).toBe(true)
+  await lay(page, 'In the text')
+  await expect.poll(() => picture(page)).toMatchObject({ width: 400 })
+  expect((await kids(page)).indexOf('pic')).toBe(9)
+})
+
+test('the only thing in its text leaves a line to type on; and on an endless sheet a picture moves with the words, or stays in its place', async ({ page }) => {
+  await start(page, ['picture'], { width: 500 }, true)
+  await page.locator('.nw-image-pic img').click()
+  await lay(page, 'Behind the text')
+  await expect(page.locator('.ProseMirror .nw-text')).toHaveCount(1)
+  await page.locator('.ProseMirror .nw-text').click()
+  // Lines typed over it run on over it, and it stays where it lies.
+  const lay0 = await box(page, '.nw-image-pic')
+  await page.keyboard.type('Over the picture')
+  for (const line of ['two', 'three', 'four']) {
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(line)
+  }
+  await expect.poll(async () => (await kids(page)).length).toBe(4)
+  await page.waitForTimeout(300)
+  expect(Math.abs((await box(page, '.nw-image-pic')).y - lay0.y)).toBeLessThan(1)
+
+  // Put over a paragraph, it goes down with it as lines are added above.
+  await page.evaluate((words) => {
+    const { store } = window.__shellnote!
+    const frame = (store.doc.block.list().find((b) => b.type === 'frame') as unknown as { id: string }).id
+    store.apply(['one', 'two', 'three'].map((id) => ({ op: 'add', block: { id, r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md: words } })) as never)
+  }, WORDS.repeat(3))
+  const three = await box(page, '[data-id="three"]')
+  const pic = await box(page, '.nw-image-pic')
+  await page.evaluate(() => window.__shellnote!.store.setTool('select'))
+  await page.mouse.click(pic.x + 50, pic.y + 50)
+  await drag(page, { x: pic.x + 50, y: pic.y + 50 }, { x: 0, y: three.y + 10 - pic.y })
+  const was = await box(page, '.nw-image-pic')
+  const above = (id: string): Promise<void> =>
+    page.evaluate(([id, words]) => {
+      const { store } = window.__shellnote!
+      const frame = (store.doc.block.list().find((b) => b.type === 'frame') as unknown as { id: string }).id
+      store.apply([{ op: 'add', block: { id, r: 0, type: 'text', parent: frame, role: 'p', indent: 0, md: words }, at: 0 }] as never)
+    }, [id, WORDS.repeat(4)] as const)
+  await above('new1')
+  await expect.poll(async () => (await box(page, '.nw-image-pic')).y - was.y).toBeGreaterThan(40)
+
+  await page.getByRole('button', { name: 'Picture layout' }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'Moves with the text', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('menuitemradio', { name: 'Stays in its place', exact: true }).click()
+  await expect.poll(async () => (await picture(page)).fixed).toBe(true)
+  const kept = await box(page, '.nw-image-pic')
+  await above('new2')
+  await expect(page.locator('[data-id="new2"]')).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(Math.abs((await box(page, '.nw-image-pic')).y - kept.y)).toBeLessThan(1)
+  await lay(page, 'Moves with the text')
+  await expect.poll(async () => (await picture(page)).fixed).toBeUndefined()
+  // Fastened again to the words it lies by now.
+  await above('new3')
+  await expect.poll(async () => (await box(page, '.nw-image-pic')).y - kept.y).toBeGreaterThan(40)
 })
