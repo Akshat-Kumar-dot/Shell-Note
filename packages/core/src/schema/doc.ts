@@ -253,7 +253,8 @@ export const NodeShape = z.enum(['box', 'round', 'pill', 'subroutine', 'cylinder
 export type NodeShape = z.infer<typeof NodeShape>
 
 /** A step's name in the code of its flowchart: A, step-1, 開始. Letters, digits and _, joined by a hyphen or a dot. */
-export const StepName = Str.max(64).regex(/^[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*$/u, { error: "A step's name in the code is letters, digits and _, which a hyphen or a dot may join: A, step-1." })
+export const MAX_STEP_NAME = 64
+export const StepName = Str.max(MAX_STEP_NAME).regex(/^[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*$/u, { error: "A step's name in the code is letters, digits and _, which a hyphen or a dot may join: A, step-1." })
 
 /** The most nodes one node points to, and the most characters a link's words hold. */
 export const MAX_LINKS = 64
