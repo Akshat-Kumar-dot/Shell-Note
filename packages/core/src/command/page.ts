@@ -10,7 +10,9 @@ import { distance } from '../ai/tier0.js'
 import type { Box } from '../ink/geometry.js'
 import { parseInline, plainText } from '../markdown/inline.js'
 import { waysOut } from '../board/lines.js'
+import { linearise } from '../linearise.js'
 import { isEndless, type Block, type Doc } from '../schema/doc.js'
+import { tieSaid } from '../tie/say.js'
 
 const ROLE: Record<string, string> = { p: 'paragraph', h1: 'heading 1', h2: 'heading 2', h3: 'heading 3', li: 'list item', oli: 'numbered item', todo: 'to-do', quote: 'quote' }
 
@@ -72,10 +74,11 @@ function whatOf(block: Block): string {
   }
 }
 
-/** One block as a line: its id, what it is, its words, its box. */
+/** One block as a line: its id, what it is, its words, what it is fastened to, its box. */
 function lineOf(block: Block, boxes: ReadonlyMap<string, Box> | undefined): string {
   const box = boxOf(block, boxes)
-  return `${block.id} · ${whatOf(block)}${box ? ` · ${boxWords(box)}` : ''}`
+  const tied = tieSaid(block)
+  return `${block.id} · ${whatOf(block)}${tied === undefined ? '' : ` · ${tied}`}${box ? ` · ${boxWords(box)}` : ''}`
 }
 
 /** The blocks placed on a page, top to bottom. */
@@ -93,8 +96,8 @@ function aboutOf(doc: Doc, page: string): string | undefined {
 }
 
 /**
- * The note's blocks, page by page, top to bottom; a frame's own blocks under it, in their order. With `only`, a page
- * number from 1, that page's alone. `boxes`: blocks' boxes as drawn.
+ * The note's blocks, page by page, in reading order: top to bottom, a frame's own blocks under it, and what is fastened
+ * to one of those under that. With `only`, a page number from 1, that page's alone. `boxes`: blocks' boxes as drawn.
  */
 export function blocksList(doc: Doc, only?: number, boxes?: ReadonlyMap<string, Box>): string {
   if (only !== undefined && (only < 1 || only > doc.pages.length)) throw new Error(`The note has ${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'}: no page ${only}.`)
@@ -104,16 +107,9 @@ export function blocksList(doc: Doc, only?: number, boxes?: ReadonlyMap<string, 
     const about = aboutOf(doc, page)
     const size = doc.page[page]
     out.push(`page ${index + 1} (${page})${size ? (isEndless(size) ? ' · endless' : ` · ${mm(size.w)} × ${mm(size.h)} mm`) : ''}${about ? ` · about "${about}"` : ''}`)
-    const placed = placedOn(doc, page)
-    if (placed.length === 0) out.push('  empty')
-    for (const block of placed) {
-      out.push(`  ${lineOf(block, boxes)}`)
-      if (block.type !== 'frame') continue
-      for (const kid of block.kids) {
-        const child = doc.block.get(kid)
-        if (child) out.push(`    ${lineOf(child, boxes)}`)
-      }
-    }
+    const items = linearise(doc, { page })
+    if (items.length === 0) out.push('  empty')
+    for (const { block, level } of items) out.push(`${'  '.repeat(level + 1)}${lineOf(block, boxes)}`)
   })
   return out.join('\n')
 }
@@ -195,6 +191,8 @@ export function blockDetail(doc: Doc, written: string, boxes?: ReadonlyMap<strin
     const parent = doc.block.get(block.parent)
     if (parent?.type === 'frame') where.push(`in frame ${parent.id}, block ${parent.kids.indexOf(block.id) + 1} of ${parent.kids.length}`)
   }
+  const tied = tieSaid(block, true)
+  if (tied !== undefined) where.push(tied)
   const box = boxOf(block, boxes)
   where.push(box ? boxWords(box) : 'not drawn now, so no box')
   return `${block.id} · ${whatOf(block)}\n${where.join(' · ')} · last changed at change ${block.r}\n${JSON.stringify(block)}`

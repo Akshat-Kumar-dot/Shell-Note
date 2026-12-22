@@ -18,6 +18,7 @@ import { ALIGNS, FONTS, INTO, ACTIONS, KINDS, SIZES, type OpSet, type Scope, typ
 import { Color, NodeShape } from '../schema/doc.js'
 import type { Selection, WordRange } from '../select/selection.js'
 import { boxPlace, type Aliases } from './alias.js'
+import { tieSaid } from '../tie/say.js'
 import { stepLine } from './board.js'
 import { RULEBOOK } from './rulebook.generated.js'
 
@@ -171,7 +172,10 @@ export function userPrompt(input: CallInput): string {
   /** A block as the model reads it: on a board, a step with the steps it links to, by their aliases. */
   const line = (id: string, max: number): string => {
     const block = doc.block.get(id)!
-    return board && block.type === 'node' ? stepLine(block, aliases.alias, max) : blockLine(block, max)
+    if (board && block.type === 'node') return stepLine(block, aliases.alias, max)
+    // What a picture or handwriting is fastened to, on an endless sheet: a circle, and the word in it.
+    const tied = tieSaid(block)?.replace(/ it$/u, ' the text above it')
+    return `${blockLine(block, max)}${tied === undefined ? '' : `, ${tied}`}`
   }
 
   if (aliases.selected.length > 0) {

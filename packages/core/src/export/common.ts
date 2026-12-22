@@ -81,19 +81,24 @@ export function captionBlock(md: string): TextBlock {
 /** The blocks to export, in reading order, without frames, numbered by listNumbering. */
 export function blocksInOrder(doc: Doc): Placed[] {
   const out: Placed[] = []
-  const numbering = listNumbering()
-  let run = 0
+  // Each frame numbers its own lists: what is fastened to an item and read after it, a text box even, does not end them.
+  const columns = new Map<Id, { numbering: ReturnType<typeof listNumbering>; run: number }>()
   let runs = 0
-  for (const { block, depth } of linearise(doc)) {
-    if (depth === 0) numbering.reset()
+  for (const { block } of linearise(doc)) {
     if (block.type === 'frame') continue
-    const mark = numbering.next(block)
+    if (!('parent' in block)) {
+      out.push({ block, level: 0, number: 0, run: 0 })
+      continue
+    }
+    let column = columns.get(block.parent)
+    if (!column) columns.set(block.parent, (column = { numbering: listNumbering(), run: 0 }))
+    const mark = column.numbering.next(block)
     if (mark.kind === '') {
       out.push({ block, level: 0, number: 0, run: 0 })
       continue
     }
-    if (mark.starts) run = ++runs
-    out.push({ block, level: mark.level, number: mark.number, run })
+    if (mark.starts) column.run = ++runs
+    out.push({ block, level: mark.level, number: mark.number, run: column.run })
   }
   return out
 }

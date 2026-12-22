@@ -8,6 +8,7 @@
 import { pipeTable } from './markdown/table.js'
 import { waysOut } from './board/lines.js'
 import type { Block, Doc, Id } from './schema/doc.js'
+import { tieSaid } from './tie/say.js'
 import { ValidationError } from './validate/errors.js'
 
 /** A block's own content, as `rewrite` takes it. Empty for a frame, which has none of its own. */
@@ -84,7 +85,9 @@ export function readBlocks(doc: Doc, ids: readonly Id[]): string {
       const block = doc.block.has(id) ? doc.block.get(id) : undefined
       if (!block) throw new ValidationError('unknown_id', `There is no block ${JSON.stringify(String(id).slice(0, 80))} in this note. Use a block id that the outline of this note gives.`, { got: id })
       const content = blockContent(block)
-      return content === '' ? `${block.id} ${about(block)}` : `${block.id} ${about(block)}\n${content}`
+      const tied = tieSaid(block, true)
+      const first = `${block.id} ${about(block)}${tied === undefined ? '' : `, ${tied}`}`
+      return content === '' ? first : `${first}\n${content}`
     })
     .join('\n\n')
 }

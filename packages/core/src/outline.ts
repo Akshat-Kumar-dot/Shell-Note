@@ -5,6 +5,7 @@ import { linearise, type Item } from './linearise.js'
 import { parseInline, plainText } from './markdown/inline.js'
 import { waysOut } from './board/lines.js'
 import { isEndless, type Block, type Doc, type Id } from './schema/doc.js'
+import { tieSaid } from './tie/say.js'
 
 export interface OutlineOptions {
   /** Only this page. */
@@ -21,6 +22,7 @@ export interface OutlineOptions {
  *   f1 frame
  *     t1 h2 Newton's laws
  *     t2 p An object at rest stays at rest unless a force acts on it.
+ *       k1 ink (1 stroke) over "force"
  */
 export function outline(doc: Doc, options: OutlineOptions = {}): string {
   const words = options.words ?? 12
@@ -40,8 +42,8 @@ export function outline(doc: Doc, options: OutlineOptions = {}): string {
 
 /** One outline line for a block. */
 export function line(item: Item, words = 12): string {
-  const indent = item.depth === 1 ? '  ' : ''
-  return `${indent}${item.block.id} ${describe(item.block, words)}`
+  const tied = tieSaid(item.block)
+  return `${'  '.repeat(item.level)}${item.block.id} ${describe(item.block, words)}${tied === undefined ? '' : ` ${tied}`}`
 }
 
 function describe(block: Block, words: number): string {
