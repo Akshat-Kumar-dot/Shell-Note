@@ -56,6 +56,8 @@ export const KEYS: readonly KeyGroup[] = [
       { keys: `${REDO_KEY} or Ctrl+Shift+Z`, does: 'Redo', command: 'edit.redo' },
       { keys: 'Ctrl+S', does: 'Save the note to its file', command: 'file.save' },
       { keys: 'Ctrl+Shift+S', does: 'Save the note to a new file', command: 'file.saveAs' },
+      { keys: 'Ctrl+F', does: 'Find in the note', command: 'note.find' },
+      { keys: 'Ctrl+H', does: 'Find and replace in the note' },
       { keys: 'Ctrl+K', does: 'The AI box, on what is chosen', command: 'ai.open' },
       { keys: 'Ctrl+Shift+Space', does: 'Show or hide the video' },
       { keys: 'Ctrl+mouse wheel', does: 'Zoom in or out' },

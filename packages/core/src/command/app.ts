@@ -169,6 +169,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { on: false },
   },
   {
+    name: 'note.find',
+    does: 'Find words in the open note: a small bar with every place they stand lit in the note, and the ways to the next and the one before (Ctrl+F). To search every note, library.findWords',
+    says: ['find a word in this note', 'find words in the open note', 'open the find bar', 'find and replace'],
+    input: inputs([], ['text']),
+    example: { text: 'photosynthesis' },
+  },
+  {
     name: 'note.print',
     does: 'Print the open note, or save it as a PDF from the print window: each page on its own sheet, at its real size, on white paper',
     says: ['print the note', 'print this note', 'save the note as a pdf', 'export the note as pdf', 'make a pdf of the note'],

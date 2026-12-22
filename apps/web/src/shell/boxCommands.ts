@@ -119,6 +119,7 @@ export const BOX: Readonly<Record<string, BoxLine | readonly BoxLine[]>> = {
   'note.endless': { title: 'Note: one endless sheet, or pages as it prints', icon: InfinityIcon },
   'note.across': { title: 'Note: endless every way, or as wide as its paper', icon: StretchHorizontal },
   'note.cover': { title: 'Note: a cover picture', icon: ImagePlus },
+  'note.find': { title: 'Find in this note', icon: Search },
   'note.print': { title: 'Print, or save as PDF', icon: Printer },
   'folder.new': { title: 'New folder', icon: FolderPlus },
   'file.save': { title: 'Save to its file', icon: Save },

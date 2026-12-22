@@ -1025,3 +1025,99 @@
 .sh-menu-grid {
   padding: 0 8px 8px;
 }
+
+/* ----- find in the note: a small bar at its top right (find/FindBar.tsx) ----- */
+.nw-find {
+  --sh-size: 28px;
+  position: absolute;
+  z-index: 12;
+  top: 10px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 392px;
+  max-width: calc(100% - 32px);
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--sh-surface);
+  box-shadow:
+    0 0 0 1px var(--sh-line),
+    var(--sh-shadow);
+  color: var(--ui-text);
+  font: 13px/1.4 var(--ui-font);
+}
+.nw-find-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nw-find input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--sh-hover);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.nw-find input:focus-visible {
+  box-shadow: 0 0 0 1px var(--sh-line-2);
+}
+/* The second line's box stands under the first's. */
+.nw-find-line + .nw-find-line input {
+  margin-left: 30px;
+}
+.nw-find .sh-b {
+  min-width: 28px;
+  padding: 0 5px;
+}
+.nw-find .sh-b.sh-word {
+  padding: 0 10px;
+}
+.nw-find .sh-b[aria-label='Replace'] svg {
+  transition: transform 0.12s;
+}
+.nw-find .sh-b[aria-label='Replace'][aria-expanded='true'] {
+  background: none;
+  color: var(--sh-text-2);
+}
+.nw-find .sh-b[aria-label='Replace'][aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.nw-find-count {
+  flex: none;
+  min-width: 52px;
+  padding: 0 4px;
+  color: var(--ui-text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.nw-find-count[data-none] {
+  color: var(--ui-danger);
+}
+@media (width < 560px) {
+  .nw-find {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    max-width: none;
+  }
+}
+/* The places found, on the paper: a highlight of the browser's own, never on paper that prints. */
+@media screen {
+  ::highlight(nw-found) {
+    background-color: rgb(255 205 40 / 0.45);
+  }
+  ::highlight(nw-found-now) {
+    background-color: rgb(255 140 20 / 0.8);
+  }
+}

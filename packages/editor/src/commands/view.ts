@@ -1,10 +1,11 @@
 // The view, the panels and choosing blocks, as commands (app control, step
 // 3a): each does what its button did, and the buttons now call them.
-import { blockDetail, blockOf, blocksList, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
+import { blockDetail, blockOf, blocksList, findIn, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
 import { deskOf } from '../desks.js'
 import { setSmartPunctuation } from '../frame/punctuation.js'
+import { openFind } from '../find/finding.js'
 import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
 import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
@@ -115,6 +116,13 @@ export function defineView(commands: Commands): void {
     return `${label} is in ${name}, ${now.indexOf(which) + 1} of ${now.length}`
   })
   // Kept on this device, as the rest of Customise: no note need be open.
+  commands.define('note.find', ['note', 'workspace'], ({ text }, { note }) => {
+    const words = text as string | undefined
+    openFind(note.store, words === undefined ? {} : { words })
+    if (words === undefined) return 'the find bar is open: type what to find in the note'
+    const places = findIn(note.store.doc, words).length
+    return places === 0 ? `the find bar is open: nothing in this note reads "${words}"` : `the find bar is open: ${places === 1 ? 'one place reads' : `${places} places read`} "${words}", the first in sight; Enter goes to the next`
+  })
   commands.define('settings.punctuation', [], ({ on }) => {
     setSmartPunctuation(on !== false)
     return on !== false ? 'quotes, dashes and dots typed plain become the printed ones' : 'quotes, dashes and dots stay as they are typed'

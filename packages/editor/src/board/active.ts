@@ -10,8 +10,8 @@ export interface BoardScreen {
   middle(): { x: number; y: number }
   /** What the view shows, on the board: an area drawn with nothing chosen goes round it. */
   view(): { x: number; y: number; w: number; h: number } | undefined
-  /** Bring a block of the board to the middle of the view, at the zoom it is. */
-  show(id: Id): void
+  /** Bring a block of the board to the middle of the view, at the zoom it is; `read`, near enough for its words to be drawn. */
+  show(id: Id, read?: boolean): void
 }
 
 let shown: BoardScreen | undefined

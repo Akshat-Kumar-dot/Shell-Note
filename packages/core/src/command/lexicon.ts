@@ -254,6 +254,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'note.across': ['endless across', 'sideways', 'grow sideways', 'grows sideways', 'grow to the right', 'grow to the left', 'every way', 'endless every way', 'wide sheet', 'as wide as the paper', 'paper width', 'sheet width'],
   'page.size': ['size', 'page size', 'paper size', 'portrait', 'upright'],
   'note.cover': ['cover', 'cover picture', 'cover image', 'thumbnail'],
+  'note.find': ['find in this note', 'find here', 'find on this page', 'find and replace', 'find bar', 'find box'],
   'note.print': ['print', 'printer', 'pdf', 'export', 'print out', 'printout'],
   'settings.keepStorage': ['keep', 'protect', 'persist', 'save permanently', 'preserve', 'stop clearing', 'never clear', 'guard', 'secure', 'keep safe', 'hold on to', 'stop deleting', 'make permanent'],
   'settings.pen': [...PICK, 'turn', 'adjust', 'configure', 'toggle', 'enable', 'disable', 'turn on', 'turn off', 'allow', 'stop'],

@@ -7,9 +7,9 @@
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
 import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
-import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, MenuItem, oneSheet, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
+import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, Find, MenuItem, oneSheet, openFind, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
-import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { assistantLog, withAssistants } from './ai/assistants.js'
@@ -687,14 +687,23 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     [mode === 'checking', active],
   )
 
-  // Ctrl+S saves (with Shift: to a new file), and Ctrl+O opens; ⌘ on a Mac.
+  // Ctrl+S saves (with Shift: to a new file), Ctrl+O opens, Ctrl+F finds in the note and Ctrl+H replaces; ⌘ on a Mac,
+  // where ⌘H is the system's, and ⌥⌘F replaces.
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent): void => {
       // A key the text or a Select box has already used is theirs.
-      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey)) return
+      if (event.metaKey && event.altKey && event.code === 'KeyF') {
+        event.preventDefault()
+        openFind(store, { replace: true })
+      }
+      if (event.altKey) return
       const key = event.key.toLowerCase()
-      if (key === 's') {
+      if ((key === 'f' || (key === 'h' && event.ctrlKey)) && !event.shiftKey) {
+        event.preventDefault()
+        openFind(store, { replace: key === 'h' })
+      } else if (key === 's') {
         event.preventDefault()
         commands.press(event.shiftKey ? 'file.saveAs' : 'file.save')
       } else if (key === 'o' && !event.shiftKey) {
@@ -704,7 +713,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active])
+  }, [active, store])
 
   // The side panel's Output: the latest answer over the AI log.
   // Made again only when an answer or the log changes, not with each key typed.
@@ -838,6 +847,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   return (
     <>
       {places.area ? createPortal(shownPages, places.area) : null}
+      {places.area ? createPortal(<Find store={store} editable={editing} />, places.area) : null}
       {places.notice && noticeBar ? createPortal(noticeBar, places.notice) : null}
       {active && places.status ? createPortal(statusLine, places.status) : null}
       {active && end
@@ -883,6 +893,18 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
                       ) : null
                     }
                   >
+                    <MenuItem
+                      label="Find in this note"
+                      command="note.find"
+                      onChoose={() => {
+                        close()
+                        commands.tap('note.find')
+                      }}
+                    >
+                      <Search size={18} aria-hidden />
+                      Find in this note
+                      <kbd>Ctrl+F</kbd>
+                    </MenuItem>
                     <MenuItem
                       label="Save"
                       title={`${status.text}. Save the note to a .shellnote file, the copy that lasts. ${keptWords}`}

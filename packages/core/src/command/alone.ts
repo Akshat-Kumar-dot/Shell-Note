@@ -18,6 +18,7 @@ export const ALONE: ReadonlySet<string> = new Set([
   'video.show', 'video.hide', 'video.play', 'video.pause', 'video.times',
   'output.answers', 'output.made',
   'timer.start', 'timer.pause', 'timer.stop',
+  'note.find',
   'settings.open', 'settings.theme', 'settings.accent', 'settings.paper', 'settings.punctuation',
   'ai.open', 'ai.close',
 ])

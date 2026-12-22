@@ -350,12 +350,14 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         const [a, b] = [toBoard(now, 0, 0), toBoard(now, w, h)]
         return { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) }
       },
-      show: (id) => {
+      show: (id, read) => {
         const block = ownerOf(docRef.current, id)
         const now = cameraRef.current
         if (!block || !now) return
         const box = boxOf(block)
-        setCamera(centredOn({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, sizeRef.current.w, sizeRef.current.h, now.zoom))
+        // Words drawn as bars, far out, are drawn as words again from here.
+        const zoom = read && now.zoom * STEP_LETTER * PX_PER_MM < 2 * FAR_PX ? (2 * FAR_PX) / (STEP_LETTER * PX_PER_MM) : now.zoom
+        setCamera(centredOn({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, sizeRef.current.w, sizeRef.current.h, zoom))
       },
     })
     return () => onScreen(undefined)
