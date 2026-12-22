@@ -72,7 +72,7 @@ function wordLines(el: HTMLElement, range: Range): Span[] {
 }
 
 /** A block's lines, in the browser's pixels. */
-function blockLines(el: HTMLElement, range: Range): Span[] {
+export function blockLines(el: HTMLElement, range: Range): Span[] {
   if (el.classList.contains('nw-text')) return wordLines(el, range)
   const caption = el.querySelector<HTMLElement>('.nw-caption')
   const under = caption ? wordLines(caption, range) : []
