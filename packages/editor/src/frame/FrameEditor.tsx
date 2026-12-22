@@ -97,8 +97,8 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
           // Read when a picture is drawn, from the store itself: a picture just added has its URL before React has redrawn.
           assetUrl: (hash) => store.assets.url(hash),
           asset: (hash) => store.doc.asset[hash],
-          // A table's or a diagram's ⊕: a click chooses it, a drag moves it.
-          objectHandle: (id, event) => startObjectDrag(store, id, event),
+          // A table's or a diagram's ⊕, or a picture itself: a click chooses it, a drag moves it.
+          objectHandle: (id, event, clicked) => startObjectDrag(store, id, event, clicked),
           pictureLayout: (id, button) => openLayout(store, id, button),
           pushes: () => {
             const now = store.doc.block.get(frameId)

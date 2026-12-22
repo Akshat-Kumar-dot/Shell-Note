@@ -511,14 +511,14 @@ function Pages({ doc: given, zoom, onZoom, assets = NO_ASSETS, store, topSpace =
       // A block placed on the page that is already chosen, alone, moves, or resizes from a corner, as with Type.
       const placed = target.closest<HTMLElement>('[data-free]')
       if (placed?.dataset.selected !== undefined && !event.shiftKey && before.length === 1) return
-      // So does one behind the text, pressed through the words over it; and a chosen picture's corners and button are its own.
+      // So does one behind the text, pressed through the words over it, and one in a text, by itself.
       if (behind?.dataset.selected !== undefined && !event.shiftKey && before.length === 1) {
         event.preventDefault()
         event.stopPropagation()
         pressBehind(behind, event)
         return
       }
-      if (target.closest('.nw-image-pic > :is(.nw-handle, .nw-layout-button)')) return
+      if (!event.shiftKey && before.length === 1 && target.closest('.ProseMirror .nw-image[data-chosen] > .nw-image-pic')) return
       ;(document.activeElement as HTMLElement | null)?.blur?.()
       store.select({ blocks: [] }, 'objects')
       // Beside the pages, such as on the scroll bar, the press is the desk's own.

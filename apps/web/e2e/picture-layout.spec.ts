@@ -448,3 +448,95 @@ test('the only thing in its text leaves a line to type on; and on an endless she
   await above('new3')
   await expect.poll(async () => (await box(page, '.nw-image-pic')).y - kept.y).toBeGreaterThan(40)
 })
+
+const middleOf = (box: Box): { x: number; y: number } => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+
+test('a picture dragged by itself goes to another place in its text, a line showing where, and out on to bare paper', async ({ page }) => {
+  await start(page, ['One', 'picture', 'Two', 'Three', 'Four'], { width: 300, wrap: 'left' })
+  const pic = await box(page, '.nw-image-pic')
+  const from = middleOf(pic)
+  const four = await box(page, '[data-id="b4"]')
+  // Not a click: it need not be chosen first.
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 20, from.y + 20, { steps: 3 })
+  await page.mouse.move(four.x + 200, four.y + four.height - 2, { steps: 4 })
+  await expect(page.locator('.nw-drop-line')).toBeVisible()
+  await expect(page.locator('.nw-drop-picture')).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator('.nw-drop-line, .nw-drop-picture')).toHaveCount(0)
+  await expect.poll(() => kids(page)).toEqual(['b0', 'b2', 'b3', 'b4', 'pic'])
+  // As it was, and chosen.
+  expect(await picture(page)).toMatchObject({ width: 300, wrap: 'left' })
+  await expect(page.getByRole('button', { name: 'Picture layout' })).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => kids(page)).toEqual(['b0', 'pic', 'b2', 'b3', 'b4'])
+
+  // Escape gives a drag up.
+  const again = middleOf(await box(page, '.nw-image-pic'))
+  await page.mouse.move(again.x, again.y)
+  await page.mouse.down()
+  await page.mouse.move(again.x, again.y + 400, { steps: 4 })
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  expect(await kids(page)).toEqual(['b0', 'pic', 'b2', 'b3', 'b4'])
+
+  // Let go over bare paper, it stands there, where it was let go and as big as it was.
+  const was = await box(page, '.nw-image-pic')
+  await drag(page, middleOf(was), { x: 60, y: 420 })
+  await expect.poll(async () => (await picture(page)).page).toBeDefined()
+  expect(await kids(page)).toEqual(['b0', 'b2', 'b3', 'b4'])
+  const now = await box(page, '.nw-image-pic')
+  expect(Math.abs(now.x - was.x - 60) + Math.abs(now.y - was.y - 420)).toBeLessThan(3)
+  expect(Math.abs(now.width - was.width) + Math.abs(now.height - was.height)).toBeLessThan(3)
+  expect((await picture(page)).wrap).toBeUndefined()
+
+  // And back into the text by its handle, as wide as it was; dragged by itself, it only moves on the page.
+  await drag(page, middleOf(now), { x: 0, y: -40 })
+  await expect.poll(async () => (await box(page, '.nw-image-pic')).y - now.y).toBeLessThan(-30)
+  expect((await picture(page)).page).toBeDefined()
+  const grip = middleOf(await box(page, '.nw-picture > .nw-object-handle'))
+  const two = await box(page, '[data-id="b2"]')
+  await drag(page, grip, { x: two.x + 80 - grip.x, y: two.y + 2 - grip.y })
+  await expect.poll(() => kids(page)).toEqual(['b0', 'pic', 'b2', 'b3', 'b4'])
+  const width = (await picture(page)).width!
+  expect(Math.abs(width - 300)).toBeLessThan(4)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await picture(page)).page).toBeDefined()
+})
+
+test('a click on a picture still chooses it, keys then act on it, and a picture all alone leaves a line to type on', async ({ page }) => {
+  await start(page, ['picture'], { width: 300 })
+  const pic = await box(page, '.nw-image-pic')
+  await page.mouse.click(middleOf(pic).x, middleOf(pic).y)
+  await expect(page.locator('.nw-image.ProseMirror-selectednode')).toHaveCount(1)
+  await drag(page, middleOf(pic), { x: 0, y: 500 })
+  await expect.poll(async () => (await picture(page)).page).toBeDefined()
+  await expect(page.locator('.ProseMirror .nw-text')).toHaveCount(1)
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => kids(page)).toEqual(['pic'])
+  await page.locator('.nw-image-pic img').click()
+  await page.keyboard.press('Delete')
+  await expect.poll(() => picture(page)).toBeUndefined()
+})
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true })
+  test('a picture is chosen with a tap, and moves with a drag only then', async ({ page }) => {
+    await start(page, ['One', 'picture', 'Two', 'Three'], { width: 300 })
+    const at = middleOf(await box(page, '.nw-image-pic'))
+    const cdp = await page.context().newCDPSession(page)
+    const swipe = async (by: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+      for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y + (by * i) / 6 }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await swipe(130)
+    expect(await kids(page)).toEqual(['b0', 'pic', 'b2', 'b3'])
+    await page.evaluate(() => (document.querySelector('.nw-desk')!.scrollTop = 0))
+    await page.touchscreen.tap(at.x, at.y)
+    await expect(page.getByRole('button', { name: 'Picture layout' })).toBeVisible()
+    await swipe((await box(page, '[data-id="b3"]')).y + 14 - at.y)
+    await expect.poll(() => kids(page)).toEqual(['b0', 'b2', 'b3', 'pic'])
+  })
+})

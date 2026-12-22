@@ -1154,7 +1154,8 @@ body > div[id^='dnw-diagram-'] {
 .nw-table[data-editing] .nw-table-handle,
 .nw-table[data-chosen] .nw-table-handle,
 .nw-diagram:hover .nw-object-handle,
-.nw-diagram[data-chosen] .nw-object-handle {
+.nw-diagram[data-chosen] .nw-object-handle,
+.nw-picture > .nw-object-handle {
   display: flex;
 }
 .nw-table:hover .nw-table-corner,
@@ -1285,6 +1286,21 @@ body[data-dragging] * {
   pointer-events: none;
   transform: translateY(-50%);
 }
+/* A picture being dragged: seen under the pointer, and faint where it was. */
+.nw-drop-picture {
+  position: fixed;
+  z-index: 999;
+  background: rgb(31 95 191 / 0.2);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.nw-image-pic[data-dragging] {
+  opacity: 0.4;
+}
+/* A finger's drag moves a picture in a text once it is chosen; until then it scrolls. */
+.ProseMirror .nw-image:is(.ProseMirror-selectednode, [data-chosen]) > .nw-image-pic {
+  touch-action: none;
+}
 .nw-image-missing {
   display: flex;
   align-items: center;
@@ -1332,7 +1348,7 @@ body[data-dragging] * {
   z-index: -1;
   pointer-events: auto;
 }
-.nw-free[data-behind] > :is(.nw-handle, .nw-layout-button) {
+.nw-free[data-behind] > :is(.nw-handle, .nw-layout-button, .nw-object-handle) {
   z-index: 2;
   pointer-events: auto;
 }

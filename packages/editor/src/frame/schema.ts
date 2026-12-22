@@ -35,8 +35,8 @@ export interface FrameOptions {
   assetUrl: (hash: string) => string | undefined
   /** An image asset's metadata, for the picture's size before it loads. */
   asset: (hash: string) => Asset | undefined
-  /** A press on a table's or a diagram's ⊕ handle, with its id: a click chooses it, a drag moves it (objectDrag.ts). */
-  objectHandle?: (id: string, event: PointerEvent) => void
+  /** A press on a table's or a diagram's ⊕ handle, or on a picture, with its id: a click chooses it, or does what `clicked` does; a drag moves it (objectDrag.ts). */
+  objectHandle?: (id: string, event: PointerEvent, clicked?: () => void) => void
   /** A press on the layout button of a chosen picture, with the picture's id and the button (pictureLayout.ts). */
   pictureLayout?: (id: string, button: HTMLElement) => void
   /** Where a browser with no rows of its own pushes a text on to the next page, and how far (pushed.ts). */
@@ -176,7 +176,7 @@ const DiagramBlock = Node.create<Pick<FrameOptions, 'objectHandle'>>({
  * picture, with the same marks as any line. Isolating, so Backspace and
  * Delete never merge a caption with the text around it.
  */
-const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset' | 'pictureLayout'>>({
+const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset' | 'pictureLayout' | 'objectHandle'>>({
   name: 'imageBlock',
   group: 'block',
   content: 'inline*',
@@ -855,7 +855,7 @@ export function frameExtensions(options: FrameOptions): AnyExtension[] {
     MathInline,
     MathBlock,
     DiagramBlock.configure(options.objectHandle ? { objectHandle: options.objectHandle } : {}),
-    ImageBlock.configure({ assetUrl: options.assetUrl, asset: options.asset, ...(options.pictureLayout ? { pictureLayout: options.pictureLayout } : {}) }),
+    ImageBlock.configure({ assetUrl: options.assetUrl, asset: options.asset, ...(options.pictureLayout ? { pictureLayout: options.pictureLayout } : {}), ...(options.objectHandle ? { objectHandle: options.objectHandle } : {}) }),
     TableBlock,
     Table.configure(options.objectHandle ? { objectHandle: options.objectHandle } : {}),
     TableRow,

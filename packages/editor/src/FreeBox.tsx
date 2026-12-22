@@ -6,14 +6,16 @@
 // shape, and a picture takes a caption, which Enter goes to. The page shows a
 // drag as it happens, and core hears of it once, when the button is let go,
 // so each move or resize is one undo step. A picture chosen alone has a button for how it lies: in the text, beside
-// it, behind it or in front of it.
+// it, behind it or in front of it; and the ⊕ a table has, which drags it into a text.
 import { sized } from '@shellnote/core'
 import type { Doc, FreeBlock, Op } from '@shellnote/core'
+import { Move } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
 import { ImageView, PlacedView, type AssetUrls } from './blocks.js'
 import { CORNERS, moveBox, resizeBox, type Box, type Corner } from './drag.js'
 import { CaptionEditor } from './frame/CaptionEditor.js'
 import { mm, shownSize } from './geometry.js'
+import { startObjectDrag } from './objectDrag.js'
 import { LayoutButton } from './PictureLayoutMenu.js'
 import { removeChosen, toggleChosen } from './selection.js'
 import type { EditorStore } from './store.js'
@@ -174,6 +176,11 @@ export function FreeBox({ block, doc, store, urls }: { block: Placed; doc: Doc; 
         ? CORNERS.map((corner) => <span key={corner} className="nw-handle" data-corner={corner} aria-hidden="true" onPointerDown={(event) => begin(event, corner)} />)
         : null}
       {picture && alone && !live ? <LayoutButton store={store} picture={picture} /> : null}
+      {picture && alone && !live ? (
+        <span className="nw-object-handle" title="Drag into the text" aria-hidden="true" onPointerDown={(event) => (event.stopPropagation(), startObjectDrag(store, block.id, event.nativeEvent))}>
+          <Move size={16} />
+        </span>
+      ) : null}
     </div>
   )
 }

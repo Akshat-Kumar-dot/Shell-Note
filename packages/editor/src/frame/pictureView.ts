@@ -1,7 +1,7 @@
 // A picture in a frame's text, as Word shows one: as wide as it was made, on a line of its own or at one side with the
 // words beside it (file format version 10), its caption typed under it. Chosen, it has a handle at each corner: a drag
-// makes it wider or narrower, its shape kept, shown at once and handed to the editor on release, one undo step; and a
-// button for how it lies, in the text, beside it, behind it or in front of it (pictureLayout.ts).
+// makes it wider or narrower, its shape kept, shown at once and handed to the editor on release, one undo step. Dragged
+// by itself, it goes to another place in the text, or out of it (objectDrag.ts). And, chosen, it has a button for how it lies, in the text, beside it, behind it or in front of it (pictureLayout.ts).
 import { MIN_PICTURE, SHARE_TOTAL, type Asset } from '@shellnote/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -26,11 +26,12 @@ export function draggedWidth(share: number, corner: Corner, dx: number, dy: numb
   return Math.round(Math.min(wrap === null ? SHARE_TOTAL : MOST_BESIDE, Math.max(MIN_PICTURE, share + by)))
 }
 
-/** What a picture's view reads: its picture's bytes and size, and where a press on its layout button goes. */
+/** What a picture's view reads: its picture's bytes and size, and where a press on it and on its layout button goes. */
 interface PictureOptions {
   assetUrl: (hash: string) => string | undefined
   asset: (hash: string) => Asset | undefined
   pictureLayout?: ((id: string, button: HTMLElement) => void) | undefined
+  objectHandle?: ((id: string, event: PointerEvent, clicked?: () => void) => void) | undefined
 }
 
 export class PictureView implements NodeView {
@@ -65,6 +66,7 @@ export class PictureView implements NodeView {
       this.#picture.append(handle)
     }
     this.#addButton()
+    this.#picture.addEventListener('pointerdown', (event) => this.#press(event))
     this.dom.append(this.#picture, this.contentDOM)
     this.#draw()
   }
@@ -122,6 +124,20 @@ export class PictureView implements NodeView {
     this.dom.style.width = size.figure?.width ?? ''
     this.#picture.style.width = size.picture.width
     this.#picture.style.aspectRatio = size.picture.aspectRatio ?? ''
+  }
+
+  /** A press on the picture itself: a click chooses it, a drag moves it. A finger's drag scrolls, until the picture is chosen. */
+  #press(event: PointerEvent): void {
+    const { objectHandle } = this.#assets
+    const id = this.#node.attrs.id as string | null
+    if (!objectHandle || !id || !this.#view.editable || event.button !== 0 || event.shiftKey || this.stopEvent(event)) return
+    if (event.pointerType === 'touch' && !this.dom.matches('.ProseMirror-selectednode, [data-chosen]')) return
+    objectHandle(id, event, () => {
+      const pos = this.#getPos()
+      if (pos === undefined) return
+      this.#view.dispatch(this.#view.state.tr.setSelection(NodeSelection.create(this.#view.state.doc, pos)))
+      this.#view.focus()
+    })
   }
 
   /** The button in the picture's corner, shown while it is chosen. */
