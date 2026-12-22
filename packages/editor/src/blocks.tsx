@@ -7,7 +7,7 @@ import { isLong, listNumbering, parseInline, type AnyColor, type Block, type Chi
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { colourProps, isColourCode } from './colours.js'
 import { drawDiagram } from './diagram.js'
-import { inFrameSize, mm, shownSize } from './geometry.js'
+import { inText, mm, shownSize } from './geometry.js'
 import { lookOf, strokeRuns, strokeSignature } from './ink/render.js'
 import { safeHref } from './links.js'
 import { listMarker } from './markers.js'
@@ -189,17 +189,18 @@ export function DiagramView({ block }: { block: Extract<Block, { type: 'diagram'
 }
 
 /**
- * A picture and its caption. In a frame's text, the picture has its own size
- * up to the frame's width; placed on the page, it fills its box and the
+ * A picture and its caption. In a frame's text, the picture has the width it
+ * was given, or its own size up to the frame's width, on a line of its own or
+ * at one side with the words beside it; placed on the page, it fills its box and the
  * caption hangs below. `caption` replaces the read-only caption, such as with
  * an editor for it.
  */
 export function ImageView({ block, doc, assets, caption }: { block: Extract<Block, { type: 'image' }>; doc: Doc; assets: AssetUrls; caption?: ReactNode }) {
   const url = assets[block.asset]
-  const size = 'parent' in block ? inFrameSize(doc.asset[block.asset]) : undefined
+  const size = 'parent' in block ? inText(block, doc.asset[block.asset]) : undefined
   return (
-    <figure className="nw-image" data-id={block.id}>
-      <div className="nw-image-pic" style={size}>
+    <figure className="nw-image" data-id={block.id} data-wrap={'parent' in block ? block.wrap : undefined} style={size?.figure}>
+      <div className="nw-image-pic" style={size?.picture}>
         {url ? <img src={url} alt={block.alt ?? ''} draggable={false} /> : <span className="nw-image-missing">{block.alt ?? 'Picture'}</span>}
       </div>
       {caption !== undefined ? caption : block.caption ? (

@@ -15,6 +15,7 @@ import { addColumn, addRow, TableMap } from '@tiptap/pm/tables'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { mm } from '../geometry.js'
 import { rowStart, setHeights, tallestRow } from './tableRows.js'
+import { track } from './track.js'
 
 /** The narrowest a column can be dragged to: 5% of the table. */
 export const MIN_SHARE = 50
@@ -302,7 +303,7 @@ export class TableView implements NodeView {
     const across = this.dom.getBoundingClientRect().width
     let shares = start
     this.dom.dataset.resizing = ''
-    this.#track(
+    track(
       border,
       down,
       (event) => {
@@ -324,7 +325,7 @@ export class TableView implements NodeView {
     const start = this.#size()
     let size = start
     this.dom.dataset.resizing = ''
-    this.#track(
+    track(
       handle,
       down,
       (event) => {
@@ -354,7 +355,7 @@ export class TableView implements NodeView {
     const most = tallestRow(this.dom)
     let height: number | null | undefined
     this.dom.dataset.resizing = 'row'
-    this.#track(
+    track(
       down.target as HTMLElement,
       down,
       (event) => {
@@ -386,7 +387,7 @@ export class TableView implements NodeView {
     const { width: before, left: room } = this.#size()
     let width = before
     this.dom.dataset.resizing = ''
-    this.#track(
+    track(
       corner,
       down,
       (event) => {
@@ -400,21 +401,6 @@ export class TableView implements NodeView {
         this.#view.dispatch(this.#view.state.tr.setNodeMarkup(pos, undefined, { ...this.#node.attrs, width: width === SHARE_TOTAL ? null : width }))
       },
     )
-  }
-
-  /** Follow a pointer pressed on a handle until it is let go (done) or the press is taken away (not done). */
-  #track(handle: HTMLElement, down: PointerEvent, move: (event: PointerEvent) => void, end: (done: boolean) => void): void {
-    handle.setPointerCapture(down.pointerId)
-    const onMove = (event: PointerEvent): void => move(event)
-    const finish = (event: PointerEvent): void => {
-      handle.removeEventListener('pointermove', onMove)
-      handle.removeEventListener('pointerup', finish)
-      handle.removeEventListener('pointercancel', finish)
-      end(event.type === 'pointerup')
-    }
-    handle.addEventListener('pointermove', onMove)
-    handle.addEventListener('pointerup', finish)
-    handle.addEventListener('pointercancel', finish)
   }
 
   /** Give every cell its column's new share, and the table its new width and place, in one transaction: one undo step. */

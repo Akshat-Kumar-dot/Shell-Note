@@ -191,6 +191,8 @@ const mathContent = { tex: Str, value: Str.optional() }
 const imageContent = { asset: Hash, alt: Str.optional(), caption: Str.optional() }
 /** The narrowest a picture in a text is, in thousandths of the text's width. */
 export const MIN_PICTURE = 50
+/** The most of its text's width a picture with words beside it takes when it gives no width of its own. */
+export const BESIDE_WIDTH = 400
 /**
  * A picture in a text (version 10): `width`, its width as a share of the text's, in thousandths (missing: its own size,
  * at most as wide as the text); and `wrap`, the side it stands on with the words beside it (missing: on a line of its own).

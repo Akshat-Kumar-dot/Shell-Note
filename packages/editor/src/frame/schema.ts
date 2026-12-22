@@ -1,7 +1,7 @@
 // The Tiptap schema for a frame: one node per kind of child block, marks for
 // the inline Markdown subset, and the behaviour of a note editor. It mirrors
 // core's model one to one, so the adapter only translates.
-import { listNumbering, MAX_ROW_HEIGHT, Role, SHARE_TOTAL, TableLook, type Asset, type Block } from '@shellnote/core'
+import { listNumbering, MAX_ROW_HEIGHT, MIN_PICTURE, Role, SHARE_TOTAL, TableLook, type Asset, type Block } from '@shellnote/core'
 import { Extension, InputRule, Mark, mergeAttributes, Node, type AnyExtension } from '@tiptap/core'
 import Bold from '@tiptap/extension-bold'
 import Code from '@tiptap/extension-code'
@@ -15,11 +15,12 @@ import { NodeSelection, Plugin, PluginKey, TextSelection, type Command } from '@
 import { CellSelection, goToNextCell, isInTable, selectedRect, tableEditing } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { colourAttributes, colourOf } from '../colours.js'
-import { inFrameSize, mm } from '../geometry.js'
+import { inText, mm } from '../geometry.js'
 import { safeHref } from '../links.js'
 import { listMarker } from '../markers.js'
 import { ownRows, pushedRows } from '../pushed.js'
 import { DiagramView } from './diagramView.js'
+import { PictureView } from './pictureView.js'
 import { rowBelow } from './tableRows.js'
 import { MIN_WIDTH, RowView, sharesOf, TableView } from './tableView.js'
 import { nextRole, typingExtensions } from './typing.js'
@@ -186,8 +187,14 @@ const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset'>>({
     asset: { default: '' },
     alt: { default: null },
     // How it lies in the text (version 10): its width, a share of the text's; and the side it stands on, words beside it.
-    width: { default: null, rendered: false },
-    wrap: { default: null, rendered: false },
+    width: {
+      default: null,
+      parseHTML: (el) => {
+        const width = Number(el.dataset.width)
+        return Number.isInteger(width) && width >= MIN_PICTURE && width <= SHARE_TOTAL ? width : null
+      },
+    },
+    wrap: { default: null, parseHTML: (el) => (el.dataset.wrap === 'left' || el.dataset.wrap === 'right' ? el.dataset.wrap : null) },
   }),
   parseHTML: () => [
     {
@@ -197,17 +204,20 @@ const ImageBlock = Node.create<Pick<FrameOptions, 'assetUrl' | 'asset'>>({
     },
   ],
   renderHTML({ node }) {
-    const { id, asset, alt } = node.attrs as { id: string | null; asset: string; alt: string | null }
+    const { id, asset, alt, width, wrap } = node.attrs as { id: string | null; asset: string; alt: string | null; width: number | null; wrap: 'left' | 'right' | null }
     const url = this.options.assetUrl(asset)
-    const size = inFrameSize(this.options.asset(asset))
+    const { figure, picture: size } = inText({ width, wrap }, this.options.asset(asset))
     const style = `width: ${size.width}${size.aspectRatio ? `; aspect-ratio: ${size.aspectRatio}` : ''}`
     const picture = url ? ['img', { src: url, alt: alt ?? '', draggable: 'false' }] : ['span', { class: 'nw-image-missing' }, alt ?? 'Picture']
     return [
       'figure',
-      { class: 'nw-image', 'data-asset': asset, ...(id ? { 'data-id': id } : {}) },
+      { class: 'nw-image', 'data-asset': asset, ...(id ? { 'data-id': id } : {}), ...(width ? { 'data-width': width } : {}), ...(wrap ? { 'data-wrap': wrap } : {}), ...(figure ? { style: `width: ${figure.width}` } : {}) },
       ['div', { class: 'nw-image-pic', contenteditable: 'false', style }, picture],
       ['figcaption', { class: 'nw-caption' }, 0],
     ]
+  },
+  addNodeView() {
+    return ({ node, view, getPos }) => new PictureView(node, view, getPos, this.options)
   },
 })
 

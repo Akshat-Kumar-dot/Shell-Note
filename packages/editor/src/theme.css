@@ -968,7 +968,31 @@ body > div[id^='dnw-diagram-'] {
   flex-direction: column;
   align-items: center;
 }
+/* At one side of its text, the words after it beside it; what is no words begins below it. */
+.nw-image[data-wrap] {
+  float: left;
+  clear: left;
+  margin: 0.4em 4mm 0.4em 0;
+}
+.nw-image[data-wrap='right'] {
+  float: right;
+  clear: right;
+  margin: 0.4em 0 0.4em 4mm;
+}
+.nw-frame > .ProseMirror:has(> .nw-image[data-wrap])::after {
+  display: block;
+  clear: both;
+  content: '';
+}
+:is(.nw-frame, .ProseMirror, .nw-print-kid) > :is(.nw-image:not([data-wrap]), .nw-table, .nw-math, .nw-diagram) {
+  clear: both;
+}
+/* A line with a mark or a bar at its left keeps it beside the picture, and does not run on under it. */
+.nw-image[data-wrap='left'] ~ .nw-text:is([data-role='li'], [data-role='oli'], [data-role='todo'], [data-role='quote']) {
+  display: flow-root;
+}
 .nw-image-pic {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1799,6 +1823,14 @@ div.nw-board[data-panning] * {
 .nw-frame .ProseMirror-selectednode {
   outline: 0.5mm solid rgb(31 95 191 / 0.45);
   outline-offset: 0.5mm;
+}
+/* A picture's corners, to drag for its width, while it is chosen in its text. */
+.ProseMirror .nw-image-pic > .nw-handle {
+  z-index: 2;
+  display: none;
+}
+.ProseMirror .nw-image:is(.ProseMirror-selectednode, [data-chosen]) > .nw-image-pic > .nw-handle {
+  display: block;
 }
 /* For a picture, the outline goes round the picture rather than the whole line. */
 .nw-frame .nw-image.ProseMirror-selectednode {

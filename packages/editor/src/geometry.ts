@@ -1,7 +1,7 @@
 // From document units to the screen. A page is drawn at its real size in CSS
 // millimetres and scaled as a whole for zoom, so positions inside a page need
 // no arithmetic: x = 2000 is simply left: 20mm.
-import { drawnSize, isLong, longPageOf, MARGIN, ROOM_SHARE, type Asset, type Doc, type DrawnSize, type Id, type SizedPage } from '@shellnote/core'
+import { BESIDE_WIDTH, drawnSize, isLong, longPageOf, MARGIN, ROOM_SHARE, type Asset, type Doc, type DrawnSize, type Id, type SizedPage } from '@shellnote/core'
 
 /** Document units (0.01 mm) as a CSS length. */
 export const mm = (units: number): string => `${units / 100}mm`
@@ -134,6 +134,16 @@ export function inFrameSize(asset: Asset | undefined): { width: string; aspectRa
   if (!asset?.w || !asset.h) return { width: '100%' }
   const wide = `${Math.round((asset.w * 2540) / 96) / 100}mm`
   return { width: `min(100%, ${wide}, var(--nw-most, 100000mm) * ${Math.round((asset.w / asset.h) * 10000) / 10000})`, aspectRatio: `${asset.w} / ${asset.h}` }
+}
+
+/** A picture's widths in a text (version 10): its share of it, or its own size; one with words beside it is as wide as its figure. */
+export function inText({ width, wrap }: { width?: number | null | undefined; wrap?: 'left' | 'right' | null | undefined }, asset: Asset | undefined): { figure?: { width: string }; picture: { width: string; aspectRatio?: string } } {
+  const own = inFrameSize(asset)
+  const shape = own.aspectRatio === undefined ? {} : { aspectRatio: own.aspectRatio }
+  const most = own.aspectRatio === undefined ? '' : `, var(--nw-most, 100000mm) * ${Math.round((asset!.w! / asset!.h!) * 10000) / 10000}`
+  const share = width ?? undefined
+  const across = share === undefined ? (wrap ? `min(${BESIDE_WIDTH / 10}%, ${own.width})` : own.width) : most === '' ? `${share / 10}%` : `min(${share / 10}%${most})`
+  return wrap ? { figure: { width: across }, picture: { width: '100%', ...shape } } : { picture: { width: across, ...shape } }
 }
 
 /** A frame made on bare paper is at least 50 mm wide, and its first line sits on the point. */
