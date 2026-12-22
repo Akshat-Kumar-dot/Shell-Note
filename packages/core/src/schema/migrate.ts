@@ -35,6 +35,9 @@ const MIGRATIONS: Partial<Record<number, (doc: RawDoc) => RawDoc>> = {
   // Version 9 to 10 (row heights; pictures beside, under and fixed): only new, optional fields. No version 9 note holds
   // them, so its tables and pictures are drawn as they were; and a note without them is written as version 9 or lower still.
   9: (doc) => doc,
+  // Version 10 to 11 (a step's name in the code): only a new, optional field. No version 10 note holds one, and a note
+  // without one is written as version 10 or lower still.
+  10: (doc) => doc,
 }
 
 /**

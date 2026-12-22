@@ -17,7 +17,7 @@ const pageBreak = (id: string, y: number, more: Record<string, unknown> = {}): B
 
 describe('file format version 8', () => {
   it('is the version, and opens a version 7 note unchanged but for its version, its pages kept', () => {
-    expect(SCHEMA_VERSION).toBe(10)
+    expect(SCHEMA_VERSION).toBe(11)
     expect(parseDoc({ ...asJson(PHYSICS), v: 7 })).toEqual(PHYSICS)
     expect(parseDoc({ ...asJson(BOARD), v: 7 })).toEqual(BOARD)
     expect(parseDoc({ ...asJson(MIXED), v: 7 }).pages).toEqual(['w1', 'w2', 'w3'])

@@ -19,8 +19,9 @@ import { isWellFormed } from '../util.js'
  * in a frame. Version 9, 23 December 2026: a thing on a note's long page fastened to the words of a text there.
  * Version 10, 23 December 2026: a table's row heights and the room at its left; a picture's width in a text and the side
  * it stands on there, and on a page a picture under the words, or one that stays in its place.
+ * Version 11, 23 December 2026: the name a board's step has in its flowchart's code.
  */
-export const SCHEMA_VERSION = 10
+export const SCHEMA_VERSION = 11
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -251,6 +252,9 @@ const ink = z.strictObject({
 export const NodeShape = z.enum(['box', 'round', 'pill', 'subroutine', 'cylinder', 'circle', 'double-circle', 'flag', 'diamond', 'hexagon', 'slant', 'slant-back', 'trapezoid', 'trapezoid-down'])
 export type NodeShape = z.infer<typeof NodeShape>
 
+/** A step's name in the code of its flowchart: A, step-1, 開始. Letters, digits and _, joined by a hyphen or a dot. */
+export const StepName = Str.max(64).regex(/^[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*$/u, { error: "A step's name in the code is letters, digits and _, which a hyphen or a dot may join: A, step-1." })
+
 /** The most nodes one node points to, and the most characters a link's words hold. */
 export const MAX_LINKS = 64
 export const MAX_LABEL = 200
@@ -284,6 +288,8 @@ const node = z
     shape: NodeShape,
     md: Str,
     color: AnyColor.optional(),
+    /** Its name in the flowchart's code (version 11), so that A is still A there tomorrow. Missing: it is given one there, s1, s2… */
+    name: StepName.optional(),
     to: z.array(Link).min(1, { error: 'A node that points nowhere has no "to": leave it out.' }).max(MAX_LINKS).optional(),
   })
   .refine((block) => !Array.isArray(block.to) || block.to.every((link) => link?.node !== block.id), { error: 'A node does not point to itself.' })
@@ -677,11 +683,12 @@ function needsTen(block: Block): boolean {
  * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
  * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
  * still opens it; version 9 adds only what is fastened to words, and version 10 only a table's row heights and room at its
- * left, and how a picture lies in its text or under it. Read again, it is brought up to the current version as any older note is.
+ * left, and how a picture lies in its text or under it; and version 11 only the names of a board's steps. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
+  if (blocks.some((block) => block.type === 'node' && block.name !== undefined)) return 11
   if (blocks.some(needsTen)) return 10
   if (blocks.some((block) => tieOf(block) !== undefined)) return 9
   if (doc.pages.some((id) => isLong(doc.page[id]))) return 8

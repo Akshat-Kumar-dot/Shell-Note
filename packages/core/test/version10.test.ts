@@ -23,7 +23,7 @@ const block = (from: Doc, id: string): Record<string, unknown> => from.block.get
 
 describe('file format version 10', () => {
   it('is the version, and opens a version 9 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(10)
+    expect(SCHEMA_VERSION).toBe(11)
     for (const note of [PHYSICS, MIXED, BOARD]) expect(parseDoc({ ...asJson(note), v: 9 })).toEqual(note)
   })
 

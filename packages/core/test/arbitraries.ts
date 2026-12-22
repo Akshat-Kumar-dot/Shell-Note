@@ -236,7 +236,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       // A node, added with its links: to nodes there already.
       if (!board) return undefined
       const to = linksFrom(undefined)
-      const block = { id: namer.id(doc), r: 0, type: 'node', page: board.id, x: pos(s.b), y: pos(s.c), w: len(s.d), h: len(s.d + s.a), shape: pick(SHAPES, s.a)!, md: s.text, ...(s.c % 3 === 0 ? { color: pick(COLORS, s.d)! } : {}), ...(to.length > 0 ? { to } : {}) } as Block
+      const block = { id: namer.id(doc), r: 0, type: 'node', page: board.id, x: pos(s.b), y: pos(s.c), w: len(s.d), h: len(s.d + s.a), shape: pick(SHAPES, s.a)!, md: s.text, ...(s.c % 3 === 0 ? { color: pick(COLORS, s.d)! } : {}), ...(s.c % 4 === 0 ? { name: `S-${s.d % 5}` } : {}), ...(to.length > 0 ? { to } : {}) } as Block
       return { op: 'add', block }
     }
     case 16: {
@@ -326,7 +326,7 @@ function fieldsFor(block: Block, s: Seed, assets: string[], long: boolean): Reco
     case 'table':
       return [...size, { rows: cellsFrom(s) }, sizedRows(s), { heights: s.flag ? null : block.rows.map((_, i) => 1 + ((s.c + i) % 3000)) }, { width: s.flag ? null : 200 + (s.c % 300), left: s.flag ? null : 1 + (s.d % 500) }, { head: s.flag ? null : true }, { alt: optional(s.text) }, { caption: optional(s.text) }]
     case 'node':
-      return [...size, { shape: pick(SHAPES, s.c) }, { md: s.text }, { color: s.flag ? null : pick(COLORS, s.d) }]
+      return [...size, { shape: pick(SHAPES, s.c) }, { md: s.text }, { color: s.flag ? null : pick(COLORS, s.d) }, { name: s.flag ? null : `S-${s.d % 5}` }]
     // An area is never sized to nothing.
     case 'area':
       return [{ w: 1 + len(s.c) }, { h: 1 + len(s.d) }, { name: `Area ${s.c}` }]

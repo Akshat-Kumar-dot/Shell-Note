@@ -22,7 +22,7 @@ const added = (ops: readonly Op[]): Extract<Block, { type: 'area' }> => {
 
 describe('file format version 7', () => {
   it('is followed by version 8, which only adds (the long page), and opens a version 6 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(10)
+    expect(SCHEMA_VERSION).toBe(11)
     expect(parseDoc({ ...asJson(BOARD), v: 6 })).toEqual({ ...BOARD, v: SCHEMA_VERSION })
   })
 

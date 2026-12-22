@@ -216,7 +216,7 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   diagram: ['src'],
   ink: ['text', 'on'],
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look', 'heights', 'left'],
-  node: ['shape', 'md', 'color', 'to'],
+  node: ['shape', 'md', 'color', 'name', 'to'],
   area: ['name'],
   break: ['paper', 'bg'],
 }
