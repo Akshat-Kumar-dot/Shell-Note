@@ -18,6 +18,7 @@ import { listen } from '@tauri-apps/api/event'
 import type { Place } from '@shellnote/core'
 import { inDesktopApp, inWindowsApp, PROGRAM_ICON, programHost, type ProgramFrame, type ProgramHost, type ProgramTold, type ProgramWindow } from '@shellnote/editor'
 import { keepKeyWith } from './ai/settings.js'
+import { updateHost, type NewVersion } from './update.js'
 
 /**
  * A program's live picture (stage 3; src-tauri/src/picture.rs): WebView2 shares two buffers a window with the page
@@ -98,10 +99,10 @@ const windowsHost: ProgramHost = {
   },
 }
 
-const keepers = new Set<() => Promise<unknown>>()
+const keepers = new Set<() => Promise<boolean>>()
 
-/** Run `keep` before the app's window closes. Returns the function that stops it. */
-export function keepWhenClosing(keep: () => Promise<unknown>): () => void {
+/** Run `keep` before the app's window closes; it says whether the note is kept. Returns the function that stops it. */
+export function keepWhenClosing(keep: () => Promise<boolean>): () => void {
   keepers.add(keep)
   return () => {
     keepers.delete(keep)
@@ -160,6 +161,13 @@ if (inDesktopApp()) {
       invoke('ready_to_close').catch(() => undefined)
     })
   })
+  // Before an update, which ends the app: each window says whether its notes are kept, and one that is not stops the
+  // update (src-tauri/src/update.rs).
+  window.addEventListener('shellnote:keep', () => {
+    void Promise.allSettled([...keepers].map((keep) => keep())).then((all) => {
+      invoke('update_kept', { kept: all.every((one) => one.status === 'fulfilled' && one.value) }).catch(() => undefined)
+    })
+  })
   // F11, as in a browser: full screen, and back; and Esc leaves it, as a browser's does (the button's tooltip says so).
   // The page's own full screen, as its button asks, which the window follows.
   window.addEventListener('keydown', (event) => {
@@ -182,6 +190,10 @@ if (inDesktopApp()) {
       forget: () => invoke('key_forget', { service: 'openrouter' }),
     })
     programHost.set(windowsHost)
+    updateHost.set({
+      check: () => invoke<NewVersion | null>('update_check'),
+      install: (told) => invoke('update_install', { progress: new Channel<number>(told) }),
+    })
     const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }
     if ((w.SpeechRecognition === undefined || isNative(w.SpeechRecognition)) && (w.webkitSpeechRecognition === undefined || isNative(w.webkitSpeechRecognition))) {
       w.SpeechRecognition = WindowsRecognition

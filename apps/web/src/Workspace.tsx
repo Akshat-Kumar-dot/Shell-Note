@@ -27,6 +27,7 @@ import { drawCover, drawThumbnail } from './library/thumbnail.js'
 import { unsaved } from '@shellnote/library/tree'
 import { type FileState } from './storage/cache.js'
 import { noteBytes, saveFile } from './storage/files.js'
+import { updateHost } from './update.js'
 
 declare global {
   interface Window {
@@ -37,6 +38,8 @@ declare global {
       commands: typeof commands
       /** The program panel's host: a browser test gives a stand-in (the panel is the app's on Windows only). */
       programHost: typeof programHost
+      /** The app's part in a new version: a browser test gives a stand-in (it is the desktop app's alone). */
+      updateHost: typeof updateHost
       readonly doc: Doc
       readonly keptRev: number | undefined
       /**
@@ -249,7 +252,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   }, [doc.title, active])
 
   // Keeping the note in the library a moment after each change, at once when the page is hidden, and when leaving.
-  const keepNow = useRef<() => Promise<void>>(async () => {})
+  const keepNow = useRef<() => Promise<unknown>>(async () => {})
   const drawNow = useRef<() => Promise<void>>(async () => {})
   /** Set when this tab steps back because another tab saved the same note: then it must not save its own copy over that one. */
   const steppingBack = useRef(false)
@@ -260,14 +263,15 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     if (note === undefined || !editing) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let drawTimer: ReturnType<typeof setTimeout> | undefined
-    let queue = Promise.resolve()
+    let queue: Promise<unknown> = Promise.resolve()
     let drawn = store.doc.rev
-    const write = (): Promise<void> => {
+    /** Whether the note, as it is now, is kept. */
+    const write = (): Promise<boolean> => {
       clearTimeout(timer)
       const now = store.doc
       const file = fileRef.current
       // One write at a time, in order, and a failed one, told here, does not stop the next.
-      queue = queue
+      const done = queue
         .then(async () => {
           const blob = (hash: string): Blob | undefined => store.assets.blob(hash)
           if (!library.exchange) {
@@ -299,10 +303,15 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
             setKeptRev(now.rev)
             setProblem(undefined)
             tabs.saved(note)
+            return true
           },
-          (error: unknown) => setProblem(`${inDesktopApp() ? 'The app' : 'This browser'} could not keep the latest changes: ${hintOf(error)} Save the note to a file to keep them.`),
+          (error: unknown) => {
+            setProblem(`${inDesktopApp() ? 'The app' : 'This browser'} could not keep the latest changes: ${hintOf(error)} Save the note to a file to keep them.`)
+            return false
+          },
         )
-      return queue
+      queue = done
+      return done
     }
     // The thumbnail is a small picture of page 1, drawn from the note's blocks once edits have settled; or its cover.
     const draw = async (): Promise<void> => {
@@ -322,8 +331,9 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     drawNow.current = draw
     // In the desktop app, the note is kept before its window goes (desktop.ts).
     const unkeep = keepWhenClosing(async () => {
-      await write()
+      const safe = await write()
       await draw()
+      return safe
     })
     const later = (): void => {
       clearTimeout(timer)
@@ -537,6 +547,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
         store,
         commands,
         programHost,
+        updateHost,
         get doc() {
           return store.doc
         },

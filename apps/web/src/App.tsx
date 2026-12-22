@@ -29,6 +29,7 @@ import { SearchColumn } from './shell/SearchColumn.js'
 import { columnMode, commandBox, keepSettingsTab, lastSection, notesHash, openSearch, rememberElsewhere, rememberSection, rememberShown, shownLast, tabsPlace } from './shell/state.js'
 import { Tabs as TabRow } from './shell/Tabs.js'
 import { Tree } from './shell/Tree.js'
+import { UpdateNotice } from './shell/UpdateNotice.js'
 import { askToKeep } from './storage/cache.js'
 import { Sides, type SideOpen } from './Sides.js'
 import { sessionFor, type Session } from './Workspace.js'
@@ -232,6 +233,7 @@ export function App() {
       </section>
       {boxOpen ? <CommandBox store={library} /> : null}
       {paperFor ? <PaperChoice kind={paperFor.kind} onChoose={paperChosen} /> : null}
+      <UpdateNotice />
     </div>
   )
 }

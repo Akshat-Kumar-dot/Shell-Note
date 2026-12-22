@@ -1219,3 +1219,49 @@ html[data-own-titlebar] .nw-dock-panel[data-top-right] > .nw-notes-panel > .nw-b
   color: var(--sh-text-3);
   font-style: italic;
 }
+
+/* A newer version of the desktop app, told in the window's corner over any screen: above the note's status line, whose zoom
+   stays in reach, and under the dialogs and menus. */
+.sh-update {
+  position: fixed;
+  right: 16px;
+  bottom: 44px;
+  z-index: 40;
+  display: grid;
+  gap: 12px;
+  width: min(340px, calc(100% - 32px));
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-3);
+  font: 13.5px/1.5 var(--ui-font);
+}
+.sh-update p {
+  margin: 0;
+}
+.sh-update a {
+  color: var(--ui-accent);
+}
+.sh-update progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--ui-accent);
+}
+.sh-update-do {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.sh-update .button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+/* On a narrow window the rail runs along the bottom, under the status line: the notice stands above both. */
+@media (max-width: 779px) {
+  .sh-update {
+    bottom: 88px;
+  }
+}
