@@ -29,6 +29,9 @@ export function onScreen(screen: BoardScreen | undefined): void {
   shown = screen
 }
 
+/** How often the view of the board has moved or zoomed: for what stands over it and is placed by the screen (ai/AiLayer.tsx). */
+export const boardMoves = new Shared(0)
+
 /** The link chosen on the board, by the step it leaves and the step it leads to; none while no link is. */
 export const chosenLink = new Shared<{ from: Id; to: Id } | undefined>(undefined)
 

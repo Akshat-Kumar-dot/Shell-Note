@@ -26,6 +26,7 @@ export class Tabs {
   /** The notes each other tab edits, by tab. */
   readonly #others = new Map<string, Set<string>>()
   readonly #listeners = new Set<(message: TabMessage) => void>()
+  readonly #kept = new Set<(note: string | undefined) => void>()
   /** The other tabs have been asked once and had their moment to answer: from then on each says what it edits as it does. */
   #asked = false
 
@@ -74,13 +75,15 @@ export class Tabs {
     this.#post({ t: 'released', from: this.id, note })
   }
 
-  /** Tell the others a note was just saved, so a tab showing it read-only can show the new version. */
+  /** Tell the others a note was just saved, so a tab showing it read-only can show the new version; and this tab's own screens that show it on a card. */
   saved(note: string): void {
+    this.kept(note)
     this.#post({ t: 'saved', from: this.id, note })
   }
 
   /** Tell the others something in the library changed: a new, moved, renamed or deleted item. */
   libraryChanged(): void {
+    this.kept(undefined)
     this.#post({ t: 'library', from: this.id })
   }
 
@@ -96,6 +99,17 @@ export class Tabs {
   subscribe(listener: (message: TabMessage) => void): () => void {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
+  }
+
+  /** A note in the library is new: kept by this tab, or changed from outside the app; undefined when it is not known which. */
+  kept(note: string | undefined): void {
+    for (const listener of [...this.#kept]) listener(note)
+  }
+
+  /** Listen to the notes kept anew, but by other tabs, which say so themselves (subscribe). Returns the function that stops listening. */
+  onKept(listener: (note: string | undefined) => void): () => void {
+    this.#kept.add(listener)
+    return () => this.#kept.delete(listener)
   }
 
   #post(message: TabMessage): void {

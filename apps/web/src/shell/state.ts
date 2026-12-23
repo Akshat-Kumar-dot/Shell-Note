@@ -46,7 +46,7 @@ export interface PairNow {
 export const pairScreen = new Shared<PairNow | undefined>(undefined)
 
 /** A note's tab being dragged: dropped on the right half of the notes, it opens there, beside the one shown. */
-export const NOTE_DRAG = 'application/x-shellnote-note'
+export { NOTE_DRAG } from '@shellnote/editor'
 
 /** The address of the notes on screen: one, or two side by side (#/note/<left>/beside/<right>). */
 export const notesHash = (ids: readonly string[]): string => (ids.length > 1 ? `#/note/${ids[0]}/beside/${ids[1]}` : `#/note/${ids[0]}`)

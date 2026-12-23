@@ -16,6 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from 'react-dom'
 import { Home } from './library/Home.js'
 import { library } from './library/chosen.js'
+import { libraryNotes } from './library/notes.js'
 import { loadPenProfile } from './library/penProfile.js'
 import { Tabs } from './library/tabs.js'
 import { Recorder } from './record/Recorder.js'
@@ -78,6 +79,7 @@ function startOnce(): Promise<string | undefined> {
     // What changes in the library's folder from outside the app reaches the screens as another tab's changes do.
     library.watch((change) => {
       if (change.library) tabs.told({ t: 'library', from: 'folder' })
+      for (const note of change.notes) tabs.kept(note)
     })
     try {
       await library.app.migrate(Date.now())
@@ -174,6 +176,9 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // The library's notes, for a canvas's cards that show them, and for a line that names one.
+  useEffect(() => commands.provide('notes', libraryNotes(library, tabs)), [])
 
   // The app at the commands' disposal on every screen (app control): where it is, and the way elsewhere.
   useEffect(() => commands.provide('app', { where: () => whereLine(route(), sample !== undefined, recording), go, askStart, reloads: () => location.search !== '' }), [sample, recording, askStart])

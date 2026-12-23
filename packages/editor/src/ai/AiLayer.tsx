@@ -13,6 +13,7 @@ import { ArrowUp, ImagePlus, LoaderCircle, Mic, Settings2, Sparkles, Square, X, 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { pictureFiles, PICTURE_TYPES } from '../assets.js'
+import { boardMoves } from '../board/active.js'
 import { commands } from '../commands/index.js'
 import { deskOf } from '../desks.js'
 import { checkDiagram, prepareDiagrams } from '../diagram.js'
@@ -295,7 +296,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
       frame = requestAnimationFrame(measure)
     }
     measure()
-    const stops = [store.subscribe(later), store.subscribeSelection(later)]
+    const stops = [store.subscribe(later), store.subscribeSelection(later), boardMoves.subscribe(later)]
     window.addEventListener('scroll', later, { capture: true, passive: true })
     window.addEventListener('resize', later)
     document.addEventListener('selectionchange', later)

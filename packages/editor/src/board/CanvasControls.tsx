@@ -2,7 +2,7 @@
 // or dragged to where it goes (only its icon follows the pointer); at its right how it is looked at (its settings, the
 // zoom, all of it in view), undo and redo, and what its presses and keys do. Each runs its command, and none takes the
 // focus.
-import { CircleHelp, Maximize, Minus, Plus, RotateCcw, Settings2, Square, type LucideIcon } from 'lucide-react'
+import { CircleHelp, FileImage, FileText, Maximize, Minus, Plus, RotateCcw, Settings2, Square, type LucideIcon } from 'lucide-react'
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { BarMenu, keepFocus, MenuItem } from '../BarMenu.js'
 import { RedoButton, UndoButton } from '../BarParts.js'
@@ -15,9 +15,14 @@ const ICON = 18
 const SLOP = 4
 
 /** What can be put on a canvas from its foot. */
-export type Placed = 'card'
+export type Placed = 'card' | 'note' | 'file'
 
-const PLACED: readonly (readonly [Placed, string, string, LucideIcon, string])[] = [['card', 'Card', 'A card of words: press to add one, or drag it to where it goes', Square, 'board.add']]
+/** Each with its name, what it does, its icon and its command; a file is the person's own to choose, so it has none. */
+const PLACED: readonly (readonly [Placed, string, string, LucideIcon, string | undefined])[] = [
+  ['card', 'Card', 'A card of words: press to add one, or drag it to where it goes', Square, 'board.add'],
+  ['note', 'Note', 'A note of the library, shown as it is now: press to choose one, or drag it to where it goes', FileText, 'board.note'],
+  ['file', 'Picture or file', 'A picture, a PDF or any other file of this computer: press to choose, or drag it to where it goes', FileImage, undefined],
+]
 
 export function CanvasControls({ store, onPlace }: { store: EditorStore; onPlace: (what: Placed, at?: { clientX: number; clientY: number }) => void }) {
   return (
@@ -95,7 +100,8 @@ function CanvasSettings() {
 
 const HELP: readonly (readonly [string, string])[] = [
   ['Double-click the canvas', 'A new card'],
-  ['Double-click a card', 'Type in it'],
+  ['Double-click a card', 'Type in it; opens a note, or goes into a PDF or a video'],
+  ['Drop or paste', 'Pictures, files, words, and notes from the list'],
   ['Drag from a point on its side', 'An arrow to another card, or to a new one'],
   ['Tab', 'A new card beside the chosen one, joined'],
   ['Drag a card', 'Moves it; with Alt, off the dots'],
@@ -103,7 +109,7 @@ const HELP: readonly (readonly [string, string])[] = [
   ['Shift and click', 'Choose one more'],
   ['Drag on the canvas', 'Choose what lies inside'],
   ['Delete', 'Remove what is chosen'],
-  ['Wheel; Space and drag', 'Move the canvas'],
+  ['Wheel; Space and drag', 'Move the canvas; over a chosen note, the wheel scrolls it'],
   ['Ctrl and wheel', 'Zoom'],
 ]
 
@@ -125,7 +131,7 @@ function Help() {
 }
 
 /** A button whose thing is pressed onto the canvas, or carried there. */
-function Carried({ label, title, icon: Icon, command, onPlace }: { label: string; title: string; icon: LucideIcon; command: string; onPlace: (at?: { clientX: number; clientY: number }) => void }) {
+function Carried({ label, title, icon: Icon, command, onPlace }: { label: string; title: string; icon: LucideIcon; command: string | undefined; onPlace: (at?: { clientX: number; clientY: number }) => void }) {
   const [at, setAt] = useState<{ x: number; y: number }>()
   const press = useRef<{ pointer: number; x: number; y: number; going: boolean } | undefined>(undefined)
   // The click that follows a drag puts nothing more on the canvas.

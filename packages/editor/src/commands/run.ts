@@ -4,7 +4,7 @@
 // command and its input, says plainly when it cannot run now, asks the person
 // first for what cannot be undone, and reports the app's state before and
 // after, so the model sees what changed instead of guessing.
-import { checkInput, COMMANDS, type CommandSpec, type Layout, type NoteKind, type PictureSource, type StartKind } from '@shellnote/core'
+import { checkInput, COMMANDS, type CommandSpec, type Doc, type Layout, type NoteKind, type NoteSource, type PictureSource, type StartKind } from '@shellnote/core'
 import type { EditorStore } from '../store.js'
 
 /** The open note's screen, as the workspace gives it: what its own buttons do. */
@@ -155,6 +155,20 @@ export interface Places {
   app?: AppPlace
   /** The pictures of the library's other notes, while a note is open (note control, step 3). */
   pictures?: PicturesPlace
+  /** The library's notes, for a canvas's cards that show them. */
+  notes?: NotesPlace
+}
+
+/** The person's notes, from the library: named, to put one on a canvas, and read as they are now, to show it there. */
+export interface NotesPlace {
+  /** Every note of the library, Recently deleted left out, the last edited first. */
+  list(): Promise<NoteSource[]>
+  /** A note as it is now, with its pictures; undefined when the library does not hold it, or it was deleted. */
+  read(id: string): Promise<{ doc: Doc; assets: ReadonlyMap<string, Blob> } | undefined>
+  /** Its small picture in the library. */
+  picture(id: string): Promise<Blob | undefined>
+  /** Told when a note was kept anew, here or in another window: which, or undefined when any may have changed. Returns the function that stops it. */
+  watch(changed: (id: string | undefined) => void): () => void
 }
 
 /** The pictures of the person's other notes, from the library, for the agent to place. */
@@ -191,11 +205,12 @@ const WHY_NOT: Record<keyof Places, string> = {
   chat: "The side panel's AI chat is not showing: panel.show ai.",
   app: 'The app is still starting: try again in a moment.',
   pictures: "No note is open: a picture of another note goes into the open one (note.open, or note.new).",
+  notes: 'The library is still being read: try again in a moment.',
 }
 
 /** Each part in a few words, for "open … first" and "… did not come up". */
-const PART: Record<keyof Places, string> = { note: 'a note (note.open)', workspace: 'a note (note.open)', home: 'the library (library.open)', ai: 'a note (note.open)', chat: 'the AI chat (panel.show ai)', app: 'the app', pictures: 'a note (note.open)' }
-const SCREEN: Record<keyof Places, string> = { note: 'note', workspace: "note's screen", home: 'library', ai: 'AI box', chat: 'AI chat', app: 'app', pictures: 'note' }
+const PART: Record<keyof Places, string> = { note: 'a note (note.open)', workspace: 'a note (note.open)', home: 'the library (library.open)', ai: 'a note (note.open)', chat: 'the AI chat (panel.show ai)', app: 'the app', pictures: 'a note (note.open)', notes: 'the library' }
+const SCREEN: Record<keyof Places, string> = { note: 'note', workspace: "note's screen", home: 'library', ai: 'AI box', chat: 'AI chat', app: 'app', pictures: 'note', notes: 'library' }
 
 /** How long a command that changes screens waits for the next one, a big note being opened included. */
 const ARRIVAL_MS = 20_000

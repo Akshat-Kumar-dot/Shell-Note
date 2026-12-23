@@ -29,6 +29,8 @@ describe('the content security policy', () => {
       // Pictures from the note itself, never from the web: one fetched tells its site the note was opened.
       expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:'])
       expect(policy.get('media-src')).toEqual(["'self'", 'blob:'])
+      // A frame shows a page of the web, or a PDF kept in the note; never the app itself.
+      expect(policy.get('frame-src')).toEqual(['blob:', 'https:', 'http:'])
     })
 
     it(`${where}: nothing unsafe but styles written into a tag, which run no code`, () => {

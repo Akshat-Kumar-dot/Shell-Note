@@ -51,6 +51,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
+import { commands } from '../commands/index.js'
 import { cardLook } from '../running.js'
 import { keepDesk, landed } from '../desks.js'
 import { CORNERS, type Corner } from '../drag.js'
@@ -63,15 +64,18 @@ import { PenLayer, type PenBoard } from '../ink/PenLayer.js'
 import { heightOp } from '../overflow.js'
 import { removeChosen, toggleChosen } from '../selection.js'
 import { isInkTool, type EditorStore } from '../store.js'
-import { chosenCard, chosenLink, linkWordsAsked, onScreen, ownerOf, typingStep } from './active.js'
+import { boardMoves, chosenCard, chosenLink, linkWordsAsked, onScreen, ownerOf, typingStep } from './active.js'
 import { AreaView } from './AreaView.js'
 import { centredOn, clampBoardZoom, fitting, panBy, pxPerUnit, seen, toBoard, toDot, zoomAt, type Camera } from './camera.js'
 import { CanvasBar } from './CanvasBar.js'
 import { CanvasControls, type Placed } from './CanvasControls.js'
+import { EmbedView, opensInside } from './EmbedView.js'
 import { edgesOnDots, fixedOf, handOf, onDots, type Hand, type Joining } from './hand.js'
 import { LinkLayer } from './LinkLayer.js'
 import { boxOf, Drawing, nextArea } from './near.js'
 import { addStepAfter } from './next.js'
+import { NotePicker } from './NotePicker.js'
+import { chooseFiles, NOTE_DRAG, putFiles, putNote, putWords, takesFile, type Spot } from './put.js'
 import { StepView } from './StepView.js'
 import { StepWords } from './StepWords.js'
 
@@ -263,6 +267,12 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   sizeRef.current = size
   const docRef = useRef(doc)
   docRef.current = doc
+  const storeRef = useRef(store)
+  storeRef.current = store
+  /** The card gone into: a PDF or a video in it takes the presses. */
+  const [inside, setInside] = useState<Id>()
+  /** Where a note of the library is being chosen for. */
+  const [picking, setPicking] = useState<Spot>()
   const saving = useRef(0)
 
   // What points to what (the ink on each step, the steps that link to it), made when the board has a moment after it
@@ -373,6 +383,9 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     return () => onScreen(undefined)
   }, [store, pageId, setCamera, zoomTo])
 
+  // Told once the board is drawn where it went.
+  useEffect(() => boardMoves.set(boardMoves.value + 1), [camera])
+
   // A step's words typed in place belong to this board alone: none is typed once it is gone.
   useEffect(() => () => typingStep.set(undefined), [])
 
@@ -387,6 +400,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if (event.ctrlKey || event.metaKey) {
         const rect = el.getBoundingClientRect()
         zoomTo(zoomAt(now, clampBoardZoom(now.zoom * Math.exp(-event.deltaY * scale * 0.0015)), event.clientX - rect.left, event.clientY - rect.top))
+        return
+      }
+      // Over a chosen card that shows a note taller than itself, the wheel scrolls the note.
+      const over = event.target instanceof Element ? event.target.closest<HTMLElement>('.nw-embed') : null
+      const body = over?.dataset.id !== undefined && storeRef.current?.selection.blocks.includes(over.dataset.id) ? over.querySelector<HTMLElement>('[data-scrolls]') : null
+      if (body && body.scrollHeight > body.clientHeight + 1 && !event.shiftKey) {
+        body.scrollTop += (event.deltaY * scale) / now.zoom
         return
       }
       const [dx, dy] = event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY]
@@ -563,6 +583,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         const text = store ? <FrameEditor key={block.id} frame={moved} store={store} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
         return canvas ? [text, ...(inkOn.get(block.id) ?? []).map(drawInk)] : text
       }
+      if (block.type === 'embed') return [<EmbedView key={block.id} block={block} doc={doc} assets={pictures} box={box} far={stepsFar} inside={inside === block.id} />, ...(inkOn.get(block.id) ?? []).map(drawInk)]
       const look = canvas ? cardLook('color' in block ? block.color : undefined) : undefined
       const placed = (
         <div key={block.id} className="nw-free" data-free={block.type} data-id={block.id} {...look?.marks} style={{ ...look?.style, left: mm(box.x), top: mm(box.y), width: mm(box.w), height: mm(box.h) }}>
@@ -571,7 +592,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       )
       return canvas ? [placed, ...(inkOn.get(block.id) ?? []).map(drawInk)] : placed
     })
-  }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas])
+  }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas, inside])
 
   // The areas that print as pages, behind everything, the links too: only their names and edges take a press.
   const [naming, setNaming] = useState<Id>()
@@ -728,6 +749,76 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     else focusAt(editor)
   }
 
+  /** A card that shows something, opened: a note in its place on the screen, a PDF or a video where it is. */
+  const openCard = (card: FreeBlock): void => {
+    if (card.type !== 'embed') return
+    if (card.note !== undefined && card.note !== doc.id) commands.press('note.open', { note: card.note })
+    else if (opensInside(doc, card)) setInside(card.id)
+  }
+
+  // What is dropped on the board or pasted on it: pictures, on a canvas any file, a note from the library's list or a
+  // tab, and words. A text being typed in, a field and the AI box take their own first.
+  const whereNow = useRef(where)
+  whereNow.current = where
+  useEffect(() => {
+    const el = desk.current
+    if (!store || !el) return
+    const has = (event: DragEvent, type: string): boolean => event.dataTransfer?.types.includes(type) === true
+    /** A note over the right quarter is not the canvas's: let go there, it opens beside (the app's Sides.tsx). */
+    const takesNote = (event: DragEvent): boolean => {
+      const box = el.getBoundingClientRect()
+      return canvas && has(event, NOTE_DRAG) && event.clientX < box.right - box.width / 4
+    }
+    const guard = (event: DragEvent): void => {
+      // A file dropped where nothing takes it must not make the browser leave the note to show it.
+      if (has(event, 'Files')) event.preventDefault()
+    }
+    const onDragOver = (event: DragEvent): void => {
+      if (event.defaultPrevented || !(has(event, 'Files') || takesNote(event))) return
+      event.preventDefault()
+      event.dataTransfer!.dropEffect = has(event, 'Files') ? 'copy' : 'link'
+    }
+    const onDrop = (event: DragEvent): void => {
+      if (event.defaultPrevented || !cameraRef.current) return
+      const spot: Spot = { point: whereNow.current(event).board, free: event.altKey || !canvas || !canvasDots.value }
+      if (has(event, 'Files')) {
+        event.preventDefault()
+        const files = Array.from(event.dataTransfer!.files)
+        if (files.length > 0) void putFiles(store, pageId, files, spot)
+      } else if (takesNote(event)) {
+        event.preventDefault()
+        const id = event.dataTransfer!.getData(NOTE_DRAG)
+        void commands.places.notes?.list().then((notes) => {
+          const note = notes.find((one) => one.id === id)
+          if (note && store.doc.page[pageId]) putNote(store, pageId, note, spot)
+        })
+      }
+    }
+    const onPaste = (event: ClipboardEvent): void => {
+      const target = event.target instanceof Element ? event.target : null
+      if (event.defaultPrevented || !cameraRef.current || target?.closest('.ProseMirror, input, textarea, select, [contenteditable="true"]')) return
+      const spot: Spot = { point: toBoard(cameraRef.current, sizeRef.current.w / 2, sizeRef.current.h / 2), near: true, free: !canvas || !canvasDots.value }
+      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => takesFile(store.doc, file))
+      const words = canvas && files.length === 0 ? (event.clipboardData?.getData('text/plain') ?? '') : ''
+      if (files.length === 0 && words.trim() === '') return
+      event.preventDefault()
+      if (files.length > 0) void putFiles(store, pageId, files, spot)
+      else putWords(store, pageId, words, spot)
+    }
+    el.addEventListener('dragover', onDragOver)
+    el.addEventListener('drop', onDrop)
+    window.addEventListener('dragover', guard)
+    window.addEventListener('drop', guard)
+    if (active) window.addEventListener('paste', onPaste)
+    return () => {
+      el.removeEventListener('dragover', onDragOver)
+      el.removeEventListener('drop', onDrop)
+      window.removeEventListener('dragover', guard)
+      window.removeEventListener('drop', guard)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [store, active, canvas, pageId])
+
   const startPinch = (): void => {
     const [a, b] = [...touches.current.values()]
     if (!a || !b || !cameraRef.current) return
@@ -742,6 +833,11 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     const target = event.target as Element
     // The board's own controls, a link inside a step's words, and words being typed keep their presses.
     if (target.closest('button, input, select, textarea, a[href], .ProseMirror')) return
+    // A card gone into is left by a press anywhere but on what it shows.
+    if (inside !== undefined) {
+      if (target.closest('.nw-embed[data-inside] .nw-embed-frame')) return
+      setInside(undefined)
+    }
     const { view, board } = where(event)
     if (event.pointerType === 'touch') {
       touches.current.set(event.pointerId, view)
@@ -1034,6 +1130,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     if (step?.type === 'node') typeNew(step.id)
     else if (step?.type === 'frame') typeIn(step.id, event)
     else if (block?.type === 'frame') typeIn(block.id, event)
+    else if (step?.type === 'embed') openCard(step)
     else if (block?.type === 'area') {
       store.select({ blocks: [block.id] }, 'objects')
       setNaming(block.id)
@@ -1110,11 +1207,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         const step = oneStep()
         const box = step ? undefined : oneBox()
         const chosenBlocks = store.selectionKind === 'objects' ? store.selection.blocks : []
+        const embed = chosenBlocks.length === 1 ? store.doc.block.get(chosenBlocks[0]!) : undefined
         const area = chosenBlocks.length === 1 && store.doc.block.get(chosenBlocks[0]!)?.type === 'area' ? chosenBlocks[0] : undefined
         if (step) typingStep.set(step.id)
         else if (chosenLink.value) linkWordsAsked.set(linkWordsAsked.value + 1)
         else if (box !== undefined) typeIn(box)
         else if (area !== undefined) setNaming(area)
+        else if (embed?.type === 'embed') openCard(embed)
         else return
         event.preventDefault()
         return
@@ -1146,6 +1245,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
           chosenLink.set(undefined)
         } else removeChosen(store)
       } else if (event.key === 'Escape') {
+        setInside(undefined)
         letGo()
       } else if (arrowKey && objects && plain) {
         event.preventDefault()
@@ -1232,7 +1332,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     const now = cameraRef.current
     if (!now) return
     const point = at ? where(at).board : toBoard(now, sizeRef.current.w / 2, sizeRef.current.h / 2)
-    if (what === 'card') makeCard(point, at ? (canvasDots.value ? 'there' : 'free') : 'near')
+    if (what === 'card') return makeCard(point, at ? (canvasDots.value ? 'there' : 'free') : 'near')
+    const spot: Spot = { point, free: !canvasDots.value, near: !at }
+    if (what === 'note') setPicking(spot)
+    else if (store) chooseFiles(store, pageId, spot)
   }
 
   return (
@@ -1297,7 +1400,21 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       ) : null}
       {store && canvas && camera ? <CanvasControls store={store} onPlace={(what, at) => place(what, at)} /> : null}
       {store && canvas && camera && live === undefined && !inking ? (
-        <CanvasBar store={store} owners={owners} box={barBox} link={chosenKey === undefined ? undefined : link} view={size} onName={setNaming} onType={typeIn} onGroup={groupChosen} onShow={(box) => zoomTo(fitting(box, size.w, size.h, 80, 1))} />
+        <CanvasBar store={store} owners={owners} box={barBox} link={chosenKey === undefined ? undefined : link} view={size} onName={setNaming} onType={typeIn} onGroup={groupChosen} onInto={setInside} into={(card) => inside !== card.id && opensInside(doc, card)} onShow={(box) => zoomTo(fitting(box, size.w, size.h, 80, 1))} />
+      ) : null}
+      {store && canvas && picking ? (
+        <NotePicker
+          own={doc.id}
+          onClose={() => {
+            setPicking(undefined)
+            desk.current?.focus({ preventScroll: true })
+          }}
+          onPick={(note) => {
+            setPicking(undefined)
+            desk.current?.focus({ preventScroll: true })
+            putNote(store, pageId, note, picking)
+          }}
+        />
       ) : null}
       {store ? <PenLayer store={store} desk={desk} zoom={camera?.zoom ?? 1} board={penBoard} /> : null}
     </div>

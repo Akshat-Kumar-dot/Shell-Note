@@ -1335,6 +1335,81 @@
   background: var(--sh-surface);
   box-shadow: var(--sh-shadow);
 }
+.nw-note-pick {
+  position: absolute;
+  z-index: 7;
+  bottom: 84px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 32px));
+  max-height: min(420px, calc(100% - 120px));
+  overflow: hidden;
+  border: 1px solid var(--sh-line);
+  border-radius: 12px;
+  background: var(--sh-surface);
+  color: var(--sh-text);
+  box-shadow: var(--sh-shadow);
+  font-size: 14px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+  cursor: default;
+}
+.nw-note-pick > input {
+  flex: none;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--sh-line);
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.nw-note-pick > div {
+  overflow: hidden auto;
+  padding: 6px;
+}
+.nw-note-pick button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nw-note-pick button[aria-selected='true'] {
+  background: var(--sh-hover);
+}
+.nw-note-pick button > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nw-note-pick button > small {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--sh-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nw-note-pick button > svg {
+  flex: none;
+  color: var(--sh-text-2);
+}
+.nw-note-pick p {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--sh-text-2);
+}
 .nw-canvas-help {
   display: grid;
   gap: 6px;

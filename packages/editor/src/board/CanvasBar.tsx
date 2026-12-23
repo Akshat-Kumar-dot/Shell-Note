@@ -3,7 +3,7 @@
 // curve, its line and its heads. It stands above what is chosen, or under it where there is no room, the same size at
 // every zoom; each button runs its command, and none takes the focus.
 import { linksOf, type AnyColor, type Box, type FreeBlock, type Id, type Link } from '@shellnote/core'
-import { ArrowLeftRight, ArrowRight, BoxSelect, ChevronDown, Minus, Pencil, ScanSearch, Spline, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, BoxSelect, ChevronDown, Download, Eye, Minus, Pencil, ScanSearch, Spline, SquareArrowOutUpRight, Trash2, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BarMenu, keepFocus, MenuItem } from '../BarMenu.js'
 import { commands } from '../commands/index.js'
@@ -13,13 +13,14 @@ import { ColourMenu } from './ColourMenu.js'
 import { LineIcon } from './LineIcon.js'
 import { LinkWords } from './LinkWords.js'
 import { boxOf } from './near.js'
+import { saveCopy } from './put.js'
 
 const ICON = 18
 const ARROW = 14
 /** The room between the bar and what it stands over, and between it and the view's edges, in pixels. */
 const ROOM = 14
 const EDGE = 8
-/** How tall a group's name is, over its box, in pixels. */
+/** How tall the name over a group, a note or a file is, in pixels. */
 const NAME = 16
 
 export interface CanvasBarProps {
@@ -33,10 +34,14 @@ export interface CanvasBarProps {
   onName: (group: Id) => void
   onType: (card: Id) => void
   onGroup: () => void
+  /** Go into a card that shows a file to be read or played there. */
+  onInto: (card: Id) => void
+  /** Whether a card shows such a file. */
+  into: (card: FreeBlock) => boolean
   onShow: (box: Box) => void
 }
 
-export function CanvasBar({ store, owners, box, link, view, onName, onType, onGroup, onShow }: CanvasBarProps) {
+export function CanvasBar({ store, owners, box, link, view, onName, onType, onGroup, onInto, into, onShow }: CanvasBarProps) {
   const bar = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const arrow = link && linksOf(store.doc.block.get(link.from)).find((one) => one.node === link.to)
@@ -47,8 +52,8 @@ export function CanvasBar({ store, owners, box, link, view, onName, onType, onGr
     if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight })
   })
   if (!shown) return null
-  // Clear of a group's name, which stands over it.
-  const above = box.y - (cards.some((card) => card.type === 'area') ? ROOM + NAME : ROOM) - size.h
+  // Clear of a name that stands over it.
+  const above = box.y - (cards.some((card) => card.type === 'area' || card.type === 'embed') ? ROOM + NAME : ROOM) - size.h
   // Under it when there is no room above; and when it fills the view, at the view's own top.
   const y = above >= EDGE ? above : box.y + box.h + ROOM + size.h <= view.h - EDGE ? box.y + box.h + ROOM : EDGE
   const x = Math.max(EDGE, Math.min(view.w - EDGE - size.w, box.x + box.w / 2 - size.w / 2))
@@ -66,6 +71,9 @@ export function CanvasBar({ store, owners, box, link, view, onName, onType, onGr
           <Press label="Zoom to it" title="Bring it into view, as large as fits" icon={ScanSearch} onPress={() => onShow(boxOfAll(cards))} />
           {one?.type === 'area' ? <Press label="Name" title="Type its name (Enter)" icon={Pencil} command="board.area" onPress={() => onName(one.id)} /> : null}
           {one?.type === 'frame' ? <Press label="Type in it" title="Type in it (Enter)" icon={Pencil} command="text.rewrite" onPress={() => onType(one.id)} /> : null}
+          {one?.type === 'embed' && one.note !== undefined && one.note !== store.doc.id ? <Press label="Open the note" title="Open the note (a double-click)" icon={SquareArrowOutUpRight} command="note.open" onPress={() => commands.press('note.open', { note: one.note })} /> : null}
+          {one !== undefined && into(one) ? <Press label="Go into it" title="Read or play it here (a double-click); Escape leaves it" icon={Eye} onPress={() => onInto(one.id)} /> : null}
+          {one?.type === 'embed' && one.asset !== undefined ? <Press label="Save a copy" title="Save a copy of the file on this computer" icon={Download} onPress={() => saveCopy(store, one.asset!, one.name)} /> : null}
           {one?.type === 'area' ? null : <Press label="Group" title="A group round what is chosen" icon={BoxSelect} command="board.area" onPress={onGroup} />}
         </>
       )}

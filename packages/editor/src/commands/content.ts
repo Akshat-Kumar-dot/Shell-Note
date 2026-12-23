@@ -55,6 +55,8 @@ export function defineContent(commands: Commands): void {
       const store = places.note.store
       // The library's pictures, read only for a line that places one.
       const pictures = spec.name === 'picture.add' ? [...ownPictures(store.doc), ...((await places.pictures?.list()) ?? [])] : undefined
+      // The library's notes, read only for a line that puts one on a canvas.
+      const notes = spec.name === 'board.note' ? await places.notes?.list() : undefined
       const doc = store.doc
       // $n: after names the last block line n made (after a whole list), any other the first.
       const after = input.after !== undefined && /^\$\d+$/u.test(String(input.after)) ? request.made[Number(String(input.after).slice(1)) - 1]?.at(-1) : undefined
@@ -70,6 +72,7 @@ export function defineContent(commands: Commands): void {
         made: request.made.map((ids) => ids[0]!),
         taken: (id) => idTaken(doc, id),
         ...(pictures ? { pictures } : {}),
+        ...(notes ? { notes } : {}),
         ...(board ? { near: board.middle() } : {}),
         // An area goes round what is chosen, or round the view; a colour with nothing named, to what is chosen.
         ...(board && (spec.name === 'board.area' || spec.name === 'board.look') ? areaContext(board.view(), store.selectionKind === 'objects' ? store.selection.blocks : []) : {}),

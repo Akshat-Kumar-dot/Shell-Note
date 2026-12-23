@@ -161,6 +161,8 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
     }
     const over = (event: DragEvent): void => {
       if (!carries(event)) return
+      // A canvas takes the note as a card of its own (the editor's BoardView.tsx), all but at its right.
+      if (event.defaultPrevented) return setDrop(undefined)
       const box = half(event)
       if (box) {
         event.preventDefault()
@@ -173,7 +175,7 @@ export function Sides({ library, tabs, sides, onHome, show }: SidesProps) {
     }
     const dropped = (event: DragEvent): void => {
       setDrop(undefined)
-      if (!carries(event) || !half(event)) return
+      if (!carries(event) || event.defaultPrevented || !half(event)) return
       event.preventDefault()
       const id = event.dataTransfer!.getData(NOTE_DRAG)
       const { ids: on, show: showing } = now.current
