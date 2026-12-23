@@ -5,12 +5,13 @@
 // which holds the rest, one click away. The pen and Type never leave it. The Pen switches are for this person or for
 // this note, with what the pen has learned of this person's hand. Like every button in the rows, none takes the focus.
 // On a board the same row, with the board's own Select, the way back to the board's row, and its Hand; a board has no
-// Type, and a picture comes to a board later.
+// Type, and a picture goes in the middle of its view.
 import { StrokeWidth, type AnyColor, type Color, type Doc, type PenButton, type PenSettings, type SymbolKind, type TidyRules } from '@shellnote/core'
 import { Brush, ChevronDown, Ellipsis, Eraser, Hand, Highlighter, Image, Lasso, MousePointer2, Pen, Pencil, PenLine, PenTool, Redo2, SlidersHorizontal, Type, Undo2, WandSparkles, type LucideIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { BarMenu, keepFocus, MenuItem } from '../BarMenu.js'
 import { RedoButton, UndoButton, usePictures } from '../BarParts.js'
+import { choosePictures } from '../board/put.js'
 import { ColourMenu } from '../ColourMenu.js'
 import { commands } from '../commands/index.js'
 import { optionOf, valueWord } from '../commands/pen.js'
@@ -65,6 +66,8 @@ export function PenBar({ store, onBoard = false }: { store: EditorStore; onBoard
   useSyncExternalStore(penSettings.subscribe, penSettings.snapshot)
   const row = useSyncExternalStore(penRow.subscribe, penRow.snapshot)
   const pictures = usePictures(store)
+  const addPicture = onBoard ? (): void => choosePictures(store) : pictures.choose
+  const pictureTitle = onBoard ? 'Add a picture to the board; one dropped or pasted goes in too' : 'Add a picture: at the caret, or on the page'
   const [settings, setSettings] = useState(false)
   const highlighter = tool === 'highlighter'
   const eraser = tool === 'eraser'
@@ -269,12 +272,8 @@ export function PenBar({ store, onBoard = false }: { store: EditorStore; onBoard
           </button>
         )
       case 'picture':
-        return onBoard ? (
-          <button type="button" className="sh-b" aria-label="Picture" title="Picture on a board: later" disabled onMouseDown={keepFocus}>
-            <Image size={ICON} aria-hidden />
-          </button>
-        ) : (
-          <button type="button" className="sh-b" aria-label="Picture" title="Add a picture: at the caret, or on the page" onMouseDown={keepFocus} onClick={pictures.choose}>
+        return (
+          <button type="button" className="sh-b" aria-label="Picture" title={pictureTitle} onMouseDown={keepFocus} onClick={addPicture}>
             <Image size={ICON} aria-hidden />
           </button>
         )
@@ -386,19 +385,13 @@ export function PenBar({ store, onBoard = false }: { store: EditorStore; onBoard
           </MenuItem>
         )
       case 'picture':
-        return onBoard ? (
-          <MenuItem label="Picture" title="Picture on a board: later" disabled onChoose={() => undefined}>
-            <Image size={ICON} aria-hidden />
-            Picture
-            <em className="sh-later">later</em>
-          </MenuItem>
-        ) : (
+        return (
           <MenuItem
             label="Picture"
-            title="Add a picture: at the caret, or on the page"
+            title={pictureTitle}
             onChoose={() => {
               close()
-              pictures.choose()
+              addPicture()
             }}
           >
             <Image size={ICON} aria-hidden />

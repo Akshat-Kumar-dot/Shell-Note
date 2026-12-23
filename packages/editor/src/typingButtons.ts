@@ -94,11 +94,8 @@ export const PEN_LOOK: Readonly<Record<PenButton, { label: string; icon: LucideI
 
 export type BoardGroup = 'move' | 'make' | 'ink' | 'history' | 'end'
 
-/**
- * A board's row's buttons. Select is kept: a board opens with it. A picture comes to a board later: until then its
- * button shows greyed, saying so.
- */
-export const BOARD_LOOK: Readonly<Record<BoardButton, { label: string; icon: LucideIcon; group: BoardGroup; kept?: true; later?: true }>> = {
+/** A board's row's buttons. Select is kept: a board opens with it. */
+export const BOARD_LOOK: Readonly<Record<BoardButton, { label: string; icon: LucideIcon; group: BoardGroup; kept?: true }>> = {
   select: { label: 'Select', icon: MousePointer2, group: 'move', kept: true },
   hand: { label: 'Move the board', icon: Hand, group: 'move' },
   step: { label: 'Step', icon: RectangleHorizontal, group: 'make' },
@@ -111,5 +108,5 @@ export const BOARD_LOOK: Readonly<Record<BoardButton, { label: string; icon: Luc
   tidy: { label: 'Tidy the flowchart', icon: Workflow, group: 'end' },
   fit: { label: 'The whole board', icon: Maximize, group: 'end' },
   highlighter: { label: 'Highlighter', icon: Highlighter, group: 'ink' },
-  picture: { label: 'Picture', icon: Image, group: 'end', later: true },
+  picture: { label: 'Picture', icon: Image, group: 'end' },
 }

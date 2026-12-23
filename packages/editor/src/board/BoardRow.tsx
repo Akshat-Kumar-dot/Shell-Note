@@ -21,6 +21,7 @@ import { ColourMenu } from './ColourMenu.js'
 import { LineIcon } from './LineIcon.js'
 import { LinkWords } from './LinkWords.js'
 import { addStepAfter } from './next.js'
+import { choosePictures } from './put.js'
 
 const ICON = 18
 const ARROW = 14
@@ -71,8 +72,10 @@ export function ShapeIcon({ shape, size = ICON }: { shape: NodeShape; size?: num
   )
 }
 
-/** What a canvas's row leaves out: it has no steps and nothing to tidy, a double-click makes a card, and the zoom is at its right. */
-const NOT_ON_CANVAS: ReadonlySet<BoardButton> = new Set(['step', 'text', 'tidy', 'fit'])
+const PICTURE = 'Add a picture to the board; one dropped or pasted goes in too'
+
+/** What a canvas's row leaves out: it has no steps and nothing to tidy, a double-click makes a card, pictures are at its foot, and the zoom is at its right. */
+const NOT_ON_CANVAS: ReadonlySet<BoardButton> = new Set(['step', 'text', 'tidy', 'fit', 'picture'])
 
 export function BoardRow({ store }: { store: EditorStore }) {
   const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
@@ -113,17 +116,6 @@ export function BoardRow({ store }: { store: EditorStore }) {
         {label}
       </MenuItem>
     ))
-
-  /** What comes to a board later, a picture: shown greyed, saying so. */
-  const later = (button: BoardButton): ReactNode => {
-    const look = BOARD_LOOK[button]
-    const Icon = look.icon
-    return (
-      <button type="button" className="sh-b" aria-label={look.label} title={`${look.label} on a board: later`} disabled onMouseDown={keepFocus}>
-        <Icon size={ICON} aria-hidden />
-      </button>
-    )
-  }
 
   const inRow = (button: BoardButton): ReactNode => {
     switch (button) {
@@ -195,8 +187,12 @@ export function BoardRow({ store }: { store: EditorStore }) {
           </button>
         )
       }
-      default:
-        return later(button)
+      case 'picture':
+        return (
+          <button type="button" className="sh-b" aria-label="Picture" title={PICTURE} onMouseDown={keepFocus} onClick={() => choosePictures(store)}>
+            {icon('picture')}
+          </button>
+        )
     }
   }
 
@@ -254,12 +250,18 @@ export function BoardRow({ store }: { store: EditorStore }) {
         const ink = INK[button]![0]
         return item(tool === ink, 'tool.choose', () => choose(ink))
       }
-      default:
+      case 'picture':
         return (
-          <MenuItem label={look.label} title={`${look.label} on a board: later`} disabled onChoose={() => undefined}>
-            {icon(button)}
-            {look.label}
-            <em className="sh-later">later</em>
+          <MenuItem
+            label="Picture"
+            title={PICTURE}
+            onChoose={() => {
+              close()
+              choosePictures(store)
+            }}
+          >
+            {icon('picture')}
+            Picture
           </MenuItem>
         )
     }

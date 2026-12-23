@@ -75,8 +75,6 @@ interface ButtonLook {
   icon: LucideIcon
   colour?: Color | undefined
   kept?: true | undefined
-  /** A button whose tool comes to its row later: shown, saying so. */
-  later?: true | undefined
 }
 
 /** Each row's words, where they differ. */
@@ -179,7 +177,6 @@ function ToolLists<T extends string>({ tools, row, more, lookOf }: { tools: Tool
                   <GripVertical className="set-grip" size={14} aria-hidden />
                   {mark(button, 16)}
                   <span>{look.label}</span>
-                  {look.later ? <em className="set-kept" title="It comes to a board later: its button shows greyed until then">later</em> : null}
                   {look.kept ? (
                     <em className="set-kept" title={KEPT_WHY[button] ?? 'Always in the row'}>
                       always here
@@ -208,7 +205,6 @@ function ToolLists<T extends string>({ tools, row, more, lookOf }: { tools: Tool
                   <li key={button} className="set-tool">
                     {mark(button, 16)}
                     <span>{look.label}</span>
-                    {look.later ? <em className="set-kept" title="It comes to a board later: its button shows greyed until then">later</em> : null}
                     <button type="button" className="sh-b" aria-label={`Put ${look.label} in ${name}`} title={look.colour ? `Put in ${name}, with the colours in reach` : `Put in ${name}, at its end`} data-command="bar.button" onClick={() => put(button, true, joinAt(button))}>
                       <Plus size={15} aria-hidden />
                     </button>
