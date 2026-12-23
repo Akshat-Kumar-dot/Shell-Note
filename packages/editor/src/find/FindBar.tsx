@@ -6,6 +6,7 @@ import { canReplace, findIn, readingOrder, replaceOps, type FindOptions, type Fo
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, WholeWord, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { deskOf } from '../desks.js'
+import { editorOf, frameEditors } from '../frame/active.js'
 import type { EditorStore } from '../store.js'
 import { finding, type Finding } from './finding.js'
 import { bring, leaveAt, light, rangesOf } from './lit.js'
@@ -148,6 +149,9 @@ function FindBar({ store, asked, editable }: { store: EditorStore; asked: Findin
   )
   const close = (): void => {
     const place = found[now]
+    // A card's words are drawn plainly until someone types in it: by its editor now, they are looked for there again.
+    const block = place && store.doc.block.get(place.block)
+    if (editable && doc.canvas && block && 'parent' in block && !frameEditors.has(block.parent) && editorOf(store, block.parent)) shown.current = rangesOf(store, found, words, options)
     finding.set(undefined)
     if (editable && place) leaveAt(store, place, shown.current.get(now))
   }

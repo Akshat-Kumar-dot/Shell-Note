@@ -4,7 +4,9 @@
 // toolbar listens, since some buttons work only while an editor has the focus.
 import type { Editor } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
+import { flushSync } from 'react-dom'
 import type { EditorStore } from '../store.js'
+import { Shared } from '../video/state.js'
 
 /** Whose editor it is: a frame's id, `caption:` and a picture's id, or `step:` and a board's step's id. */
 let active: { owner: string; editor: Editor } | undefined
@@ -98,9 +100,22 @@ export function focusAt(editor: Editor, block?: string, offset = 0): void {
   editor.view.focus()
 }
 
+/** The card of a canvas asked for its editor: a canvas draws its cards plainly, and gives an editor to the one typed in (board/BoardView.tsx). */
+export const cardAsked = new Shared<string | undefined>(undefined)
+
+/** A text box's editor, a canvas card's made now when it has none; none while the box is not drawn. */
+export function editorOf(store: EditorStore, id: string): Editor | undefined {
+  if (store.doc.canvas && !frameEditors.has(id) && store.doc.block.has(id)) {
+    // The card typed in until now gives up its editor: its caret is let go of first, or it would ask for it back.
+    if (active?.editor.isFocused) active.editor.view.dom.blur()
+    flushSync(() => cardAsked.set(id))
+  }
+  return frameEditors.get(id)
+}
+
 /** The caret in a text box just made. It may be drawn already, or be drawn next: its editor takes the caret either way. */
 export function typeInFrame(store: EditorStore, id: string): void {
-  const editor = frameEditors.get(id)
+  const editor = editorOf(store, id)
   if (editor) focusAt(editor)
   else store.focusRequest = { frame: id }
 }

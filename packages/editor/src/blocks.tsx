@@ -409,7 +409,6 @@ export function SomeKids({ ids, doc, assets, marks, pushed }: { ids: readonly Id
  * with nothing between, when it is left out.
  */
 export function FrameView({ frame, doc, assets, look = frameStyle(doc, frame) }: { frame: Frame; doc: Doc; assets: AssetUrls; look?: ReturnType<typeof frameStyle> }) {
-  const numbering = listNumbering()
   const drawn = useRef<HTMLDivElement>(null)
   // In a browser with no rows of its own, what would lie across a page's foot goes to the next page (pushed.ts).
   useLayoutEffect(() => {
@@ -417,19 +416,25 @@ export function FrameView({ frame, doc, assets, look = frameStyle(doc, frame) }:
   })
   return (
     <div ref={drawn} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} {...look.card} style={look.style}>
-      {frame.kids.map((id) => {
-        const kid = doc.block.get(id) as ChildBlock | undefined
-        if (!kid) return null
-        // Room kept above a block, as the editor draws it (frame/schema.ts, aboveRoom).
-        return (
-          <Fragment key={id}>
-            {kid.above ? <div className="nw-above" style={{ height: mm(kid.above) }} aria-hidden /> : null}
-            <ChildView block={kid} doc={doc} assets={assets} mark={numbering.next(kid)} />
-          </Fragment>
-        )
-      })}
+      <FrameKids frame={frame} doc={doc} assets={assets} />
     </div>
   )
+}
+
+/** What a column of text holds, in order, each list's items numbered. */
+export function FrameKids({ frame, doc, assets }: { frame: Frame; doc: Doc; assets: AssetUrls }): ReactNode {
+  const numbering = listNumbering()
+  return frame.kids.map((id) => {
+    const kid = doc.block.get(id) as ChildBlock | undefined
+    if (!kid) return null
+    // Room kept above a block, as the editor draws it (frame/schema.ts, aboveRoom).
+    return (
+      <Fragment key={id}>
+        {kid.above ? <div className="nw-above" style={{ height: mm(kid.above) }} aria-hidden /> : null}
+        <ChildView block={kid} doc={doc} assets={assets} mark={numbering.next(kid)} />
+      </Fragment>
+    )
+  })
 }
 
 /** How to draw a block placed on the page instead of the read-only view, such as an editable one. */

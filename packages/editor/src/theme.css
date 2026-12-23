@@ -1768,6 +1768,22 @@ div.nw-board[data-tool='step'] .nw-link-words rect {
 div.nw-board .nw-frame .ProseMirror {
   pointer-events: none;
 }
+div.nw-board .nw-frame[data-still] > * {
+  pointer-events: none;
+}
+.nw-frame[data-far] {
+  overflow: hidden;
+}
+.nw-far-words {
+  display: block;
+  overflow: visible;
+}
+.nw-far-words path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--nw-ink) 30%, transparent);
+  stroke-width: 180;
+  stroke-linecap: round;
+}
 div.nw-board .nw-frame .ProseMirror-focused,
 div.nw-board .nw-draft .ProseMirror,
 div.nw-board[data-tool='free'] .nw-frame .ProseMirror {

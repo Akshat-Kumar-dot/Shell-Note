@@ -55,7 +55,7 @@ import { commands } from '../commands/index.js'
 import { cardLook } from '../running.js'
 import { keepDesk, landed } from '../desks.js'
 import { CORNERS, type Corner } from '../drag.js'
-import { focusAt, frameEditors } from '../frame/active.js'
+import { activeEditor, cardAsked, editorOf, focusAt, frameEditors } from '../frame/active.js'
 import { DraftFrame, type DraftSpot } from '../frame/DraftFrame.js'
 import { FrameEditor } from '../frame/FrameEditor.js'
 import { mm, PX_PER_MM } from '../geometry.js'
@@ -69,6 +69,7 @@ import { AreaView } from './AreaView.js'
 import { centredOn, clampBoardZoom, fitting, panBy, pxPerUnit, seen, toBoard, toDot, zoomAt, type Camera } from './camera.js'
 import { CanvasBar } from './CanvasBar.js'
 import { CanvasControls, type Placed } from './CanvasControls.js'
+import { CardView } from './CardView.js'
 import { EmbedView, opensInside } from './EmbedView.js'
 import { edgesOnDots, fixedOf, handOf, onDots, type Hand, type Joining } from './hand.js'
 import { LinkLayer } from './LinkLayer.js'
@@ -146,6 +147,8 @@ function boxNow(block: FreeBlock, live: Live): Box {
 const STEP_LETTER = 3.5
 /** Letters smaller than this on the screen are too small to read: drawn as grey bars, 5 pixels. */
 const FAR_PX = 5
+/** No cards. */
+const NO_CARDS: ReadonlySet<Id> = new Set()
 
 /** The box round everything on a board's page; none on an empty board. */
 function contentBox(doc: Doc, free: readonly Id[]): Box | undefined {
@@ -442,12 +445,15 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         const now = cameraRef.current
         if (!lastRecorded || !now) return
         const k = pxPerUnit(now.zoom)
+        const far = canvas && farNow.current
+        if (far) flushSync(() => setMeasured(new Set(ids)))
         const ops = ids.flatMap((id) => {
           const block = store.doc.block.get(id)
           const drawn = desk.current?.querySelector(`.nw-frame[data-id="${CSS.escape(id)}"]`)
           const op = block?.type === 'frame' && drawn ? heightOp(block, drawn.getBoundingClientRect().height / k) : undefined
           return op ? [op] : []
         })
+        if (far) setMeasured(NO_CARDS)
         if (ops.length === 0) return
         try {
           store.apply(ops, { origin: 'layout', join: true })
@@ -483,6 +489,25 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   const zoomNow = camera?.zoom ?? 1
   const stepsFar = zoomNow * STEP_LETTER * PX_PER_MM < FAR_PX
   const linksFar = zoomNow * (LABEL_SIZE / 100) * PX_PER_MM < FAR_PX
+  const farNow = useRef(stepsFar)
+  farNow.current = stepsFar
+  // A canvas draws its cards plainly (CardView.tsx), and the one typed in, or last typed in, by its editor.
+  const [typedCard, setTypedCard] = useState<Id>()
+  useEffect(() => {
+    if (!store || !canvas) return
+    const take = (id: Id | undefined): void => {
+      if (id !== undefined && store.doc.block.has(id)) setTypedCard(id)
+    }
+    take(activeEditor.frame())
+    const stopAsked = cardAsked.subscribe(() => take(cardAsked.value))
+    const stopTyped = activeEditor.subscribe(() => take(activeEditor.frame()))
+    return () => {
+      stopAsked()
+      stopTyped()
+    }
+  }, [store, canvas])
+  /** Cards drawn in full for a moment though far out: what they say has changed, and their height is measured. */
+  const [measured, setMeasured] = useState<ReadonlySet<Id>>(NO_CARDS)
   const [live, setLive] = useState<Live>(undefined)
   const [draft, setDraft] = useState<(DraftSpot & { key: number }) | undefined>(undefined)
   const drafts = useRef(0)
@@ -579,8 +604,9 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if (!overlaps(box, near) && !(block.type === 'frame' && frameEditors.get(block.id)?.isFocused)) return null
       if (block.type === 'frame') {
         const sizing = live?.kind === 'size' && live.id === block.id
-        const moved = sizing || box.x !== block.x || box.y !== block.y ? { ...block, x: box.x, y: box.y, w: box.w, ...(canvas && sizing ? { least: box.h } : {}) } : block
-        const text = store ? <FrameEditor key={block.id} frame={moved} store={store} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
+        const moved = sizing || box.x !== block.x || box.y !== block.y ? { ...block, x: box.x, y: box.y, w: box.w, ...(canvas && sizing ? { h: box.h, least: box.h } : {}) } : block
+        const edited = store && (!canvas || block.id === typedCard || store.focusRequest?.frame === block.id)
+        const text = edited ? <FrameEditor key={block.id} frame={moved} store={store} /> : canvas ? <CardView key={block.id} frame={moved} doc={doc} assets={pictures} far={stepsFar && !measured.has(block.id)} still={store !== undefined} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
         return canvas ? [text, ...(inkOn.get(block.id) ?? []).map(drawInk)] : text
       }
       if (block.type === 'embed') return [<EmbedView key={block.id} block={block} doc={doc} assets={pictures} box={box} far={stepsFar} inside={inside === block.id} />, ...(inkOn.get(block.id) ?? []).map(drawInk)]
@@ -592,7 +618,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       )
       return canvas ? [placed, ...(inkOn.get(block.id) ?? []).map(drawInk)] : placed
     })
-  }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas, inside])
+  }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas, inside, typedCard, measured])
 
   // The areas that print as pages, behind everything, the links too: only their names and edges take a press.
   const [naming, setNaming] = useState<Id>()
@@ -740,7 +766,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
 
   /** The caret in a text box: where it was pressed, or else at the end of its words. */
   const typeIn = (frameId: Id, at?: { clientX: number; clientY: number }): void => {
-    const editor = frameEditors.get(frameId)
+    const editor = store && editorOf(store, frameId)
     if (!editor) return
     // Focused, the box takes presses (the board's styles), so the point pressed can be found in its words.
     editor.view.focus()
@@ -1200,6 +1226,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         if (oneStep() ?? chosenCard(store)) {
           event.preventDefault()
           void addStepAfter(store)
+          return
+        }
+        // On a bare canvas, the first card drawn takes the caret: the keys alone reach its words.
+        const first = canvas ? desk.current?.querySelector<HTMLElement>('.nw-frame')?.dataset.id : undefined
+        if (first !== undefined && store.selection.blocks.length === 0 && !chosenLink.value) {
+          event.preventDefault()
+          typeIn(first)
         }
         return
       }
