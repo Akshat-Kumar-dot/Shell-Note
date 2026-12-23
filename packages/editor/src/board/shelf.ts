@@ -105,6 +105,28 @@ function hold(id: Id, listener: () => void): () => void {
   }
 }
 
+/** The most a print waits for the notes on its cards: past it, a card not read yet prints its note's name. */
+const READ_WAIT = 8000
+
+/** Notes read and held together, for what draws them all at once, as a print does: they are here, or cannot be, once it is given; `free` lets them go. */
+export async function holdAll(ids: Iterable<Id>): Promise<{ docs: Doc[]; free: () => void }> {
+  const held = [...new Set(ids)].map((id) => {
+    let tell = (): void => undefined
+    const stop = hold(id, () => tell())
+    const read = new Promise<void>((done) => {
+      tell = () => shelf.get(id)?.shown.at !== 'reading' && done()
+      tell()
+    })
+    return { id, stop, read }
+  })
+  await Promise.race([Promise.all(held.map(({ read }) => read)), new Promise((done) => setTimeout(done, READ_WAIT))])
+  const docs = held.flatMap(({ id }) => {
+    const shown = shelf.get(id)?.shown
+    return shown?.at === 'here' ? [shown.doc] : []
+  })
+  return { docs, free: () => held.forEach(({ stop }) => stop()) }
+}
+
 /** A note of the library as it is now, for a card that shows it. */
 export function useShelved(id: Id): Shelved {
   const subscribe = useCallback((listener: () => void) => hold(id, listener), [id])

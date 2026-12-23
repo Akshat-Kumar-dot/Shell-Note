@@ -2,7 +2,7 @@
 // card that shows another board (EmbedView.tsx). Its groups, on a canvas, its links with their words, its steps, cards,
 // ink and pictures, as the screen draws them, scaled; only what lies in the part.
 import { overlaps, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock } from '@shellnote/core'
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
 import { mm } from '../geometry.js'
 import { cardLook } from '../running.js'
@@ -33,7 +33,7 @@ export interface BoardDrawnProps {
   assets: AssetUrls
   /** The name of its arrowheads' marks, one for each drawing on the screen. */
   arrow: string
-  /** How a card that shows a note or a file is drawn; its name alone when left out. */
+  /** How a card that shows a note or a file is drawn, whole; its name alone when left out. */
   embed?: ((block: Extract<FreeBlock, { type: 'embed' }>) => ReactNode) | undefined
 }
 
@@ -56,10 +56,11 @@ export function BoardDrawn({ doc, region, scale, links, assets, arrow, embed }: 
     if (one.type === 'ink') return one.on !== undefined && doc.block.get(one.on) ? [] : [<InkAt key={one.id} block={one} />]
     if (one.type === 'node') return [<StepView key={one.id} node={one} />, ...inks(one.id)]
     if (one.type === 'frame') return [<FrameView key={one.id} frame={one} doc={doc} assets={assets} />, ...inks(one.id)]
+    if (one.type === 'embed' && embed) return [<Fragment key={one.id}>{embed(one)}</Fragment>, ...inks(one.id)]
     const look = doc.canvas ? cardLook('color' in one ? one.color : undefined) : undefined
     return [
       <div key={one.id} className="nw-free" data-free={one.type} data-id={one.id} {...look?.marks} style={{ ...look?.style, left: mm(one.x), top: mm(one.y), width: mm(one.w), height: mm(one.h) }}>
-        {one.type === 'embed' ? (embed?.(one) ?? <EmbedName block={one} doc={doc} />) : <PlacedView block={one} doc={doc} assets={assets} />}
+        {one.type === 'embed' ? <EmbedName block={one} doc={doc} /> : <PlacedView block={one} doc={doc} assets={assets} />}
       </div>,
       ...inks(one.id),
     ]

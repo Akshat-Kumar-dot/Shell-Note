@@ -16,11 +16,11 @@ const DIAGRAMS_WAIT = 8000
 /** How long the pictures may take to show before the pages are drawn without them: none holds the printing. */
 const PICTURES_WAIT = 5000
 
-/** The note's diagrams drawn, by their source (null for one that cannot be drawn), once its type has loaded too. */
-export async function drawnFirst(doc: Doc): Promise<ReadonlyMap<string, string | null>> {
+/** The diagrams of a note, and of those its cards show, drawn, by their source (null for one that cannot be drawn), once the type has loaded too. */
+export async function drawnFirst(...docs: readonly Doc[]): Promise<ReadonlyMap<string, string | null>> {
   const drawn = new Map<string, string | null>()
   const sources = new Set<string>()
-  for (const block of doc.block.list()) if (block.type === 'diagram') sources.add(block.src)
+  for (const doc of docs) for (const block of doc.block.list()) if (block.type === 'diagram') sources.add(block.src)
   const all = Promise.all([
     document.fonts.ready,
     ...[...sources].map((src) =>

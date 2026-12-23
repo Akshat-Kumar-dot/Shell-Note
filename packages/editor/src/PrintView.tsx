@@ -4,7 +4,7 @@
 // note of A4 and Letter pages prints each on its own size; a text that runs on through pages prints on each of them the
 // lines that lie on it (PrintPages.tsx). A note that is one long page prints as its pages, worked out as it prints
 // (PrintLong.tsx). A board prints by its areas, each on a sheet of its own (board/BoardPrint.tsx, core's
-// board/sheets.ts), or whole on one sheet when it has none. The print window opens once everything is drawn: the type
+// board/sheets.ts), or whole on one sheet when it has none; a canvas whole, or by the groups chosen. The print window opens once everything is drawn: the type
 // loaded, the diagrams drawn, the pictures shown.
 import { boardLinks, boardSheets, longPageOf } from '@shellnote/core'
 import type { Doc, Id } from '@shellnote/core'
@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DrawnDiagrams, type AssetUrls } from './blocks.js'
 import { BoardSheet } from './board/BoardPrint.js'
+import { holdAll } from './board/shelf.js'
 import { LongPages, sizeName, sizeRules } from './PrintLong.js'
 import { PrintPages } from './PrintPages.js'
 import { drawnFirst, pictures } from './printed.js'
@@ -23,7 +24,7 @@ export interface PrintViewProps {
   onDone: () => void
   /** For a text note: the line under its title, at the top of its first page, printed with it. */
   heading?: string | undefined
-  /** On a board, what is chosen: the areas chosen print, or every area when none of them is. */
+  /** On a board, what is chosen: the areas chosen print, or every area when none of them is; on a canvas, the groups chosen, or the whole of it. */
   chosen?: readonly Id[] | undefined
 }
 
@@ -48,9 +49,19 @@ export function PrintView({ doc, assets, onDone, heading, chosen }: PrintViewPro
 
   useEffect(() => {
     let live = true
-    void drawnFirst(doc).then((drawn) => live && setDiagrams(drawn))
+    let free = (): void => undefined
+    // The notes a canvas's cards show are read first, and kept until the print window has closed.
+    const shown = doc.canvas ? doc.block.list().flatMap((block) => (block.type === 'embed' && block.note !== undefined && block.note !== doc.id ? [block.note] : [])) : []
+    void (async () => {
+      const held = await holdAll(shown)
+      free = held.free
+      if (!live) return free()
+      const drawn = await drawnFirst(doc, ...held.docs)
+      if (live) setDiagrams(drawn)
+    })()
     return () => {
       live = false
+      free()
     }
   }, [doc])
 

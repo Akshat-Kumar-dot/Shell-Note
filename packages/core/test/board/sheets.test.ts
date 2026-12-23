@@ -45,6 +45,25 @@ describe('a board’s sheets', () => {
     expect(boardSheets(createDoc({ board: true }))).toHaveLength(1)
   })
 
+  it('are one for a whole canvas, its groups in it and room above for the names, or one for each group chosen', () => {
+    const empty = createDoc({ canvas: true })
+    const on = empty.pages[0]!
+    const card = (id: string, x: number, y: number): Block => ({ id, r: 0, type: 'frame', page: on, x, y, w: 6500, h: 1500, kids: [] }) as Block
+    const group = (id: string, x: number, y: number, w: number, h: number): Block => ({ ...area(id, x, y, w, h), page: on }) as Block
+    const doc = apply(empty, [group('g', -1000, -1000, 8500, 3500), group('far', 50000, 0, 3000, 3000), card('a', 0, 0), card('b', 20000, 9000)].map((block) => ({ op: 'add', block }))).doc
+    const [whole, ...more] = boardSheets(doc)
+    expect(more).toEqual([])
+    expect(whole!.area).toBeUndefined()
+    expect([whole!.region.x, whole!.region.w]).toEqual([-1500, 54000 + 1000])
+    // Six millimetres of the paper over the topmost thing's own room, at any scale.
+    expect((-1500 - whole!.region.y) * whole!.scale).toBeCloseTo(600, 6)
+    expect(whole!.at.y).toBeGreaterThanOrEqual(SHEET_MARGIN - 1e-6)
+    expect(whole!.at.y + whole!.region.h * whole!.scale).toBeLessThanOrEqual(whole!.size.h - SHEET_MARGIN + 1e-6)
+    const [one] = boardSheets(doc, ['g', 'a'])
+    expect(one).toMatchObject({ area: 'g', region: { x: -1500, w: 9500 } })
+    expect(boardSheets(doc, ['a'])[0]!.area).toBeUndefined()
+  })
+
   it('are none for a note that is no board', () => {
     expect(boardSheets(PHYSICS)).toEqual([])
   })

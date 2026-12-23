@@ -46,16 +46,18 @@ export interface EmbedViewProps {
   far: boolean
   /** Gone into: what it shows takes the presses. */
   inside: boolean
+  /** On paper, where nothing is read or played in its card: a PDF and a video by their names. */
+  still?: boolean | undefined
 }
 
-export function EmbedView({ block, doc, assets, box, far, inside }: EmbedViewProps) {
+export function EmbedView({ block, doc, assets, box, far, inside, still = false }: EmbedViewProps) {
   const look = cardLook(block.color)
   return (
     <div className="nw-free nw-embed" data-free="embed" data-id={block.id} data-inside={inside ? '' : undefined} data-far={far ? '' : undefined} style={{ ...look.style, left: mm(box.x), top: mm(box.y), width: mm(box.w), height: mm(box.h) }}>
       <div className="nw-embed-card" {...look.marks}>
-        {far ? <EmbedName block={block} doc={doc} /> : block.note !== undefined ? <NoteShown block={block} note={block.note} doc={doc} w={box.w} h={box.h} /> : <FileShown block={block} doc={doc} assets={assets} inside={inside} />}
+        {far || (still && block.asset !== undefined) ? <EmbedName block={block} doc={doc} /> : block.note !== undefined ? <NoteShown block={block} note={block.note} doc={doc} w={box.w} h={box.h} /> : <FileShown block={block} doc={doc} assets={assets} inside={inside} />}
       </div>
-      {far || byName(doc, block) ? null : <NameOver block={block} own={doc.id} />}
+      {far || byName(doc, block) || (still && block.asset !== undefined) ? null : <NameOver block={block} own={doc.id} />}
     </div>
   )
 }
