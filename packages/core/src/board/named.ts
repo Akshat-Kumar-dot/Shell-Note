@@ -1,8 +1,10 @@
 // A step of a board named in words: by its shape ("the diamond", "the decision"), or by its words, with or without a
 // kind ("the step Review", "the Review step", "Review"). The board's commands use it (note/board.ts), and so do the
-// requests code reads on a board with no model (ai/board.ts), so that a step is named the same way in both.
+// requests code reads on a board with no model (ai/board.ts), so that a step is named the same way in both. A canvas's
+// cards are named by their first words or their names, with or without a kind ("the group Now", "the note Hotel").
 import { parseInline, plainText } from '../markdown/inline.js'
-import type { NodeBlock } from '../schema/doc.js'
+import type { Doc, LinkedBlock, NodeBlock } from '../schema/doc.js'
+import { cardCalled } from './cards.js'
 import { SHAPE_WORDS } from './shape.js'
 
 /** Words that mean any step. */
@@ -58,4 +60,35 @@ export function stepsNamed(steps: readonly NodeBlock[], written: string): NodeBl
     if (found.length > 0) return found
   }
   return []
+}
+
+const CARD_KINDS: Readonly<Record<string, (block: LinkedBlock) => boolean>> = {
+  card: () => true,
+  group: (block) => block.type === 'area',
+  note: (block) => block.type === 'embed' && block.note !== undefined,
+  file: (block) => block.type === 'embed' && block.asset !== undefined,
+  picture: (block) => block.type === 'image',
+  formula: (block) => block.type === 'math',
+  diagram: (block) => block.type === 'diagram',
+}
+const CARD_KIND_FIRST = /^(card|group|note|file|picture|formula|diagram)\s+(?:called\s+|named\s+)?(.+)$/u
+const CARD_KIND_LAST = /^(.+)\s+(card|group|note|file)$/u
+
+/**
+ * On a canvas, the cards and groups among `cards` that words name: by a whole name, else by how it starts (three letters
+ * or more); then the same among those of a kind the words give. None, one, or several that fit alike.
+ */
+export function cardsNamed(doc: Doc, cards: readonly LinkedBlock[], written: string): LinkedBlock[] {
+  const text = plain(written).replace(/^(?:the|this|that|my)\s+/u, '')
+  const find = (words: string, fits: (block: LinkedBlock) => boolean = () => true): LinkedBlock[] => {
+    const among = cards.filter(fits).map((block) => ({ block, name: plain(cardCalled(doc, block)) }))
+    const whole = among.filter(({ name }) => name === words)
+    return (whole.length > 0 ? whole : words.length >= 3 ? among.filter(({ name }) => name.startsWith(words)) : []).map(({ block }) => block)
+  }
+  const found = find(text)
+  if (found.length > 0) return found
+  const first = CARD_KIND_FIRST.exec(text)
+  if (first) return find(first[2]!, CARD_KINDS[first[1]!])
+  const last = CARD_KIND_LAST.exec(text)
+  return last ? find(last[1]!, CARD_KINDS[last[2]!]) : []
 }

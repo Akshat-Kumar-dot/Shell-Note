@@ -1,9 +1,11 @@
 // A canvas's commands (version 11) made into the note's own operations: the board's commands, on cards and groups where
 // a flowchart has steps. A card is named by its id, by its words, or by its name (a group's, a note's, a file's).
-import { besideCard, CARD, cardAt, colourOps, embedOp, newCardOps, NOTE_CARD, roomNear, roundCards } from '../board/canvas.js'
-import { cardTextOps } from '../board/cardText.js'
+import { CARD, cardAt, colourOps, embedOp, NOTE_CARD, roundCards } from '../board/canvas.js'
+import { cardCalled, cardSize, joinBeside, mapOps, placeCard, rewriteCardOps, wordCardOps, type Beside } from '../board/cards.js'
+import { cardWords } from '../board/cardText.js'
 import { newAreaOp } from '../board/making.js'
-import { plain } from '../board/named.js'
+import { readFlowchart } from '../board/mermaid.js'
+import { cardsNamed } from '../board/named.js'
 import { blockOf } from '../command/page.js'
 import { parseInline, plainText } from '../markdown/inline.js'
 import { isLinked, linksOf, MAX_AREA_NAME, MAX_LABEL, MAX_LINKS, type Doc, type Id, type Link, type LinkedBlock } from '../schema/doc.js'
@@ -25,24 +27,11 @@ function cut(text: string, most: number): string {
   return out
 }
 
-/** What a card or a group is called when it is named: a group's, a note's or a file's name, or a text card's first words. */
-function nameOf(doc: Doc, block: LinkedBlock): string {
-  if (block.type === 'area' || block.type === 'embed') return block.name
-  if (block.type === 'image') return block.alt ?? ''
-  if (block.type !== 'frame') return ''
-  for (const id of block.kids) {
-    const kid = doc.block.get(id)
-    const words = kid?.type === 'text' ? plainText(parseInline(kid.md)).trim() : ''
-    if (words !== '') return words
-  }
-  return ''
-}
-
 const KIND: Readonly<Record<LinkedBlock['type'], string>> = { frame: 'card', area: 'group', embed: 'note or file', image: 'picture', math: 'formula', diagram: 'diagram', node: 'step' }
 
 /** A card as an offer: its id, what it is and its first words. */
 const offer = (doc: Doc, block: LinkedBlock): string => {
-  const name = nameOf(doc, block)
+  const name = cardCalled(doc, block)
   return `${block.id} (${KIND[block.type]}${name === '' ? '' : ` ${quoted(name)}`})`
 }
 
@@ -58,24 +47,8 @@ function cardsOf(doc: Doc): LinkedBlock[] {
 export function referOnCanvas(doc: Doc, written: string): Referred {
   const said = written.trim().replace(/[.,;:!?]+$/u, '')
   if (doc.block.has(said)) return { ok: true, id: said }
-  const text = plain(said).replace(/^(?:the|this|that|my)\s+/u, '')
-  const typed = /^(card|group|note|file|picture|formula|diagram)\s+(?:called\s+|named\s+)?(.+)$/u.exec(text) ?? /^(.+)\s+(card|group|note|file)$/u.exec(text)
-  const kinds: Readonly<Record<string, (block: LinkedBlock) => boolean>> = {
-    group: (block) => block.type === 'area',
-    note: (block) => block.type === 'embed' && block.note !== undefined,
-    file: (block) => block.type === 'embed' && block.asset !== undefined,
-    picture: (block) => block.type === 'image',
-    formula: (block) => block.type === 'math',
-    diagram: (block) => block.type === 'diagram',
-  }
   const cards = cardsOf(doc)
-  const find = (words: string, fits: (block: LinkedBlock) => boolean = () => true): LinkedBlock[] => {
-    const among = cards.filter(fits).map((block) => ({ block, name: plain(nameOf(doc, block)) }))
-    const whole = among.filter(({ name }) => name === words)
-    return (whole.length > 0 ? whole : words.length >= 3 ? among.filter(({ name }) => name.startsWith(words)) : []).map(({ block }) => block)
-  }
-  let found = find(text)
-  if (found.length === 0 && typed) found = typed[1]! in { card: 1, ...kinds } ? find(typed[2]!, kinds[typed[1]!]) : find(typed[1]!, kinds[typed[2]!])
+  const found = cardsNamed(doc, cards, said)
   if (found.length === 1) return { ok: true, id: found[0]!.id }
   if (found.length > 1) return { ok: false, why: `${found.length} fit "${said}": ${found.slice(0, 6).map((block) => offer(doc, block)).join(', ')}. Name one by its id.` }
   try {
@@ -122,23 +95,20 @@ function arrowWords(link: Link): string {
 }
 
 /** The card a new one goes after or before (`after`, `before`), when the line names one. */
-function besideWhich(doc: Doc, input: NoteInput): { ref: LinkedBlock; side: 'after' | 'before' } | undefined {
+function besideWhich(doc: Doc, input: NoteInput): Beside | undefined {
   if (input.after !== undefined && input.before !== undefined) throw new Error('Give after=… or before=…, not both.')
   const written = input.after ?? input.before
   return written === undefined ? undefined : { ref: cardOf(doc, written, 'card'), side: input.after !== undefined ? 'after' : 'before' }
 }
 
 /** What a new card is beside, for what a command says it did. */
-const besideSaid = (beside: { ref: LinkedBlock; side: 'after' | 'before' } | undefined): string => (beside ? `, ${beside.side} ${beside.ref.id} and joined to it` : '')
+const besideSaid = (beside: Beside | undefined): string => (beside ? `, ${beside.side} ${beside.ref.id} and joined to it` : '')
 
 /** The arrow that joins a new card to the one it is beside. */
-function joinBeside(beside: { ref: LinkedBlock; side: 'after' | 'before' } | undefined, id: Id): Op[] {
-  if (!beside) return []
-  const { ref, side } = beside
-  if (side === 'before') return [{ op: 'update', id, set: { to: [{ node: ref.id, from: 'right', at: 'left' }] } }]
-  const list = linksOf(ref)
-  if (list.length >= MAX_LINKS) throw new Error(`${ref.id} leads to ${MAX_LINKS} cards already, the most a card has.`)
-  return [{ op: 'update', id: ref.id, set: { to: [...list, { node: id, from: 'right', at: 'left' }] } }]
+function joined(beside: Beside | undefined, id: Id): Op[] {
+  const ops = joinBeside(beside, id)
+  if (!ops) throw new Error(`${beside!.ref.id} leads to ${MAX_LINKS} cards already, the most a card has.`)
+  return ops
 }
 
 /** A canvas's own command made into operations. */
@@ -148,11 +118,11 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
       const beside = besideWhich(doc, input)
       if (input.shape !== undefined) throw new Error('A canvas has cards, all of one shape: leave shape= out. Shapes are a flowchart\'s steps (note.new type=board).')
       const id = fresh()
-      const box = beside ? besideCard(doc, beside.ref, beside.side) : roomNear(doc, page, CARD, context.near ?? { x: CARD.w / 2, y: CARD.h / 2 })
       const written = (input.words ?? '').trim()
-      const ops: Op[] = [newCardOps(page, box, id, id)[0]!, ...cardTextOps(id, written, fresh)]
+      const words = cardWords(written)
+      const ops: Op[] = wordCardOps(page, placeCard(doc, page, cardSize(words), beside, context.near), id, words, fresh)
       if (input.colour !== undefined && input.colour !== 'ink') ops.push({ op: 'update', id, set: { color: input.colour } })
-      ops.push(...joinBeside(beside, id))
+      ops.push(...joined(beside, id))
       const said = written === '' ? 'with no words yet' : quoted(plainText(parseInline(oneLine(written))))
       return { ops, made: [id], said: `added a card (${id}) ${said}${besideSaid(beside)}` }
     }
@@ -165,8 +135,7 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
       if (note.id === doc.id) throw new Error('That is this canvas: it cannot show itself. Name another note.')
       const beside = besideWhich(doc, input)
       const id = fresh()
-      const box = beside ? besideCard(doc, beside.ref, beside.side, NOTE_CARD) : roomNear(doc, page, NOTE_CARD, context.near ?? { x: NOTE_CARD.w / 2, y: NOTE_CARD.h / 2 })
-      const ops = [embedOp(page, box, id, { note: note.id }, note.title), ...joinBeside(beside, id)]
+      const ops = [embedOp(page, placeCard(doc, page, NOTE_CARD, beside, context.near), id, { note: note.id }, note.title), ...joined(beside, id)]
       return { ops, made: [id], said: `put the note ${quoted(note.title)} on the canvas (${id})${besideSaid(beside)}` }
     }
     case 'board.link': {
@@ -213,8 +182,14 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
       const name = op.op === 'add' && op.block.type === 'area' ? op.block.name : ''
       return { ops: [op], made: [id], said: `drew the group "${name}" (${id})${chosen.length > 0 ? ` round ${chosen.length} ${chosen.length === 1 ? 'card' : 'cards'}` : ''}` }
     }
-    case 'board.draw':
-      throw new Error('A canvas has cards, not a flowchart\'s steps: board: add makes a card, board: link joins two. A flowchart goes on a flowchart board (note.new type=board).')
+    case 'board.draw': {
+      const src = (input.words ?? '').trim()
+      const chart = src === '' ? undefined : readFlowchart(src)
+      if (!chart || chart.nodes.length === 0) throw new Error('No map: write it as Mermaid on the lines under the command (flowchart LR, then A[words] --> B[words]), then a line end. Each step is a card.')
+      const map = mapOps(doc, page, chart, fresh, context.near)
+      const left = chart.left.length > 0 ? `; not kept: ${chart.left.join('; ')}` : ''
+      return { ops: map.ops, made: map.made, said: `drew a map of ${map.made.length} ${map.made.length === 1 ? 'card' : 'cards'} (${map.made.join(', ')})${left}` }
+    }
     case 'board.tidy':
       throw new Error('A canvas lies as a person lays it: only a flowchart is tidied.')
     default:
@@ -229,8 +204,6 @@ export function rewriteCard(doc: Doc, input: NoteInput, fresh: () => Id): Compil
   const card = found.ok ? doc.block.get(found.id) : undefined
   if (card?.type !== 'frame') return undefined
   if (input.words === undefined || input.words.trim() === '') throw new Error('No words: write the card\'s words on the line under the command, then a line end (block.remove takes the card away).')
-  const ops = [...cardTextOps(card.id, input.words, fresh), ...card.kids.map((id): Op => ({ op: 'remove', id }))]
-  // The new words go in before the old go, so the card is never empty between.
-  let at = 0
-  return { ops: ops.map((op) => (op.op === 'add' ? { ...op, at: at++ } : op)), made: ops.flatMap((op) => (op.op === 'add' ? [op.block.id] : [])), said: `rewrote the card ${card.id}` }
+  const ops = rewriteCardOps(doc, card, cardWords(input.words), fresh)
+  return { ops, made: ops.flatMap((op) => (op.op === 'add' ? [op.block.id] : [])), said: `rewrote the card ${card.id}` }
 }

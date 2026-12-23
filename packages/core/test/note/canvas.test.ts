@@ -23,7 +23,7 @@ const words = (doc: Doc, id: string): string[] => (doc.block.get(id) as Frame).k
 describe('board.add on a canvas', () => {
   it('makes a card of Markdown near the middle of the view, or anywhere there is room', () => {
     const { doc, made, said } = run('board.add', { words: '# Food\n- bread\n- [x] milk', colour: 'green' }, CANVAS, { near: { x: 60_000, y: 60_000 } })
-    expect(doc.block.get(made[0]!)).toMatchObject({ type: 'frame', x: 56_750, y: 59_000, w: 6500, h: 2000, least: 2000, color: 'green' })
+    expect(doc.block.get(made[0]!)).toMatchObject({ type: 'frame', x: 56_750, y: 58_400, w: 6500, h: 3200, least: 2000, color: 'green' })
     expect(words(doc, made[0]!)).toEqual(['h1 Food', 'li bread', 'todo milk'])
     expect(said).toMatch(/added a card/u)
     // Where a card lies already, beside it.
@@ -50,9 +50,17 @@ describe('board.add on a canvas', () => {
     expect(more).toMatchObject({ y: 2500 })
   })
 
-  it('refuses a shape, and a flowchart', () => {
+  it('draws a map of cards and arrows from a flowchart, each step a card', () => {
+    const { doc, made, said } = run('board.draw', { words: 'flowchart LR\n  A[Trip to **Japan**] -->|first| B{Tokyo}\n  A --> C[Kyoto]' }, CANVAS, { near: { x: 60_000, y: 60_000 } })
+    expect(made.map((id) => words(doc, id))).toEqual([['p Trip to **Japan**'], ['p Tokyo'], ['p Kyoto']])
+    expect(doc.block.get(made[0]!)).toMatchObject({ type: 'frame', to: [{ node: made[1], label: 'first' }, { node: made[2] }] })
+    expect(said).toBe(`drew a map of 3 cards (${made.join(', ')})`)
+    expect(refusal('board.draw', { words: '' })).toMatch(/No map/u)
+    expect(refusal('board.draw', { words: 'flowchart TD' })).toMatch(/no steps/u)
+  })
+
+  it('refuses a shape, and laying it out again', () => {
     expect(refusal('board.add', { shape: 'diamond' })).toMatch(/A canvas has cards/u)
-    expect(refusal('board.draw', { words: 'flowchart TD\nA-->B' })).toMatch(/A canvas has cards/u)
     expect(refusal('board.tidy', {})).toMatch(/only a flowchart is tidied/u)
   })
 })

@@ -339,7 +339,7 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'board.draw',
-    does: 'Draw a whole flowchart on a board from its Mermaid under the line (flowchart TD or LR, then its steps and links), then end; laid out where the board has room',
+    does: 'Draw a whole flowchart on a board from its Mermaid under the line (flowchart TD or LR, then its steps and links), then end; laid out where the board has room. On a canvas, a map of cards and arrows',
     says: ['draw a flowchart of', 'make a flowchart on the board', 'build the chart from', 'sketch the process as a flowchart', 'lay these steps out as a chart'],
     input: inputs(['words']),
     example: { words: 'flowchart TD\n  A([Start]) --> B{Passed?}\n  B -->|yes| C[Publish]\n  B -->|no| A' },
