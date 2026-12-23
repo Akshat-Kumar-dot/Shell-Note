@@ -1,7 +1,7 @@
 // Find and replace in a note: where some words stand, and what replacing them changes.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { apply, createDoc, findIn, findWords, parseInline, plainText, replaceOps, type Block, type Doc, type FoundWords } from '../src/index.js'
+import { apply, canReplace, createDoc, findIn, findWords, parseInline, plainText, replaceOps, type Block, type Doc, type FoundWords } from '../src/index.js'
 import { step as stepOf } from './helpers.js'
 
 const text = (id: string, md: string, more: object = {}): Block => ({ id, r: 0, type: 'text', parent: 'f1', role: 'p', indent: 0, md, ...more }) as Block
@@ -94,6 +94,26 @@ describe('replaceOps', () => {
     expect(after.block.get('n1')).toMatchObject({ md: 'Say **no**?', to: [{ node: 'n2', label: 'no' }] })
     expect((replaced(board, 'yes', '').block.get('n1') as { to: object[] }).to).toEqual([{ node: 'n2' }])
   })
+  it('looks in the names of areas, groups and files, and the words on arrows between cards, and changes them', () => {
+    const empty = createDoc({ canvas: true })
+    const page = empty.pages[0]!
+    const at = (x: number): object => ({ r: 0, page, x, y: 0, w: 5000, h: 3000 })
+    const doc = apply(empty, [
+      { op: 'asset', hash: 'aa11', meta: { mime: 'text/csv', bytes: 3 } },
+      { op: 'add', block: { id: 'g', type: 'area', name: 'Rent and bills', ...at(0) } as Block },
+      { op: 'add', block: { id: 'file', type: 'embed', asset: 'aa11', name: 'rent.csv', ...at(6000) } as Block },
+      { op: 'add', block: { id: 'note', type: 'embed', note: 'n1', name: 'Rent of March', to: [{ node: 'file', label: 'the rent' }], ...at(12000) } as Block },
+    ]).doc
+    const found = findIn(doc, 'rent')
+    expect(found.map(({ block, part }) => `${block}:${part.in}`).sort()).toEqual(['file:name', 'g:name', 'note:link', 'note:name'])
+    // Another note's name is that note's own.
+    expect(found.filter((one) => !canReplace(doc, one)).map(({ block, part }) => `${block}:${part.in}`)).toEqual(['note:name'])
+    const after = apply(doc, replaceOps(doc, found, 'Pay')).doc
+    expect(after.block.get('g')).toMatchObject({ name: 'Pay and bills' })
+    expect(after.block.get('file')).toMatchObject({ name: 'Pay.csv' })
+    expect(after.block.get('note')).toMatchObject({ name: 'Rent of March', to: [{ node: 'file', label: 'the Pay' }] })
+  })
+
   it('for any words: none is left, the note stays whole, and undo gives it back exactly', () => {
     const letters = fc.string({ unit: fc.constantFrom('a', 'b', ' ', '*', '_', '$', '[', '`', 'é'), maxLength: 14 })
     fc.assert(

@@ -2,7 +2,7 @@
 // words stand is lit, Enter goes to the next and Shift+Enter to the one before; Ctrl+H adds the line that replaces them,
 // one at a time or all in one step of Undo. The words are looked for in the note itself (core's find.ts), so a page not
 // drawn is searched too. Escape closes the bar and leaves the place found selected.
-import { findIn, readingOrder, replaceOps, type FindOptions, type FoundWords, type Id } from '@shellnote/core'
+import { canReplace, findIn, readingOrder, replaceOps, type FindOptions, type FoundWords, type Id } from '@shellnote/core'
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, WholeWord, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { deskOf } from '../desks.js'
@@ -166,9 +166,11 @@ function FindBar({ store, asked, editable }: { store: EditorStore; asked: Findin
   const replaceAll = (): void => {
     if (found.length === 0 || !editable) return
     const ops = replaceOps(store.doc, found, put)
+    // A card's title is its note's own, and stays.
+    const done = found.filter((place) => canReplace(store.doc, place)).length
     if (ops.length > 0) store.apply(ops, { origin: 'find' })
     setAt(0)
-    setSaid(`${found.length} replaced`)
+    setSaid(`${done} replaced`)
   }
 
   // F3 goes on with the keys in the note too, as elsewhere on Windows.

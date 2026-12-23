@@ -80,7 +80,7 @@ export { alongWith, arrowRoute, besideCard, CanvasLinks, canvasOrder, CARD, card
 export { cardTextOps } from './board/cardText.js'
 export { Squares } from './board/squares.js'
 export { outsideScope, sameOutside } from './ai/scope.js'
-export { findIn, findWords, replaceOps, type FindOptions, type FindPart, type FoundWords } from './find.js'
+export { canReplace, findIn, findWords, replaceOps, type FindOptions, type FindPart, type FoundWords } from './find.js'
 export { linearise, readingOrder, type Item } from './linearise.js'
 export { line, outline, type OutlineOptions } from './outline.js'
 export { listNumbering, type ListMark } from './export/common.js'

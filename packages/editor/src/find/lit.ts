@@ -1,6 +1,6 @@
 // The words found, where the note draws them: lit with the browser's own highlights, which leave the page's elements as
 // they are, and brought into sight one after another.
-import { findWords, type Doc, type FindOptions, type FoundWords } from '@shellnote/core'
+import { findWords, linksOf, type Block, type Doc, type FindOptions, type FoundWords } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { boardScreen } from '../board/active.js'
@@ -17,10 +17,11 @@ const CLEAR = 72
 function drawnPart(desk: HTMLElement, doc: Doc, { block, part }: FoundWords): Element | undefined {
   const id = CSS.escape(block)
   if (part.in === 'link') {
-    const node = doc.block.get(block)
-    const to = node?.type === 'node' ? node.to?.[part.at]?.node : undefined
+    const from: Block | undefined = doc.block.get(block)
+    const to = from && linksOf(from)[part.at]?.node
     return (to && desk.querySelector(`.nw-link[data-from="${id}"][data-to="${CSS.escape(to)}"] text`)) || undefined
   }
+  if (part.in === 'name') return desk.querySelector(`.nw-area-name[data-id="${id}"]:not(input)`) ?? desk.querySelector(`.nw-embed[data-id="${id}"] :is(.nw-embed-over, .nw-embed-title)`) ?? undefined
   if (doc.block.get(block)?.type === 'node') {
     return desk.querySelector(`.nw-step-edit[data-for="${id}"] .ProseMirror`) ?? desk.querySelector(`.nw-step[data-id="${id}"] .nw-step-words > span`) ?? undefined
   }
