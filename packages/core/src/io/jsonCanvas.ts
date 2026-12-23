@@ -122,6 +122,7 @@ export function readJsonCanvas(text: string): CanvasData {
   const ids = new Set<string>()
   let unread = 0
   let backgrounds = 0
+  let parts = 0
   for (const node of listed.nodes) {
     const box = isRecord(node) ? boxOf(node) : undefined
     const inside = isRecord(node) ? insideOf(node) : undefined
@@ -131,6 +132,7 @@ export function readJsonCanvas(text: string): CanvasData {
     }
     ids.add(node.id)
     if (inside.type === 'group' && node.background !== undefined) backgrounds++
+    if (inside.type === 'file' && typeof node.subpath === 'string' && node.subpath !== '') parts++
     const color = colourOf(node.color)
     nodes.push({ id: node.id, box, ...(color === undefined ? {} : { color }), ...inside })
   }
@@ -182,6 +184,7 @@ export function readJsonCanvas(text: string): CanvasData {
       ...(astray > 0 ? [`${counted(astray, 'arrow', 'arrows')} to a card that is not there`] : []),
       ...(twice > 0 ? [`${counted(twice, 'arrow', 'arrows')} between two cards joined already`] : []),
       ...(backgrounds > 0 ? [`the picture behind ${counted(backgrounds, 'group', 'groups')}`] : []),
+      ...(parts > 0 ? [`the one part that ${counted(parts, 'card shows', 'cards show')} of a file, which is shown whole`] : []),
     ],
   }
 }

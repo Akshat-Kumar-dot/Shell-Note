@@ -79,7 +79,7 @@ describe('a canvas file read', () => {
   it('files: a note of the library, a picture in its shape, a PDF, a text file’s words, and the name of one that is not there', () => {
     const at = { x: 0, y: 0, width: 400, height: 400 }
     const paths = ['Trips/Hotel.md', 'lake.png', 'plan.pdf', 'draft.md', 'gone/away_*x*.md']
-    const text = file(paths.map((path, i) => ({ id: `n${i}`, type: 'file', file: path, ...at })))
+    const text = file(paths.map((path, i) => ({ id: `n${i}`, type: 'file', file: path, ...at, ...(i === 0 ? { subpath: '#Rooms' } : {}) })))
     expect(canvasPaths(readJsonCanvas(text))).toEqual(paths)
     const { doc, left, on } = read(text, [
       ['Trips/Hotel.md', { kind: 'note', id: 'hotel1', title: 'Hotel' }],
@@ -93,7 +93,7 @@ describe('a canvas file read', () => {
     expect(on('plan.pdf')).toMatchObject({ type: 'embed', asset: 'bb22' })
     expect(cardMarkdown(doc, on('Draft') as Frame)).toBe('# Draft\n\nWords')
     expect(on('away_*x*.md')).toMatchObject({ type: 'frame' })
-    expect(left).toEqual(['what 1 card shows, for the file was not beside the canvas: away_*x*.md'])
+    expect(left).toEqual(['the one part that 1 card shows of a file, which is shown whole', 'what 1 card shows, for the file was not beside the canvas: away_*x*.md'])
   })
 
   it('arrows: their sides, words and colour; an arrow at the end unless told, at both, at neither, or at the start, turned round', () => {
