@@ -122,7 +122,8 @@ All notable changes to ShellNote are listed here. The format follows
 - The installed Windows app says when a newer version is out: it looks as it starts, once a day at most, and shows
   what is new, Update now and Later. Update now fetches it, checks that ShellNote signed it for that very version, keeps
   your notes, installs it and opens it. An update that is not signed so is thrown away, and a note that could not be
-  kept stops it. The portable copy only says that there is a newer version.
+  kept stops it. The portable copy only says that there is a newer version. Settings, About, has a button that looks at
+  once, and a switch for the daily look.
 
 ### Changed
 

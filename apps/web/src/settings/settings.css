@@ -459,6 +459,19 @@
 .set-facts dd {
   margin: 0;
 }
+.set-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.set-check p {
+  margin: 0;
+  color: var(--sh-text-2);
+}
+.set .set-check-daily {
+  margin-top: 18px;
+}
 .set-links {
   display: grid;
   gap: 8px;

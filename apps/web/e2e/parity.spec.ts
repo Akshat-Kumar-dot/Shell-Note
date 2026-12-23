@@ -93,6 +93,16 @@ async function walk(page: Page): Promise<void> {
   for (const section of ['General', 'Appearance', 'Customise', 'Pen', 'AI', 'Assistants', 'Sync and storage', 'About']) {
     await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: section, exact: true }).click()
     await expect(page.getByRole('heading', { name: section, level: 1, exact: true })).toBeVisible()
+    // What the desktop app has there: a newer version looked for.
+    if (section === 'About') {
+      if (!inApp) {
+        await page.evaluate(async (module) => {
+          const { updateHost } = (await import(module)) as typeof import('../src/update.js')
+          updateHost.set({ check: () => Promise.resolve(null), install: () => Promise.resolve() })
+        }, '/src/update.ts')
+      }
+      await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
+    }
     await look(page, `Settings, ${section}`)
   }
   await page.getByRole('button', { name: 'Close Settings' }).click()
@@ -346,6 +356,7 @@ const PERSON: { why: string; name?: RegExp; cls?: RegExp; within?: RegExp }[] = 
   { why: 'A key is typed by the person, never the agent (the YouTube key)', name: /^(YouTube Data API key|Keep the key)$/u },
   { why: "The AI's server, its address and its operations stay the person's: only the model is the agent's", name: /^(LM Studio, on this computer|OpenRouter, hosted|Address.*|Operations|Terminal page)$/u },
   { why: 'Which settings the pen panel shows; the commands take scope instead', name: /^(My defaults|This note)$/u },
+  { why: "Newer versions are the person's: no command looks for one, installs one or turns the daily look off", name: /^(Check now|On|Off)$/u, within: /New versions|Look once a day/u },
   { why: 'Where to move to is chosen here; Move here carries the command', cls: /move-place/u },
   { why: "A dialog's answers, Cancel and Close: the app's own question to the person (the agent's call is asked in the terminal), or nothing done", name: /^(Cancel|Close|Delete for good|Empty it)$/u },
   { why: "The stroke recorder records the person's own hand, with their pen", within: /^stroke recorder/u },

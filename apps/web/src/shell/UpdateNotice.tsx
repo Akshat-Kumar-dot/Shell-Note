@@ -3,15 +3,13 @@
 // of the app reaches it, so neither the command line nor an agent installs anything. The portable copy, which nothing
 // installed, only says that there is one, with the page it is on.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { newVersion, putOff, releasePage, updateHost, type NewVersion } from '../update.js'
-
-const RUNNING = typeof __SHELLNOTE_VERSION__ === 'string' ? __SHELLNOTE_VERSION__ : ''
+import { newVersion, putOff, releasePage, RUNNING, updateFound, updateHost } from '../update.js'
 
 type Step = { at: 'told' } | { at: 'fetching'; percent: number } | { at: 'failed'; why: string }
 
 export function UpdateNotice() {
   const host = useSyncExternalStore(updateHost.subscribe, updateHost.snapshot)
-  const [found, setFound] = useState<NewVersion>()
+  const found = useSyncExternalStore(updateFound.subscribe, updateFound.snapshot)
   const [step, setStep] = useState<Step>({ at: 'told' })
 
   useEffect(() => {
@@ -19,9 +17,8 @@ export function UpdateNotice() {
     let live = true
     newVersion(host, RUNNING, localStorage, Date.now()).then(
       (version) => {
-        if (!live) return
-        setFound(version)
-        setStep({ at: 'told' })
+        // One found by hand meanwhile (Settings, About) stands.
+        if (live && version) updateFound.set(version)
       },
       // No connection, or no answer: nothing to tell, and the next start looks again.
       (error: unknown) => console.warn('shellnote: a new version could not be looked for', error),
@@ -31,11 +28,14 @@ export function UpdateNotice() {
     }
   }, [host])
 
+  // Another one found is told from the start; one on its way goes on.
+  useEffect(() => setStep((now) => (now.at === 'failed' ? { at: 'told' } : now)), [found])
+
   if (!host || !found) return null
 
   const later = (): void => {
     putOff(localStorage)
-    setFound(undefined)
+    updateFound.set(undefined)
   }
   const install = (): void => {
     setStep({ at: 'fetching', percent: 0 })

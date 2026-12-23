@@ -110,9 +110,10 @@ notes on your own device.
   are folders. Choose a folder inside OneDrive, Dropbox, Google Drive or iCloud Drive, and the same folder on your
   other computers, and your notes are the same on all of them: what two of them wrote apart is merged, and nothing is
   lost. A change from another computer goes into the note you have open as you type.
-- Nothing is sent anywhere unless you choose a hosted AI model. The installed Windows app asks GitHub, once a day at
-  most, whether there is a newer version, and sends nothing about you or your notes with it. It installs one only when
-  you click Update now, after checking that it was signed by ShellNote, and your notes are kept first.
+- Nothing is sent anywhere unless you choose a hosted AI model. The Windows app asks GitHub, once a day at most, whether
+  there is a newer version, and sends nothing about you or your notes with it. Settings, About, turns that off, and looks
+  at once when you ask. The installed app installs a newer version only when you click Update now, after checking that
+  it was signed by ShellNote, and your notes are kept first.
 
 ## Getting started
 
