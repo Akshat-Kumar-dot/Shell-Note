@@ -4,7 +4,7 @@ Shell Note is an AI-native note-taking workspace where humans and AI work togeth
 
 🌐 Website: https://shellnote.app
 
-ShellNote is a page-based notes app, with endless boards for flowcharts. Every page is built from small pieces (text,
+ShellNote is a page-based notes app, with endless boards for flowcharts and for cards. Every page is built from small pieces (text,
 equations, tables, pictures, diagrams and handwriting), so you can select exactly the part you mean, say what you want
 in plain words, and have just that part change. It runs in the browser and as a Windows desktop app, and it keeps your
 notes on your own device.
@@ -25,7 +25,8 @@ notes on your own device.
   to add one there, and Size makes rows or columns even or fits them to their words.
 - Pictures as wide as you drag them, on a line of their own, with words running beside them, behind the text or in front
   of it. Drag one to another place in the text, or out on to the page.
-- Find and replace words anywhere in a note: its text, tables, captions and a board's steps (Ctrl+F, Ctrl+H).
+- Find and replace words anywhere in a note: its text, tables, captions, a board's steps and a canvas's cards (Ctrl+F,
+  Ctrl+H).
 - A note opens with the caret where you left it.
 - Add a page anywhere, between two pages or at the end, and delete one, with Undo.
 - Text runs on from one page to the next as you type, and back as you delete.
@@ -44,8 +45,13 @@ notes on your own device.
 - An eraser for whole strokes or just the part it passes over, and a pen that learns how you draw.
 
 **Boards**
-- A board is one endless page for flowcharts: steps joined by arrows, with text boxes and handwriting anywhere on it.
-  Start one from Home or New; move it with the Hand, Space and a drag, or two fingers, and zoom with Ctrl and the wheel.
+- A board is one endless page, of one of two kinds: a flowchart, or a canvas of cards. New asks which. Move it with the
+  Hand, Space and a drag, or two fingers, and zoom with Ctrl and the wheel.
+- The command line makes and changes boards too (add a step or a card, join two, draw a whole flowchart from Mermaid), and
+  so can AI agents through the MCP server.
+
+**A flowchart**
+- Steps joined by arrows, with text boxes, pictures and handwriting anywhere on it.
 - Double-click the board to make a step and type in it, or click a step and just type. Point at a step to see its
   four points, and drag from one to another step to join the two. The Step tool and the pen draw steps too, and a line
   drawn from one step to another joins them. Tab adds the next step, and Tidy lays a whole flowchart out again.
@@ -56,9 +62,20 @@ notes on your own device.
   colours. Type in the code and the chart follows; change the chart and the code follows. A mistake is marked where it
   is ([how the code is written](docs/flowchart-code.md)).
 - Draw areas to print: each area prints on an A4 page of its own, or the whole board prints on one page.
-- A board of 50,000 steps moves and zooms as smoothly as one of ten.
-- The command line makes and changes boards too (add a step, join two steps, draw a whole flowchart from Mermaid), and
-  so can AI agents through the MCP server.
+- A flowchart of 50,000 steps moves and zooms as smoothly as one of ten.
+
+**A canvas**
+- Cards you put anywhere: words with headings, lists, to-dos and tables, pictures, files, and your other notes. Double-click
+  the canvas for a card and type in it, or drop or paste onto it.
+- A note on a card is the note itself, never a copy: change it, and the card shows the change. Double-click it to open it.
+- Read a PDF or play a video on its card. Any other file is kept with the canvas, and can be saved back out.
+- Point at a card to see a point on each side, and drag from one to another card for an arrow, or to an empty place for a
+  new card. Arrows take words, colours, and a head at either end.
+- Groups: draw a rectangle round cards, name and colour it, and moving it takes them along.
+- Write on a card with the pen and the writing stays with it. A line drawn from one card to another is an arrow.
+- Prints on one sheet, whole or the groups you choose.
+- Opens and saves `.canvas` files, the open [JSON Canvas](https://jsoncanvas.org) format that Obsidian uses
+  ([what is kept](docs/canvas-files.md)).
 
 **AI that edits only what you choose** (Ctrl+K)
 - Select something, type what you want ("make the heading blue", "turn this into a flowchart"), and only that changes,
@@ -66,7 +83,7 @@ notes on your own device.
 - Simple requests ("bold", "make it red", "delete this") run instantly, with no model at all.
 - On a board, ask for "a flowchart of making tea" (Ctrl+K, or the side panel's chat) and it is drawn where you are
   looking. Adding a step after another, changing a step's shape and joining two steps ("link this to Start") need no
-  model.
+  model. On a canvas it writes cards, or a whole map of them: "a map of a trip to Japan".
 - Works with small models on your own computer through [LM Studio](https://lmstudio.ai), or with hosted models through
   [OpenRouter](https://openrouter.ai).
 
@@ -88,7 +105,7 @@ notes on your own device.
 **Yours**
 - A library of notes and folders, kept on your device, and beside the note you are writing in: open another note in
   one click. It sits on the left or the right, and hides with its arrow.
-- Save and open notes as single `.shellnote` files.
+- Save and open notes as single `.shellnote` files, and canvases as `.canvas` files too.
 - In the Windows app, keep the library in a folder of your choice, where each note is a `.shellnote` file and folders
   are folders. Choose a folder inside OneDrive, Dropbox, Google Drive or iCloud Drive, and the same folder on your
   other computers, and your notes are the same on all of them: what two of them wrote apart is merged, and nothing is
@@ -139,7 +156,7 @@ The AI is optional; everything else works without it. Open the AI settings in th
 | Ctrl+K | Ask the AI about the selection |
 | Ctrl+Shift+P | Open the command line |
 | Ctrl+S, Ctrl+Shift+S | Save, save as a new file |
-| Ctrl+O | Open a `.shellnote` file |
+| Ctrl+O | Open a `.shellnote` or a `.canvas` file |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+F, Ctrl+H | Find, or find and replace, in the note |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
@@ -149,12 +166,12 @@ The AI is optional; everything else works without it. Open the AI settings in th
 | Ctrl+Shift+V | Paste the words alone, without their look |
 | **On a board** | |
 | Space and a drag | Move the board, with any tool |
-| Tab | Add a step after the chosen one, and type its words |
-| Enter | Type the chosen step's words, the chosen link's, or the chosen area's name; Enter again to stop |
-| Escape | Stop typing a step's words; pressed again, let go of what is chosen |
-| Delete | Remove what is chosen; a step goes with its links, an area leaves what lies inside it |
+| Tab | Add a step, or on a canvas a card, after the chosen one, and type its words |
+| Enter | Type the words of the chosen step, card or arrow, or the name of the chosen area or group; on a note or a file, open it |
+| Escape | Stop typing; pressed again, let go of what is chosen |
+| Delete | Remove what is chosen; a step or a card goes with its arrows, an area or a group leaves what lies inside it |
 | Arrow keys, Shift+arrow keys | Move what is chosen 1 mm, 5 mm |
-| Alt and a drag | Place a step freely, off the dots |
+| Alt and a drag | Place a step or a card freely, off the dots |
 
 On a Mac, use ⌘ in place of Ctrl.
 
@@ -170,7 +187,7 @@ On a Mac, use ⌘ in place of Ctrl.
 | [`apps/desktop`](apps/desktop) | The same app in a Tauri window, with the Rust side for what a browser cannot do |
 | [`apps/vscode-companion`](apps/vscode-companion) | A small VS Code extension that tells ShellNote the open file and line |
 | [`apps/mcp-server`](apps/mcp-server) | A local [MCP server](docs/mcp.md): an AI assistant on your computer can list, read and edit your notes |
-| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), the [file format](docs/file-format.md), [flowcharts as code](docs/flowchart-code.md), the [AI protocol](docs/protocol.md) and the [MCP server](docs/mcp.md) |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), the [file format](docs/file-format.md), [flowcharts as code](docs/flowchart-code.md), [canvas files](docs/canvas-files.md), the [AI protocol](docs/protocol.md) and the [MCP server](docs/mcp.md) |
 
 ## Development
 

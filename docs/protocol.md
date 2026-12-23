@@ -36,7 +36,19 @@ A board is a note of one endless page holding a flowchart: steps (blocks of kind
 
 The scope check knows a board too: code may move steps aside to make room, and a link may come to run through a step just put between two; a step's words, shape and colour, and where its links lead among the steps that stay, change only when the edit names that step.
 
-Assistants reach v1.2 through the [MCP server](mcp.md) now. The app's own models are offered it with the board's screen, once it has been measured on the benchmark as every change is.
+## On a canvas
+
+A canvas is a board of cards, groups and arrows (see [file-format.md](file-format.md)). A request on one is v1.2 with a card where a flowchart has a step:
+
+| | On a canvas |
+|---|---|
+| `insert` | also kind `card`: all its words as Markdown, joined to the card it comes after or before, or "here" on its own. A line of `---` parts one card from the next, 50 at most. Kind `flowchart` is read into a map of cards and arrows, without its shapes |
+| `rewrite` | a card's id rewrites all its words, its pictures kept; a group's id, its name |
+| `style` | `color` on a card or a group is its own colour; any other look goes to all the words in it |
+| `link` | between two cards or groups. Sent again for the same two, it changes that arrow and keeps what it does not name |
+| Places | none in any reply: code sizes a card for its words and puts it where there is room |
+
+The app's own models and assistants, through the [MCP server](mcp.md), both use v1.2 on a board and on a canvas.
 
 ## One edit, step by step
 

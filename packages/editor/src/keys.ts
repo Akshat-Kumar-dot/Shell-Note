@@ -80,13 +80,13 @@ export const KEYS: readonly KeyGroup[] = [
     name: 'On a board',
     keys: [
       { keys: 'Space and a drag', does: 'Move the board, with any tool' },
-      { keys: 'Tab', does: 'Add a step after the chosen one, and type its words', command: 'board.add' },
-      { keys: 'Enter', does: "Type the chosen step's words, or a chosen link's" },
+      { keys: 'Tab', does: 'Add a step, or on a canvas a card, after the chosen one, and type its words', command: 'board.add' },
+      { keys: 'Enter', does: "Type the words of the chosen step, card or arrow, or a group's name; open a chosen note or file" },
       { keys: 'Enter or Escape', does: "Stop typing a step's words" },
       { keys: 'Escape', does: 'Let go of what is chosen' },
-      { keys: 'Delete', does: 'Remove what is chosen: a step with its links' },
+      { keys: 'Delete', does: 'Remove what is chosen: a step or a card with its arrows' },
       { keys: 'Arrow keys', does: 'Move what is chosen 1 mm; with Shift, 5 mm' },
-      { keys: 'Alt and a drag', does: 'Place a step freely, off the dots' },
+      { keys: 'Alt and a drag', does: 'Place a step or a card freely, off the dots' },
     ],
   },
   {

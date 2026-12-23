@@ -10,8 +10,8 @@ The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is the commo
 |---|---|
 | List the notes and folders of one library | Reach any file outside that library's folder, or anything in it that is not a note |
 | Read a note: its outline, its blocks in full, or the whole of it as Markdown or text | Read the pen's learned hand, thumbnails, your settings or an API key |
-| Change blocks: style, mark, rewrite, insert, delete, move, convert; on a board, link its steps | Make, rename, move or delete a note, or change its title |
-| Add text, formulas, diagrams and tables; on a board, steps and whole flowcharts written in Mermaid | Add pictures, or write handwriting |
+| Change blocks: style, mark, rewrite, insert, delete, move, convert; on a board, link its steps; on a canvas, join its cards | Make, rename, move or delete a note, or change its title |
+| Add text, formulas, diagrams and tables; on a board, steps and whole flowcharts written in Mermaid; on a canvas, cards | Add pictures, or write handwriting |
 | | Reach the internet: the server has no network code at all |
 | | Touch other programs, or the program panel |
 
@@ -66,7 +66,7 @@ Only an app that runs on your computer can start the server. A website cannot: a
 | `read_outline` | One line for each block of a note, in reading order: its id, its kind, its first words. And the note's `rev` |
 | `read_blocks` | The whole content of the blocks named, in the form an edit takes it |
 | `edit_note` | Changes blocks by id, with the `rev` that was read. Answers the new `rev` and what changed |
-| `get_guide` | How to work with notes: `index`, `operations`, how to write `text`, `math`, `diagram` and `table`, and a `board`'s flowchart |
+| `get_guide` | How to work with notes: `index`, `operations`, how to write `text`, `math`, `diagram` and `table`, a `board`'s flowchart, and a `canvas`'s cards |
 | `export_note` | A whole note as Markdown or plain text |
 
 An edit is a list of the [edit protocol](protocol.md)'s operations, with two differences from what a model sends inside the app: blocks are named by their own ids, as the outline shows them, and the content is attached.
@@ -108,6 +108,25 @@ Besides the operations above, an edit on a board can link one step to another, a
 ```
 
 `export_note` writes a board's flowchart as a Mermaid block in Markdown, and as its steps, a line each, in plain text.
+
+### Canvases
+
+A canvas is a board of cards. Its outline gives one line for each card and group, with where its arrows lead, and a card's own blocks under it:
+
+```
+board p1
+f1 card → i1 looks like
+  t1 h2 Pack
+g1 group "Before we go"
+```
+
+`read_blocks` with a card's id gives all its words as Markdown, and an edit gives them back the same way. An assistant can add cards (several at once, a line of `---` between them), a whole map of cards written in Mermaid, arrows, and colours; it cannot place, move or size a card. `get_guide("canvas")` shows each, with an example:
+
+```json
+{ "op": "insert", "at": "after", "ref": "f1", "kind": "card", "content": "## Money\n\n- cards\n- some cash" }
+{ "op": "rewrite", "id": "f1", "content": "## Pack\n\n- [x] Passport" }
+{ "op": "link", "from": "f1", "to": "g1", "label": "first" }
+```
 
 ## Endless sheets
 
