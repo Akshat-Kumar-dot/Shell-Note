@@ -144,6 +144,13 @@ describe('everything else still goes to the model', () => {
     }
   })
 
+  it('takes nothing said of the next heading, or the others, for what is chosen', () => {
+    for (const request of ['make the next heading red', 'could you make the following paragraph bold please', 'the other headings should be blue', 'make the previous line bigger', 'make this red and the next one blue']) expect(preview('pa', request), request).toBeUndefined()
+    // A part that only says why, or what stays, takes nothing from the rest.
+    expect(preview('pa', 'make this red, the next one stays as it is because it is fine')).toMatchObject({ summary: 'red' })
+    expect(preview('hd', 'make this heading red please, so that other people find it')).toMatchObject({ summary: 'red' })
+  })
+
   it('reads words of the note only as they stand: "back" is not "black", "sold" is not "bold"', () => {
     expect(preview('hd', 'people at the back cannot read it')).toEqual({ band: 'sure', summary: 'size L' })
     expect(preview('pa', 'the people who sold the most')).toBeUndefined()

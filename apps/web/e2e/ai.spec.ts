@@ -969,7 +969,8 @@ async function newBoard(page: Page, name: string): Promise<Locator> {
   await expect(page.locator('.home')).toBeVisible()
   await terminal(page, `note.new type=board name="${name}"`)
   const board = page.locator('div.nw-board')
-  await expect(board).toBeVisible()
+  // As tall as the window lets it be again, the terminal gone: the middle of the view is the middle of all of it.
+  await expect.poll(async () => (await board.boundingBox())?.height).toBeGreaterThan(1000)
   return board
 }
 
@@ -1060,7 +1061,33 @@ test('on a board, the AI box makes a flowchart in the middle of the view, chosen
   await field.fill('link this to Drink')
   await expect(box.locator('.nw-ai-instant')).toHaveText('Instant, no model: link')
   await field.press('Enter')
-  await expect(await link(pot, board.locator('.nw-step', { hasText: 'Drink' }))).toHaveCount(1)
+  const drink = board.locator('.nw-step', { hasText: 'Drink' })
+  await expect(await link(pot, drink)).toHaveCount(1)
+
+  // Nothing chosen: a step is known by its words, and given others; an arrow between two is taken away. No model still.
+  await page.keyboard.press('Escape')
+  await expect.poll(chosen).toEqual([])
+  const say = async (request: string, does: string): Promise<void> => {
+    await page.keyboard.press('Control+k')
+    await field.fill(request)
+    await expect(box.locator('.nw-ai-instant')).toHaveText(`Instant, no model: ${does}`)
+    await field.press('Enter')
+    await expect(box).toHaveCount(0)
+  }
+  await say('remove the arrow from Warm the pot to Drink', 'unlink')
+  await expect(await link(pot, drink)).toHaveCount(0)
+  await say('rename Warm the pot to Heat the teapot', 'call it “Heat the teapot”')
+  await expect(pot).toHaveCount(0)
+  const teapot = board.locator('.nw-step', { hasText: 'Heat the teapot' })
+  await expect(await link(boil, teapot)).toHaveCount(1)
+  await say('make Heat the teapot green', 'green')
+  await say('delete Heat the teapot', 'delete')
+  await expect(steps).toHaveCount(4)
+  await expect(await link(boil, pour)).toHaveCount(1)
+  // A request about more than the step it names is the model's: no ⚡ line.
+  await page.keyboard.press('Control+k')
+  await field.fill('delete everything after Boil the water')
+  await expect(box.locator('.nw-ai-instant')).toHaveCount(0)
   expect(calls).toHaveLength(2)
 })
 
@@ -1103,7 +1130,8 @@ async function newCanvas(page: Page, name: string): Promise<Locator> {
   await expect(page.locator('.home')).toBeVisible()
   await terminal(page, `note.new type=canvas name="${name}"`)
   const board = page.locator('div.nw-board')
-  await expect(board).toBeVisible()
+  // As tall as the window lets it be again, the terminal gone: the middle of the view is the middle of all of it.
+  await expect.poll(async () => (await board.boundingBox())?.height).toBeGreaterThan(1000)
   return board
 }
 

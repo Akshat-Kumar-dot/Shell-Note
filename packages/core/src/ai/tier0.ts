@@ -11,7 +11,7 @@ import type { AiOp } from '../schema/protocol.js'
 import { isKind } from '../select/kind.js'
 import type { Selection } from '../select/selection.js'
 import type { Aliases } from './alias.js'
-import { linkAsked, linkOps, newStepOps, stepAsked } from './board.js'
+import { chartAsked, linkAsked, linkOps, newStepOps, stepAsked, wordsAsked } from './board.js'
 import { colourIn } from './content.js'
 
 /** "the heading", "this formula": words that describe the selection rather than change it. */
@@ -128,6 +128,14 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
     if (link !== undefined) return linkOps(link, doc, aliases)
     const step = stepAsked(instruction)
     if (step !== undefined) return newStepOps(step, doc, aliases)
+    // A whole chart, its steps listed.
+    const chart = chartAsked(instruction)
+    if (chart !== undefined) return [{ op: 'insert', at: 'here', kind: 'flowchart', content: chart }]
+    // The words of the one step or group chosen, given whole; a card's name is only its first words.
+    const words = wordsAsked(instruction)
+    const lone = aliases.selected.length === 1 && aliases.selected[0]!.words === undefined ? aliases.selected[0] : undefined
+    const what = lone && doc.block.get(lone.id)?.type
+    if (words !== undefined && (what === 'node' || what === 'area')) return [{ op: 'rewrite', id: lone!.alias, content: words }]
   }
   if (aliases.selected.length === 0) return undefined
   let text = instruction.toLowerCase()

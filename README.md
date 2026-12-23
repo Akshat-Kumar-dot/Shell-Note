@@ -82,8 +82,10 @@ notes on your own device.
   as one step you can undo.
 - Simple requests ("bold", "make it red", "delete this") run instantly, with no model at all.
 - On a board, ask for "a flowchart of making tea" (Ctrl+K, or the side panel's chat) and it is drawn where you are
-  looking. Adding a step after another, changing a step's shape and joining two steps ("link this to Start") need no
-  model. On a canvas it writes cards, or a whole map of them: "a map of a trip to Japan".
+  looking. A chart whose steps you list ("a chart with three steps: Draft, Review, Publish"), adding a step after
+  another, renaming one, changing its shape, and making or taking away an arrow ("link this to Start") need no model. A
+  step named by its words needs no choosing first: "make Publish green". On a canvas it writes cards, or a whole map of
+  them: "a map of a trip to Japan".
 - Works with small models on your own computer through [LM Studio](https://lmstudio.ai), or with hosted models through
   [OpenRouter](https://openrouter.ai).
 

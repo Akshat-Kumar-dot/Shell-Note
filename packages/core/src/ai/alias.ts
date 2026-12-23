@@ -90,12 +90,13 @@ export function boxPlace(doc: Doc, aliases: Aliases): 'words' | 'blocks' | 'empt
   return anchor === undefined ? 'empty' : anchor.words ? 'words' : 'blocks'
 }
 
-export function makeAliases(doc: Doc, selection: Selection, view?: Box): Aliases {
+export function makeAliases(doc: Doc, selection: Selection, view?: Box, named?: readonly Id[]): Aliases {
   // On a board (v1.2), what is chosen alone is put in order, and its neighbours are the steps linked to it, or with
-  // nothing chosen, the steps in `view` (ai/board.ts): never every block of the board.
+  // nothing chosen, the steps in `view` (ai/board.ts): never every block of the board. `named` are steps the request
+  // names beside what is chosen, shown with it.
   if (doc.kind === 'board') {
     const order = chosenInOrder(doc, selection)
-    return aliasesOf(selection, order, order, (selected) => boardNear(doc, selected, view).map((id) => ({ id, side: 'after' as const })))
+    return aliasesOf(selection, order, order, (selected) => boardNear(doc, selected, view, named).map((id) => ({ id, side: 'after' as const })))
   }
   // Content blocks in reading order. Frames are containers, not content.
   const order = linearise(doc)

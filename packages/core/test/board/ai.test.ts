@@ -194,7 +194,7 @@ describe('what its replies make on a board', () => {
 
   it('in one call, from a model that writes the content in its reply', async () => {
     const model = scripted(['{"ops":[{"op":"insert","at":"here","kind":"flowchart","content":"flowchart LR\\n  A[Plan] --> B[Do]"}]}'], { inlineContent: true })
-    const out = await runEdit({ doc: BOARD, selection: { blocks: [] }, instruction: 'a flowchart: plan, then do', model })
+    const out = await runEdit({ doc: BOARD, selection: { blocks: [] }, instruction: 'a flowchart of planning before doing', model })
     expect(out.calls).toBe(1)
     const made = added(BOARD, out.doc)
     expect(byWords(made, 'Plan').to).toEqual([{ node: byWords(made, 'Do').id }])

@@ -18,7 +18,7 @@ import type { Selection, WordRange } from '../select/selection.js'
 import type { ContentValidators } from '../validate/content.js'
 import { ValidationError } from '../validate/errors.js'
 import { makeAliases, type Aliases } from './alias.js'
-import { chooseNamed, middleOf } from './board.js'
+import { ARROW_WORDS, chooseNamed, middleOf } from './board.js'
 import { compile } from './compile.js'
 import { chosenTexts, occurrences, readRequest, type Band } from './intent.js'
 import { outsideScope } from './scope.js'
@@ -48,6 +48,8 @@ export interface InstantInput {
   newId?: () => Id
   /** On a board, what the person is looking at: a new step with nothing chosen goes in its middle. */
   view?: Box
+  /** On a board, steps the request names besides those it changes (chooseByKind). */
+  near?: readonly Id[]
 }
 
 /** New ids that clash neither with the document nor with each other. */
@@ -66,16 +68,22 @@ export function freshIds(doc: Doc): () => Id {
  * step is asked between are chosen too (ai/board.ts). Every request starts
  * here, the model's too.
  */
-export function chooseByKind(doc: Doc, selection: Selection, instruction: string, view?: Box): { selection: Selection; instruction: string; byKind: ByKind | undefined } {
+export function chooseByKind(doc: Doc, selection: Selection, instruction: string, view?: Box): { selection: Selection; instruction: string; byKind: ByKind | undefined; near?: Id[] } {
   const byKind = selectByKind(doc, selection, instruction)
-  if (!byKind || byKind.selection.blocks.length === 0) return { selection: chooseNamed(doc, selection, instruction, view), instruction, byKind }
+  if (!byKind || byKind.selection.blocks.length === 0) {
+    const named = chooseNamed(doc, selection, instruction, view)
+    return { selection: named.selection, instruction: named.rest ?? instruction, byKind, ...(named.near ? { near: named.near } : {}) }
+  }
   return { selection: byKind.selection, instruction: byKind.rest === '' ? instruction : byKind.rest, byKind }
 }
 
 /** The instant edit for a request, or undefined when it needs the model. Nothing is changed: the caller applies `result`. */
 export function instantEdit(input: InstantInput): Instant | undefined {
-  return run([input.instruction], input, 'exact') ?? read(input)
+  return run([input.instruction], input, 'exact') ?? (aboutOthers(input) ? undefined : read(input))
 }
+
+/** Whether a request on a board is about more than what is chosen, its arrows or other steps: no loose reading may take it for a change of what is chosen. */
+const aboutOthers = ({ doc, instruction, near }: InstantInput): boolean => doc.kind === 'board' && ((near !== undefined && near.length > 0) || ARROW_WORDS.test(instruction))
 
 function read(input: InstantInput): Instant | undefined {
   const reading = readRequest(input.instruction, input)
@@ -123,8 +131,8 @@ function run(commands: readonly string[], input: InstantInput, band: Instant['ba
     let compiled: Op[]
     try {
       compiled = looks.flatMap((op) => {
-        // A new step on a board comes with its words written: none yet, ready for the person's.
-        const content = op.op === 'insert' ? op.content : undefined
+        // A step on a board comes with its words written: those the request gives, or none yet, ready for the person's.
+        const content = wordsOf(op)
         const step = compile(op, { doc: scratch, aliases, selection, newId, places, ...(content === undefined ? {} : { content }), ...(near ? { near } : {}) })
         if (step.length > 0) scratch = apply(scratch, step).doc
         return step
@@ -153,9 +161,9 @@ function run(commands: readonly string[], input: InstantInput, band: Instant['ba
  * On a board, `view` is what the person is looking at, as the edit itself is given it.
  */
 export function instantPreview(request: { doc: Doc; selection: Selection; instruction: string; view?: Box }): { band: Instant['band']; summary: string } | undefined {
-  const { selection, instruction } = chooseByKind(request.doc, request.selection, request.instruction, request.view)
-  const aliases = makeAliases(request.doc, selection, request.view)
-  const out = instantEdit({ doc: request.doc, selection, aliases, instruction, ...(request.view ? { view: request.view } : {}) })
+  const { selection, instruction, near } = chooseByKind(request.doc, request.selection, request.instruction, request.view)
+  const aliases = makeAliases(request.doc, selection, request.view, near)
+  const out = instantEdit({ doc: request.doc, selection, aliases, instruction, ...(near ? { near } : {}), ...(request.view ? { view: request.view } : {}) })
   return out && { band: out.band, summary: out.summary }
 }
 
@@ -172,12 +180,16 @@ function swapSummary(command: string, texts: readonly string[]): string {
 const ROLE_NAMES: Record<Role, string> = { p: 'paragraph', h1: 'heading 1', h2: 'heading 2', h3: 'heading 3', li: 'bullet', oli: 'numbered item', todo: 'to-do', quote: 'quote' }
 const MARK_NAMES: Record<string, string> = { bold: 'bold', italic: 'italic', strike: 'strikethrough', code: 'code', highlight: 'highlight', underline: 'underline', sub: 'subscript', sup: 'superscript', link: 'link' }
 
+/** The words a tier 0 operation comes with. */
+const wordsOf = (op: AiOp): string | undefined => ('content' in op && typeof op.content === 'string' ? op.content : undefined)
+
 /** A tier 0 operation in a few words: "blue", "size L", "heading 2", "bold", "diamond", "link", "new step". */
 function describe(op: AiOp): string[] {
   if (op.op === 'delete') return ['delete']
   if (op.op === 'move') return [op.at === 'before' ? 'move up' : 'move down']
   if (op.op === 'link') return [op.on === false ? 'unlink' : 'link']
   if (op.op === 'insert') return [`new ${op.shape ?? op.kind}`]
+  if (op.op === 'rewrite') return [`call it “${wordsOf(op) ?? ''}”`]
   if (op.op !== 'style' && op.op !== 'mark') return []
   const out: string[] = []
   const fields = op as Record<string, unknown>

@@ -201,8 +201,8 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   }
 
   // 1. "all headings" and the like become the selection.
-  const { selection, instruction, byKind } = chooseByKind(doc, request.selection, request.instruction, request.view)
-  const aliases = makeAliases(doc, selection, request.view)
+  const { selection, instruction, byKind, near: named } = chooseByKind(doc, request.selection, request.instruction, request.view)
+  const aliases = makeAliases(doc, selection, request.view, named)
   const href = linkIn(request.instruction)
   // On a board (v1.2): its own operations are offered, and what is new goes where the person is looking.
   const board = doc.kind === 'board'
@@ -323,7 +323,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
   // out ("add a row Green, 5,000.00, UK, Qtr 2"), the words of look ("make it blue"), and the same said any way
   // ("his name is actually Akshat, please fix it"). A reading that is only likely runs when the person took it.
   if (request.tier0 !== false) {
-    const instant = instantEdit({ doc, selection, aliases, instruction, validators, newId, ...(view ? { view } : {}) })
+    const instant = instantEdit({ doc, selection, aliases, instruction, validators, newId, ...(named ? { near: named } : {}), ...(view ? { view } : {}) })
     if (instant && (instant.band !== 'likely' || request.acceptSuggestion === true)) {
       return finish(0, 'tier0', instant.ai, { ...(instant.result ? { result: instant.result } : {}), ops: instant.ops })
     }

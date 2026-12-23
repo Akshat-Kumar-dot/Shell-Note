@@ -102,6 +102,10 @@ All notable changes to ShellNote are listed here. The format follows
   quotes and dashes (Backspace takes that back, and Settings turns it off), `/` on an empty line lists what it can
   become, a formula is written in a small box that says what is wrong with it, Alt+Shift+↑ and ↓ move a paragraph, and
   Ctrl+Shift+V pastes the words alone. A note opens with the caret where it was left.
+- On a board, the AI knows a step by its words: "make Publish green" or "remove the arrow from Draft to Review" changes
+  just that, with nothing chosen first and no model. The words you give for a new step, a card or an arrow are used as
+  you wrote them. A chart whose steps you list ("a chart: Draft, Review, Publish") is drawn at once, of those steps
+  alone.
 - Find, and find and replace, in a note (Ctrl+F, Ctrl+H): its text, tables, captions and a board's steps.
 - A flowchart as code: three buttons on a board show the chart, its code, or both side by side. The code is Mermaid, or
   ShellNote's own, which also says places, sizes, colours, bends and areas. Each follows the other: what you type is
@@ -202,6 +206,9 @@ All notable changes to ShellNote are listed here. The format follows
   being drawn.
 - The pen no longer slows down on a page scribbled on and on: a new stroke is drawn without drawing again all the
   handwriting already there.
+- Asking the AI to reword, translate or mend a flowchart's step works. Before, it always failed.
+- An ordinary word is no longer taken for a mistyped one in a request to the AI: "light green" also moved the words to
+  the right, and "the next step" was made a double circle.
 - Writing on a board with a rest at the end of a stroke stays as you wrote it: only a shape that makes a step, such as a
   box, a diamond or a circle, snaps there, and only from 8 mm across on the screen. A line, an arc or a curve was
   straightened or rounded before, and a written o, 0 or D became a step.

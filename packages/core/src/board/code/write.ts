@@ -30,7 +30,7 @@ function kept(words: string): string {
 }
 
 /** Words between brackets or bars: plain when they can be, else in quotes; with marks of Markdown, as Mermaid has them. */
-function wordsText(md: string): string {
+export function wordsText(md: string): string {
   const words = lineOf(md)
   if (words === '') return '" "'
   const marked = plainText(parseInline(words)) !== words || (words.startsWith('`') && words.endsWith('`'))
