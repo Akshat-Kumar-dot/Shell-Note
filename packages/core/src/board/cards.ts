@@ -39,16 +39,16 @@ function heightOf(words: readonly CardWords[], width: number): number {
   return Math.ceil(h / 100) * 100
 }
 
-/** About the size a card needs for its words: the usual width, or a wide one for a table, a diagram or a long text. */
-export function cardSize(words: readonly CardWords[], width?: number): { w: number; h: number } {
+/** About the size a card needs for its words: the usual width, or a wide one for a table, a diagram or a long text; `least` tall, a card's usual height unless told. */
+export function cardSize(words: readonly CardWords[], width?: number, least = CARD.h): { w: number; h: number } {
   const letters = words.reduce((sum, block) => sum + (block.type === 'text' ? block.md.length : 0), 0)
   const wide = letters > LONG || words.some((block) => block.type === 'diagram' || (block.type === 'table' && (block.rows[0]?.length ?? 0) > 2))
   const w = width ?? (wide ? WIDE : CARD.w)
-  return { w, h: Math.max(CARD.h, heightOf(words, w)) }
+  return { w, h: Math.max(least, heightOf(words, w)) }
 }
 
-/** A text card with its words, about the size they need; the screen measures it, and it is never less than a card's height. */
-export function wordCardOps(page: Id, box: { x: number; y: number; w: number; h: number }, id: Id, words: readonly CardWords[], fresh: () => Id, more: { to?: Link[] } = {}): Op[] {
+/** A text card with its words, about the size they need; the screen measures it, and it is never less than a card's height, or than `least`. */
+export function wordCardOps(page: Id, box: { x: number; y: number; w: number; h: number }, id: Id, words: readonly CardWords[], fresh: () => Id, more: { to?: Link[]; least?: number } = {}): Op[] {
   const card: Block = { id, r: 0, type: 'frame', page, x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), kids: [], least: Math.min(CARD.h, Math.round(box.h)), ...more }
   return [{ op: 'add', block: card }, ...cardWordsOps(id, words, fresh)]
 }
