@@ -70,6 +70,8 @@ const paste = (page: Page, given: { files?: Given[]; words?: string }): Promise<
     window.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
   }, given)
 
+/** Whether this browser reads PDFs itself: Edge and Chrome do, the small Chromium the tests may run in does not. */
+const readsPdf = (page: Page): Promise<boolean> => page.evaluate(() => navigator.pdfViewerEnabled)
 const embeds = (desk: Locator, name: string): Locator => desk.locator('.nw-embed', { hasText: name })
 const blocks = (page: Page): Promise<Record<string, unknown>[]> => page.evaluate(() => window.__shellnote!.doc.block.list().map((block) => ({ ...block })))
 const GOA = ['note.new type=text name="Trip to Goa"', 'text.add role=heading level=1\nPacking\nend', ...Array.from({ length: 14 }, (_, i) => `text.add role=paragraph\nLine ${i + 1}: the beach in the morning, the market in the evening, and a boat on the river when the sea is calm.\nend`)]
@@ -150,9 +152,10 @@ test('a note changed beside the canvas is drawn again on its card', async ({ pag
 test('files dropped are cards: a PDF read in its own, a picture, any other by name; kept, given back, undone together', async ({ page }) => {
   const { desk, area } = await board(page, 'canvas')
   await drop(page, { x: area.x + 300, y: area.y + 200 }, { files: [PDF, CSV, PNG] })
-  const pdf = desk.locator('.nw-embed:has(iframe)')
-  await expect(pdf.locator('.nw-embed-over')).toHaveText('report.pdf')
-  await expect(pdf.locator('iframe')).toHaveAttribute('src', /^blob:/u)
+  const reads = await readsPdf(page)
+  const pdf = embeds(desk, 'report.pdf')
+  await expect(pdf.locator('.nw-embed-over')).toHaveCount(reads ? 1 : 0)
+  if (reads) await expect(pdf.locator('iframe')).toHaveAttribute('src', /^blob:/u)
   const csv = embeds(desk, 'numbers.csv')
   await expect(csv).toContainText('8 bytes')
   await expect(desk.locator('[data-free="image"] img')).toHaveCount(1)
@@ -164,15 +167,16 @@ test('files dropped are cards: a PDF read in its own, a picture, any other by na
   for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
 
   // Its viewer takes a press only once the card is gone into, and no longer after a press elsewhere.
-  const frame = pdf.locator('iframe')
-  const presses = (): Promise<string> => frame.evaluate((el) => getComputedStyle(el).pointerEvents)
-  expect(await presses()).toBe('none')
-  const at = (await pdf.boundingBox())!
-  await page.mouse.dblclick(at.x + 60, at.y + 60)
-  await expect(pdf).toHaveAttribute('data-inside', '')
-  expect(await presses()).toBe('auto')
-  await page.mouse.click(area.x + 20, area.y + area.height - 30)
-  await expect(pdf).not.toHaveAttribute('data-inside', '')
+  if (reads) {
+    const presses = (): Promise<string> => pdf.locator('iframe').evaluate((el) => getComputedStyle(el).pointerEvents)
+    expect(await presses()).toBe('none')
+    const at = (await pdf.boundingBox())!
+    await page.mouse.dblclick(at.x + 60, at.y + 60)
+    await expect(pdf).toHaveAttribute('data-inside', '')
+    expect(await presses()).toBe('auto')
+    await page.mouse.click(area.x + 20, area.y + area.height - 30)
+    await expect(pdf).not.toHaveAttribute('data-inside', '')
+  }
 
   // The file given back, as it was.
   await csv.click()
@@ -187,8 +191,26 @@ test('files dropped are cards: a PDF read in its own, a picture, any other by na
   // Kept with the canvas in the library.
   await expect.poll(() => page.evaluate(() => window.__shellnote!.keptRev === window.__shellnote!.doc.rev)).toBe(true)
   await page.reload()
-  await expect(pdf.locator('iframe')).toHaveAttribute('src', /^blob:/u)
+  if (reads) await expect(pdf.locator('iframe')).toHaveAttribute('src', /^blob:/u)
   await expect(csv).toContainText('8 bytes')
+})
+
+test('a browser that reads no PDFs shows one by its name, never gone into, and gives it back whole', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false }))
+  const { desk, area } = await board(page, 'canvas')
+  await drop(page, { x: area.x + 300, y: area.y + 200 }, { files: [PDF] })
+  const pdf = embeds(desk, 'report.pdf')
+  await expect(pdf).toHaveCount(1)
+  await expect(pdf).toContainText('bytes')
+  await expect(desk.locator('iframe')).toHaveCount(0)
+  const at = (await pdf.boundingBox())!
+  await page.mouse.dblclick(at.x + 60, at.y + 60)
+  await expect(pdf).not.toHaveAttribute('data-inside', '')
+  const saved = page.waitForEvent('download')
+  await page.getByRole('toolbar', { name: 'The card' }).getByRole('button', { name: 'Save a copy' }).click()
+  const chunks: Buffer[] = []
+  for await (const chunk of await (await saved).createReadStream()) chunks.push(chunk as Buffer)
+  expect(Buffer.concat(chunks).toString('base64')).toBe(PDF.bytes)
 })
 
 test('one step of Undo takes back all that was dropped together; a file that cannot be kept says why', async ({ page }) => {
@@ -263,7 +285,8 @@ test('a canvas prints whole on one sheet, its notes on their cards; a chosen gro
   })
   await terminal(page, 'board.note note="Bills"', 'board.add before="Bills"\n# The plan\nend', 'board.area block="The plan" words="Now"')
   await drop(page, { x: area.x + 200, y: area.y + 600 }, { files: [PDF] })
-  await expect(desk.locator('iframe')).toHaveCount(1)
+  await expect(embeds(desk, 'report.pdf')).toHaveCount(1)
+  await expect(desk.locator('iframe')).toHaveCount((await readsPdf(page)) ? 1 : 0)
   const sheets = page.locator('.nw-print .nw-print-page')
   const done = async (): Promise<void> => {
     await page.waitForFunction(() => (window as unknown as { printed?: number }).printed === 1)
