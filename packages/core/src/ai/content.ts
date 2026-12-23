@@ -27,7 +27,7 @@ const INK = 'Write what a piece of handwriting says, as plain text. Reply with t
 const GROUP = 'Write the name of a group of cards: a few words on one line. Reply with the name only.'
 const STEPS =
   'Write the words of the new steps of a flowchart: one step per line, a few words each, in the order they come, without "-" or "1." at the start.\n- Only the steps the request asks for: for one step, one line. Never the step they go next to, nor what might follow.\n- Words the request gives a step are used as they are.\n- Reply with the steps only.'
-const STEP = 'Write the words of one step of a flowchart again, with what the request changes: a few words, as inline Markdown (**bold**, *italic*, `code`). Reply with the new words only.'
+const STEP = 'Write the words of one step of a flowchart again, with what the request changes: a few words on one line, with no formatting it did not have. Reply with the new words only.'
 
 /**
  * The content step an operation needs, or undefined when it needs none.

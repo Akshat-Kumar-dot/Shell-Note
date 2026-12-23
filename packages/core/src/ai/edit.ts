@@ -11,7 +11,7 @@ import { partCards } from '../board/cards.js'
 import { MAX_CHART_NODES } from '../board/mermaid.js'
 import { plain, stepWords } from '../board/named.js'
 import type { Box } from '../ink/geometry.js'
-import { checkInline } from '../markdown/inline.js'
+import { checkInline, parseInline, plainText } from '../markdown/inline.js'
 import type { Block, Doc, Id, Role } from '../schema/doc.js'
 import type { LogEntry } from '../schema/log.js'
 import type { Op } from '../schema/ops.js'
@@ -256,7 +256,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     // parts one new card from the next, each joined to the card they follow.
     const each = ops.flatMap((op, i) => {
       const content = (op as { content?: string }).content ?? contents[i]
-      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content, op.ref === undefined ? undefined : doc.block.get(aliases.id(op.ref)), instruction) : op.kind === 'card' ? cardsIn(content, instruction) : [content]
+      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content, op.ref === undefined ? undefined : doc.block.get(aliases.id(op.ref)), instruction, [...aliases.selected, ...aliases.near].map((each) => doc.block.get(each.id))) : op.kind === 'card' ? cardsIn(content, instruction) : [content]
       return pieces.map((piece) => ({ op, content: piece, link: href ?? links[i] }))
     })
     each.forEach(({ op, content, link }, i) => {
@@ -403,6 +403,9 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
           ...(request.progress ? { onProgress: (progress: Progress) => request.progress!({ step: 'write', ...progress }) } : {}),
         })
         text = cleanContent(task.kind, reply.text)
+        const again = op.op === 'rewrite' ? doc.block.get(aliases.id(op.id)) : undefined
+        if (again?.type === 'node') text = againIn(text, again.md, instruction)
+        else if (again?.type === 'area') text = againIn(text, again.name, instruction)
         const problem = await refusal(task.kind, text, op)
         if (problem === null) break
         if (round > 0 || hint !== undefined) throw new ValidationError('content', problem)
@@ -593,14 +596,17 @@ const MORE_STEPS = /\b(?:steps|boxes|decisions|questions|each|every|all|and|then
  * The words of a board's new steps, one step a line, in a row (v1.2): each line's words, without a "-" or "1." a model
  * may start it with. No words at all make one empty step, to type in.
  */
-function stepsIn(content: string, beside: Block | undefined, instruction: string): string[] {
+function stepsIn(content: string, beside: Block | undefined, instruction: string, shown: readonly (Block | undefined)[]): string[] {
   const lines = content
     .split('\n')
     .map((line) => line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim())
     .filter((line) => line !== '')
   if (lines.length > MAX_CHART_NODES) throw new ValidationError('content', `At most ${MAX_CHART_NODES} steps go in a row. Make a flowchart of the rest.`)
   // What a small model writes back of its prompt is no new step: the step they go next to, and the prompt's headings.
-  const echo = new Set(['next to', 'add', ...(/\bask\b/iu.test(instruction) ? [] : ['ask'])])
+  const asked = plain(instruction)
+  const echo = new Set(['next to', 'add', 'chosen', ...(/\bask\b/iu.test(instruction) ? [] : ['ask'])])
+  // Nor is any other step it was shown, unless the request says its words.
+  for (const block of shown) if (block?.type === 'node' && !asked.includes(plain(stepWords(block)))) echo.add(plain(stepWords(block))).add(`${block.shape} ${plain(stepWords(block))}`)
   if (beside?.type === 'node') for (const words of [plain(stepWords(beside)), `next to: ${plain(stepWords(beside))}`]) echo.add(words).add(words.replace(/^(?:next to: )?/u, `$&${beside.shape} `))
   const fresh = lines.filter((line) => !echo.has(plain(line)))
   const only = ONE_STEP.test(instruction) && !MORE_STEPS.test(instruction)
@@ -609,6 +615,26 @@ function stepsIn(content: string, beside: Block | undefined, instruction: string
 
 /** The most cards one request adds at once: a map (a flowchart) holds more. */
 const MOST_CARDS = 50
+
+/** Words for how words look: a request with none of them asks for no bold or italics. */
+const LOOKS = /\b(?:bold|italics?|underlined?|strike|struck|highlight|code|formatt?ing|formatted|markdown|emphasi[sz]e|link|formula|maths?)\b/iu
+
+/**
+ * A step's or a group's words written again, without what a small model writes back of its prompt (the headings STEP and
+ * ASK, and the request), and in no bold or italics that neither the words had nor the request asks for.
+ */
+function againIn(content: string, before: string, instruction: string): string {
+  const lines = content.split('\n').filter((line) => line.trim() !== '')
+  const said = (line: string): string => plain(plainText(parseInline(line)))
+  if (lines.length > 1 && /^(?:step|group)$/u.test(said(lines[0]!))) lines.shift()
+  const own = new RegExp(/\bask\b/iu.test(`${before} ${instruction}`) ? '^ask$' : '^ask\\b', 'u')
+  const end = lines.findIndex((line, i) => i > 0 && (own.test(said(line)) || said(line) === plain(instruction)))
+  const words = (end < 0 ? lines : lines.slice(0, end)).join('\n').trim()
+  const had = plainText(parseInline(before)) !== before
+  const bare = plainText(parseInline(words))
+  // Signs that stand for themselves stay written so that they do.
+  return had || LOOKS.test(instruction) || plainText(parseInline(bare)) !== bare ? words : bare
+}
 
 /** A request for one new card: "add a card about trains", never "two cards", "a card for each", "a card for this and one for that". */
 const ONE_CARD = /\b(?:a|an|one|another)\s+(?:new\s+)?card\b/giu

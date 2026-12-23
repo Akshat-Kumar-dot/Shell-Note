@@ -39,6 +39,25 @@ describe('what a model leaves out or writes too much of', () => {
     expect(step(out.doc, 'Check the spelling')).toMatchObject({ id: step(POST, 'Edit the text').id, to: step(POST, 'Edit the text').to })
   })
 
+  it('a step written again has none of the prompt in it, and no bold nobody asked for', async () => {
+    const again = async (instruction: string, reply: string, words = 'Edit the text', doc = POST): Promise<string> => {
+      const { out } = await modelled(doc, instruction, ['{"ops":[{"op":"rewrite","id":"a"}]}', reply], pick(doc, words))
+      return (out.doc.block.get(step(doc, words).id) as NodeBlock).md
+    }
+    // As five small models wrote them.
+    expect(await again('mend the spelling', 'Edit the texts\nASK')).toBe('Edit the texts')
+    expect(await again('say it in French', 'STEP  \nRelire le texte  \nASK  \nsay it in French')).toBe('Relire le texte')
+    expect(await again('mend the spelling', '**Edit** the texts  \n**Ask** to mend the spelling')).toBe('Edit the texts')
+    expect(await again('mend the spelling', '**Edit the texts**\n*Mend the spelling*')).toBe('Edit the texts')
+    expect(await again('make it shorter', '`Edit` *it*')).toBe('Edit it')
+    // What is asked for, had already, or stands for itself, stays.
+    expect(await again('make the first word bold and the rest shorter', '**Edit** it')).toBe('**Edit** it')
+    expect(await again('say the sum', '2 \\* 3 \\* 4')).toBe('2 \\* 3 \\* 4')
+    expect(await again('say whom to ask', 'Edit the text\nAsk Ann')).toBe('Edit the text Ask Ann')
+    const bold = apply(POST, [{ op: 'update', id: step(POST, 'Test').id, set: { md: '**Test**' } }]).doc
+    expect(await again('say it louder', '**Test it**', '**Test**', bold)).toBe('**Test it**')
+  })
+
   it('a new step with no place goes beside the one chosen; with two chosen, it is asked for', async () => {
     const reply = '{"ops":[{"op":"insert","at":"after","kind":"step"}]}'
     const { out } = await modelled(POST, 'add mixing and rising after this', [reply, 'Mix\nLet it rise'], pick(POST, 'Test'))
@@ -66,6 +85,8 @@ describe('what a model leaves out or writes too much of', () => {
     expect(await made('add what follows', 'NEXT TO: round Tell the readers\nRead the answers')).toEqual(['Read the answers'])
     expect(await made('add read the answers and rest', 'add\nRead the answers\nRest')).toEqual(['Read the answers', 'Rest'])
     expect(await made('add asking friends, or just "Ask"', 'Ask\nRead the answers')).toEqual(['Ask', 'Read the answers'])
+    // Nor is another step it was shown.
+    expect(await made('add what follows', 'CHOSEN\nPublish\nbox Publish\nRead the answers')).toEqual(['Read the answers'])
   })
 
   it('a request for one step makes one, whatever more is written', async () => {
