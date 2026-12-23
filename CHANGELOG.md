@@ -214,3 +214,5 @@ All notable changes to ShellNote are listed here. The format follows
   straightened or rounded before, and a written o, 0 or D became a step.
 - An arc or a curve held into shape keeps its start, and its end stays with the pen as you pull it. Before, it grew
   and shrank from its middle, away from the pen.
+- A key pressed while the app is busy for a moment acts where the caret is. Before, Enter pressed just after Home or a
+  click could part the line where the caret had been.

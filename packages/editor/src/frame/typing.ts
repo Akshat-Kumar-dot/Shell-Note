@@ -23,6 +23,17 @@ const UNIT = '\ufffc'
 /** How far back a sign is looked for. */
 const BACK = 600
 
+/**
+ * Take in where the browser has the caret before a key acts. The browser says so only a moment after the click or the
+ * key that moved it, and on a page busy just then the next key comes first: Home and Enter would part the line at the
+ * old place. While a word is being composed, the caret is the keyboard's own.
+ */
+function readCaret(view: EditorView, event: KeyboardEvent): void {
+  if (view.composing || event.isComposing || event.keyCode === 229) return
+  // The view's own hearing of a moved caret, which has no public name.
+  ;(view as unknown as { domObserver: { onSelectionChange(): void } }).domObserver.onSelectionChange()
+}
+
 /** The text before a place in a line, as the signs are looked for in it, and where it begins in the line. */
 function textBefore($at: ResolvedPos): { text: string; cut: number } {
   const cut = Math.max(0, $at.parentOffset - BACK)
@@ -184,6 +195,7 @@ function typedPlugin(editor: Editor): Plugin {
       },
       handleDOMEvents: {
         keydown(view, event) {
+          readCaret(view, event)
           plain = (event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v' ? view : undefined
           return false
         },

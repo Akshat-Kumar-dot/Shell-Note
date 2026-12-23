@@ -34,6 +34,27 @@ async function startTyping(page: Page): Promise<void> {
   await page.locator('.nw-frame .ProseMirror').first().click()
 }
 
+test('on a page held up for a moment, a key acts where the click or the key before it put the caret', async ({ page }) => {
+  await startTyping(page)
+  await page.keyboard.type('One line')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Another')
+  const line = (await page.locator('.nw-frame .ProseMirror > *').first().boundingBox())!
+  const hold = async (): Promise<void> => {
+    await page.waitForTimeout(100)
+    await page.evaluate(() => void setTimeout(() => { for (const till = performance.now() + 400; performance.now() < till; ); }))
+    await page.waitForTimeout(20)
+  }
+  // All of it comes while the page is busy.
+  await hold()
+  await Promise.all([page.mouse.click(line.x + 2, line.y + line.height / 2), page.waitForTimeout(60).then(() => page.keyboard.press('Enter'))])
+  await expect.poll(async () => (await blocks(page)).map((block) => block.md)).toEqual(['', 'One line', 'Another'])
+  await page.keyboard.press('End')
+  await hold()
+  await Promise.all([page.keyboard.press('Home'), page.waitForTimeout(60).then(() => page.keyboard.press('Enter'))])
+  await expect.poll(async () => (await blocks(page)).map((block) => block.md)).toEqual(['', '', 'One line', 'Another'])
+})
+
 test('Markdown-style shortcuts make headings, lists, to-dos and quotes', async ({ page }) => {
   await startTyping(page)
   const keys = page.keyboard
