@@ -278,6 +278,24 @@ async function walk(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
   await board.locator('.nw-area-name').click()
   await look(page, 'canvas, a chosen group')
+  // What its cards show besides words: choosing a note, a note's card chosen, and a file's.
+  await page.getByRole('button', { name: 'Note', exact: true }).click()
+  const pick = page.getByRole('dialog', { name: 'Put a note on the canvas' })
+  await expect(pick.getByRole('option').first()).toBeVisible()
+  await look(page, 'canvas, choosing a note')
+  await pick.getByRole('option').first().click()
+  await expect(over.getByRole('button', { name: 'Open the note' })).toBeVisible()
+  await look(page, "canvas, a chosen note's card")
+  await page.evaluate(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['%PDF-1.4\n%%EOF'], 'report.pdf', { type: 'application/pdf' }))
+    window.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  })
+  await expect(over.getByRole('button', { name: 'Save a copy' })).toBeVisible()
+  await look(page, "canvas, a chosen file's card")
+  await terminal(page, 'edit.undo', 'edit.undo')
+  await expect(board.locator('.nw-embed')).toHaveCount(0)
+  await board.locator('.nw-area-name').click()
   // Let go, so that its corners and its bar are gone; its left point still shows, over the arrow that passes there.
   await page.keyboard.press('Escape')
   const line = await board.locator('.nw-link-hit').evaluate((path) => {
@@ -317,13 +335,14 @@ const PERSON: { why: string; name?: RegExp; cls?: RegExp; within?: RegExp }[] = 
   { why: 'Where the person looks: a mistake in the code, its message a way to its place', name: /^Go to it in the code$/u },
   { why: 'Reading: pages about ShellNote, opened in the browser', name: /^(The source code, on GitHub|The other projects ShellNote is built with.*|The fonts, and their licences|the guide to the MCP server)$/u },
   { why: 'Where the person looks: a card of a canvas brought into view', name: /^Zoom to it$/u },
+  { why: "Where the person looks: a PDF or a video on a canvas gone into, to be read or played in its card; and which note to put there, typed to be found", name: /^(Go into it|A note's name)$/u },
   { why: 'Where the person looks: both rows of tools at once, or the one in hand', name: /^Show both rows$/u },
   { why: "Opens a menu, a field or a dialog, whose own controls carry the commands (the pen's colours, a bar's places, a card's actions, the name typed, the folder chosen, a step's shapes, a canvas's switches and its help, an arrow's heads and line)", name: /^(New|Actions for .*|Pen settings|Video|Move the tool bar|Colour|More colours|Move to…|Rename|Paste again|Style|Font and size|Align and indent|More|Width|This note|Zoom|Sort and place|Where the video sits|Description|Kind|Page|Paper|Back to This note|Shape|Canvas settings|What presses and keys do|Its ends|Its line)$/u },
   { why: "The pen and the eraser: a press takes it in hand (tool.choose, from the words' row's Pen); in hand, a press opens its kinds or its ways", name: /^(Pen|Eraser)$/u, within: /Pen|Highlighter|Eraser/u },
   { why: "In Recently deleted a card's click opens its menu, whose Restore and Delete for good carry the commands", name: /^(Folder|Note): .*Deleted /u },
   { why: "The terminal is where the agent's lines run: the person opens and closes it, from the rail or with Ctrl+Shift+P", cls: /rail-terminal/u },
   { why: 'Help: what the stroke recorder is, shown and put away', name: /^What is the stroke recorder\?$/u },
-  { why: "The person's own: a voice, a file picked, a screen chosen to record, a box dragged over the writing (the wand)", name: /^(Speak|Add a picture|Add a video file \(MP4, WebM\)|Records the note, pages and pen.*|Tidy handwriting)$/u },
+  { why: "The person's own: a voice, a file picked, a card's file saved, a screen chosen to record, a box dragged over the writing (the wand)", name: /^(Speak|Add a picture|Picture or file|Save a copy|Add a video file \(MP4, WebM\)|Records the note, pages and pen.*|Tidy handwriting)$/u },
   { why: 'A key is typed by the person, never the agent (the YouTube key)', name: /^(YouTube Data API key|Keep the key)$/u },
   { why: "The AI's server, its address and its operations stay the person's: only the model is the agent's", name: /^(LM Studio, on this computer|OpenRouter, hosted|Address.*|Operations|Terminal page)$/u },
   { why: 'Which settings the pen panel shows; the commands take scope instead', name: /^(My defaults|This note)$/u },
