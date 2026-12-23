@@ -87,6 +87,35 @@ describe('a note’s blocks in parts', () => {
     expect(blocks.size).toBe(50_000)
   })
 
+  it('say what changed from any version to any other, however far apart, as looking at every block would', () => {
+    fc.assert(
+      fc.property(steps, fc.nat(), fc.nat(), (list, a, b) => {
+        const versions = [Blocks.EMPTY, ...run(list, false).versions.map(([blocks]) => blocks)]
+        const [before, after] = [versions[a % versions.length]!, versions[b % versions.length]!]
+        const all = new Set([...before.ids(), ...after.ids()])
+        expect(after.changedFrom(before).sort()).toEqual([...all].filter((id) => before.get(id) !== after.get(id)).sort())
+        expect(after.changedFrom(after)).toEqual([])
+      }),
+      { numRuns: 300 },
+    )
+    // Made whole again in between, where every block has another place.
+    let blocks = Blocks.from(Array.from({ length: 1000 }, (_, i) => text(`b${i}`)))
+    const before = blocks
+    for (let i = 0; i < 900; i++) blocks = blocks.without(`b${i}`)
+    blocks = blocks.with(text('b950', 'changed'))
+    expect(blocks.changedFrom(before).sort()).toEqual([...Array.from({ length: 900 }, (_, i) => `b${i}`), 'b950'].sort())
+  })
+
+  it('say what changed on 50,000 blocks without looking at them all', () => {
+    const many = Blocks.from(Array.from({ length: 50_000 }, (_, i) => text(`b${i}`)))
+    const one = many.edit().set('b25000', text('b25000', 'changed')).set('new', text('new')).delete('b7').freeze()
+    expect(one.changedFrom(many).sort()).toEqual(['b25000', 'b7', 'new'])
+    const before = performance.now()
+    for (let i = 0; i < 200; i++) one.changedFrom(many)
+    // Some 0.02 ms each; looking at every block takes 2 ms and more.
+    expect((performance.now() - before) / 200).toBeLessThan(0.5)
+  })
+
   it('are changed only while being changed, and never by the browser’s own copying', () => {
     const blocks = Blocks.from([text('a')])
     expect(() => blocks.set('b', text('b'))).toThrow(/never change/u)

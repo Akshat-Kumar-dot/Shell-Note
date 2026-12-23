@@ -165,6 +165,28 @@ export class Blocks {
     return found
   }
 
+  /**
+   * The ids whose block is not the same one as in `before`: changed, come or gone. Only the parts the two do not share
+   * are looked at, so after a change this costs what the change touched, however many blocks there are.
+   */
+  changedFrom(before: Blocks): Id[] {
+    const ids = new Set<Id>()
+    const look = (a: Block | undefined, b: Block | undefined): void => {
+      if (a === b) return
+      if (a !== undefined) ids.add(a.id)
+      if (b !== undefined) ids.add(b.id)
+    }
+    if (this.#front !== before.#front) for (const front of [before.#front, this.#front]) for (const [id, block] of front) look(block, (front === this.#front ? before : this).#front.get(id))
+    if (this.#parts !== before.#parts) {
+      for (let i = Math.max(this.#parts.length, before.#parts.length) - 1; i >= 0; i--) {
+        const [a, b] = [before.#parts[i], this.#parts[i]]
+        if (a !== b) for (let k = 0; k < PART; k++) look(a?.[k], b?.[k])
+      }
+    }
+    // Made whole again in between, every slot is another: the blocks themselves say which are the same.
+    return [...ids].filter((id) => before.get(id) !== this.get(id))
+  }
+
   /** The blocks as a plain object, as a note is written in a file or kept as data: each id its block, in this order. */
   toJSON(): Record<Id, Block> {
     const plain: Record<Id, Block> = {}
