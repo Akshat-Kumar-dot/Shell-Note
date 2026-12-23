@@ -52,6 +52,9 @@ notes on your own device.
 - Take a step out of the middle of a flowchart and the steps on either side of it are joined, so the chart still runs
   through. A decision leads more than one way, so its arrows go with it.
 - Arrows run at right angles, straight or curved, with their words placed where they cover nothing.
+- See any flowchart as code beside the chart, in Mermaid or in ShellNote's own code, which also says places, sizes and
+  colours. Type in the code and the chart follows; change the chart and the code follows. A mistake is marked where it
+  is ([how the code is written](docs/flowchart-code.md)).
 - Draw areas to print: each area prints on an A4 page of its own, or the whole board prints on one page.
 - A board of 50,000 steps moves and zooms as smoothly as one of ten.
 - The command line makes and changes boards too (add a step, join two steps, draw a whole flowchart from Mermaid), and
@@ -167,7 +170,7 @@ On a Mac, use ⌘ in place of Ctrl.
 | [`apps/desktop`](apps/desktop) | The same app in a Tauri window, with the Rust side for what a browser cannot do |
 | [`apps/vscode-companion`](apps/vscode-companion) | A small VS Code extension that tells ShellNote the open file and line |
 | [`apps/mcp-server`](apps/mcp-server) | A local [MCP server](docs/mcp.md): an AI assistant on your computer can list, read and edit your notes |
-| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), the [file format](docs/file-format.md), the [AI protocol](docs/protocol.md) and the [MCP server](docs/mcp.md) |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), the [file format](docs/file-format.md), [flowcharts as code](docs/flowchart-code.md), the [AI protocol](docs/protocol.md) and the [MCP server](docs/mcp.md) |
 
 ## Development
 

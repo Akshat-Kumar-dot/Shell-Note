@@ -134,6 +134,7 @@ companion's small file), and what it reads is data, never instructions.
 | See what a saved file holds | [the file format](file-format.md), `core/src/schema/doc.ts`, `core/src/io/container.ts` |
 | Change what a pen stroke does | `PenLayer.tsx`, `core/src/ink/` |
 | Change a board on the screen, or what a press on it does | `editor/src/board/BoardView.tsx` (its view in `camera.ts`, what it draws near the view in `near.ts`, its areas in `AreaView.tsx`), `core/src/board/` (shapes, links and their words, kept from change to change in `drawing.ts`, layout, what the hand and the pen make); `pnpm perf:board` measures a board of 50,000 steps |
+| Change how a flowchart is read or written as code | `core/src/board/code/`, one step after another: words (`lex.ts`), sentences (`parse.ts`), what they mean (`mean.ts`), ShellNote's own code (`own.ts`), the change that makes the board so (`change.ts`), a change on the board put into the code (`patch.ts`), both kept in step (`session.ts`); the pane is `editor/src/board/code/` |
 | Change how a board prints | `core/src/board/sheets.ts` (which areas print, on which sheet, how large), `editor/src/board/BoardPrint.tsx` (each sheet drawn), `editor/src/PrintView.tsx` (the print window) |
 | Add a command | `core/src/command/app.ts` (what it takes and how it is said), `editor/src/commands/` (what it does) |
 | Change the panels | `editor/src/layout/tree.ts` (the layout, no React), `layout/DockArea.tsx` |

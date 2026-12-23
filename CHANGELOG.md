@@ -103,6 +103,10 @@ All notable changes to ShellNote are listed here. The format follows
   become, a formula is written in a small box that says what is wrong with it, Alt+Shift+↑ and ↓ move a paragraph, and
   Ctrl+Shift+V pastes the words alone. A note opens with the caret where it was left.
 - Find, and find and replace, in a note (Ctrl+F, Ctrl+H): its text, tables, captions and a board's steps.
+- A flowchart as code: three buttons on a board show the chart, its code, or both side by side. The code is Mermaid, or
+  ShellNote's own, which also says places, sizes, colours, bends and areas. Each follows the other: what you type is
+  drawn a moment later, steps you placed stay where they are, a mistake is marked on its line, and Ctrl+Z takes back what
+  you typed. A step keeps its name in the code (file format version 11).
 - Tables sized by hand: a row's lower line drags it taller, an outer edge moves that side alone and the corner the whole
   table, and a small + on a line adds a row or a column there. Size, in the table's bar and its right-click menu, makes
   rows or columns even, or fits the table to its words or to the text's width.
