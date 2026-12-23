@@ -110,10 +110,13 @@ describe('a note’s blocks in parts', () => {
     const many = Blocks.from(Array.from({ length: 50_000 }, (_, i) => text(`b${i}`)))
     const one = many.edit().set('b25000', text('b25000', 'changed')).set('new', text('new')).delete('b7').freeze()
     expect(one.changedFrom(many).sort()).toEqual(['b25000', 'b7', 'new'])
-    const before = performance.now()
-    for (let i = 0; i < 200; i++) one.changedFrom(many)
-    // Some 0.02 ms each; looking at every block takes 2 ms and more.
-    expect((performance.now() - before) / 200).toBeLessThan(0.5)
+    const times = Array.from({ length: 200 }, () => {
+      const before = performance.now()
+      one.changedFrom(many)
+      return performance.now() - before
+    })
+    // Some 0.02 ms each; looking at every block takes 2 ms and more. The quickest, whatever else the computer is doing.
+    expect(Math.min(...times)).toBeLessThan(0.5)
   })
 
   it('are kept in lists that are the very same ones where nothing changed, in the note’s order', () => {
