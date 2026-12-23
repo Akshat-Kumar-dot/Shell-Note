@@ -171,6 +171,10 @@ const UNLINK_IT = /^(?:delete|remove|erase|cut|take\s+(?:away|out|off)|get\s+rid
 export const ARROW_WORDS = /\b(?:arrows?|links?|lines?|connections?|connectors?)\b/iu
 /** "call it Proofread", "rename this step to Proofread". */
 const RENAME = /^(?:call|rename|retitle|name)\s+(?:it|(?:this|that|the)\s+(?:step|box|node|group|decision|diamond)|this|that)\s+(?:to\s+|as\s+)?(?!(?:step|box|node|group|decision|diamond|after|like|for|the\s+same)\b)(.+)$/iu
+/** Words that tell what the words should be, and are not the words: "something shorter", "what comes next", "a better name". "How to pay" with a capital, or in quotes, is the words. */
+const DESCRIBED = /^(?:something|anything|whatever|what|how|why|where|when|who)\b|^(?:a|an|the|another|its)\s(?:.*\s)?(?:name|title|words?|wording|label|one)\b/u
+/** The same after "rename it": "in French", "by what it does", "properly". */
+const HOW_NAMED = /^(?:in|by|be|so|from|with|using|based|match|properly|correctly|differently|again|better|shorter|longer|simpler|clearer|more|less)\b/u
 /** A kind of step a new one may be: any step, or one of a shape. */
 const KINDS = [...STEP_WORDS, ...SHAPE_NAMES].filter((word) => word !== 'shape').sort((a, b) => b.length - a.length)
 /** "add a step after this", "add a decision below Review", "add an end step", "add a step on its own". */
@@ -202,6 +206,7 @@ const bare = (instruction: string): string =>
 function givenWords(text: string): string | undefined {
   const quoted = /^["“']([^"“”]+)["”']$/u.exec(text)
   const words = (quoted?.[1] ?? text).trim()
+  if (!quoted && DESCRIBED.test(words)) return undefined
   if (words === '' || words.length > GIVEN_MOST || /["“”]/u.test(words)) return undefined
   return quoted || !/[,;]|\b(?:and|with|about|which|then|for\s+each|listing|including|on\s+(?:it|the))\b/iu.test(words) ? words : undefined
 }
@@ -284,7 +289,7 @@ export function chartAsked(instruction: string): string | undefined {
 /** The words a request gives the step or the group chosen in place of its own, or undefined when it asks for no such thing. */
 export function wordsAsked(instruction: string): string | undefined {
   const given = RENAME.exec(bare(instruction))?.[1]
-  return given === undefined ? undefined : givenWords(given)
+  return given === undefined || HOW_NAMED.test(given) ? undefined : givenWords(given)
 }
 
 /** One way to read a new step a request asks for: where it goes, by the step it follows or comes before ("this" or its words), its shape and its words. */

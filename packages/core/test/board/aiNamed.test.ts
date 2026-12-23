@@ -197,6 +197,12 @@ describe('the words a request gives', () => {
     expect(said('add a step after the moon called Mars')).toBeUndefined()
   })
 
+  it('are the words, not what tells what they should be', () => {
+    const said = (instruction: string): string | undefined => instantPreview({ doc: POST, selection: pick(POST, 'Test'), instruction, view: VIEW })?.summary
+    for (const [asked, words] of [['call it How to pay', 'How to pay'], ['call it "something else"', 'something else'], ['rename this to what’s left', undefined], ['rename it Shorter days', 'Shorter days']] as const) expect(said(asked), asked).toBe(words && `call it “${words}”`)
+    for (const asked of ['call it something shorter', 'rename this to a better name', 'rename it in French', 'rename this to be shorter', 'name it properly', 'call this step whatever fits', 'rename this step to match the others', 'add a step that says what comes next', 'add a step called something short']) expect(said(asked), asked).toBeUndefined()
+  })
+
   it('make a whole chart, when every step is listed', async () => {
     const drawn = async (instruction: string): Promise<string[]> => {
       const made = fresh(POST, await instant(POST, instruction))
