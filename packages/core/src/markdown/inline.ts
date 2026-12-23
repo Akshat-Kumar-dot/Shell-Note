@@ -67,6 +67,13 @@ export function parseInline(md: string, options: ReadOptions = {}): Inline[] {
   return normalize(new Reader(md, options.version ?? 2).read())
 }
 
+/** What was found so far with the reading stopping at `end`. */
+function foundUpTo(all: Map<number, Map<number, number>>, end: number): Map<number, number> {
+  let known = all.get(end)
+  if (!known) all.set(end, (known = new Map()))
+  return known
+}
+
 /**
  * A recursive reader over one string. `run` reads a stretch, and at each character tries the one form that can start
  * with it (`escape`, `code`, `dollarMath`, `bracket`, `emphasis`). Each returns its node and where it ended, or null
@@ -75,6 +82,11 @@ export function parseInline(md: string, options: ReadOptions = {}): Inline[] {
 class Reader {
   /** Ranges already known to have no closing delimiter, to keep parsing fast on bad input. */
   private readonly failed = new Set<string>()
+  /** Where each bracket passed on the way to another's end closes, by where the reading stops: each is looked for once. */
+  private readonly brackets = new Map<number, Map<number, number>>()
+  private readonly parens = new Map<number, Map<number, number>>()
+  /** From where on no formula closes, by where the reading stops. */
+  private readonly noMath = new Map<number, number>()
   private readonly spans: Record<string, Mark>
 
   constructor(
@@ -165,7 +177,7 @@ class Reader {
 
   private dollarMath(pos: number, end: number): Found | null {
     const first = this.s[pos + 1]
-    if (pos + 1 >= end || isSpace(first) || first === '$') return null
+    if (pos + 1 >= end || isSpace(first) || first === '$' || pos >= (this.noMath.get(end) ?? Infinity)) return null
     for (let j = pos + 1; j < end; j++) {
       if (this.s[j] === '\\') {
         j++
@@ -175,6 +187,7 @@ class Reader {
         return { node: { t: 'math', v: this.s.slice(pos + 1, j) }, pos: j + 1 }
       }
     }
+    this.noMath.set(end, pos)
     return null
   }
 
@@ -217,7 +230,10 @@ class Reader {
 
   /** The `]` that closes the `[` at `pos`, skipping escapes, code and math; or -1. */
   private matchBracket(pos: number, end: number): number {
-    let depth = 0
+    const known = foundUpTo(this.brackets, end)
+    const had = known.get(pos)
+    if (had !== undefined) return had
+    const open: number[] = []
     for (let j = pos; j < end; ) {
       const ch = this.s[j]
       if (ch === '\\') {
@@ -232,25 +248,35 @@ class Reader {
         j = this.dollarMath(j, end)?.pos ?? j + 1
         continue
       }
-      if (ch === '[') depth++
-      else if (ch === ']' && --depth === 0) return j
+      if (ch === '[') open.push(j)
+      else if (ch === ']') {
+        const at = open.pop()!
+        known.set(at, j)
+        if (at === pos) return j
+      }
       j++
     }
+    for (const at of open) known.set(at, -1)
     return -1
   }
 
   /** The `)` that ends a link address starting at `from`; or -1. Addresses have no spaces. */
   private hrefEnd(from: number, end: number): number {
-    let depth = 0
+    const known = foundUpTo(this.parens, end)
+    const had = known.get(from)
+    if (had !== undefined) return had
+    const open = [from]
     for (let j = from; j < end; j++) {
       const ch = this.s[j]!
-      if (/\s/u.test(ch) || ch === '\\' || ch === '<' || ch === '>') return -1
-      if (ch === '(') depth++
+      if (/\s/u.test(ch) || ch === '\\' || ch === '<' || ch === '>') break
+      if (ch === '(') open.push(j + 1)
       else if (ch === ')') {
-        if (depth === 0) return j === from ? -1 : j
-        depth--
+        const at = open.pop()!
+        known.set(at, j === at ? -1 : j)
+        if (at === from) return known.get(from)!
       }
     }
+    for (const at of open) known.set(at, -1)
     return -1
   }
 

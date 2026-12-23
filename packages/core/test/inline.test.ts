@@ -162,3 +162,22 @@ describe('reading and writing md, on random input', () => {
     )
   })
 })
+
+describe('text full of signs that never close', () => {
+  it('is read in time that grows with its length', () => {
+    const from = performance.now()
+    for (const signs of ['[', '- [ ', '[x](', '$a ', '[[x](y)](z', '*[', '\\[[']) parseInline(signs.repeat(50_000))
+    expect(performance.now() - from).toBeLessThan(5000)
+  })
+
+  it('has every bracket that closes found where it closes', () => {
+    expect(parseInline('[ [a](b) [ [c [d](e)](f) [x](')).toEqual([
+      { t: 'text', v: '[ ' },
+      { t: 'link', href: 'b', c: [{ t: 'text', v: 'a' }] },
+      { t: 'text', v: ' [ ' },
+      { t: 'link', href: 'f', c: [{ t: 'text', v: 'c ' }, { t: 'link', href: 'e', c: [{ t: 'text', v: 'd' }] }] },
+      { t: 'text', v: ' [x](' },
+    ])
+    expect(parseInline('$a $b$ c')).toEqual([{ t: 'math', v: 'a $b' }, { t: 'text', v: ' c' }])
+  })
+})
