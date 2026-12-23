@@ -419,7 +419,12 @@ export function placeNew(
       const last = laid.get(onto.from)!
       const spot = box(start(next) - GAP_ALONG - deep(last), centre(next), last)
       by = { x: spot.x - last.x, y: spot.y - last.y }
-    } else by = others.length === 0 && corner ? corner : spotAmong(others, whole, near)
+    } else if (others.length === 0 && corner) by = corner
+    else {
+      // At whole millimetres, which read plainly in the board's own code.
+      const even = (middle: number, long: number): number => Math.round((middle - long / 2) / 100) * 100 + long / 2
+      by = spotAmong(others, whole, near && { x: even(near.x, whole.w), y: even(near.y, whole.h) })
+    }
     const { dx, dy } = aside(GAP_ACROSS)
     const boxes = [...laid].map(([key, each]) => [key, { ...each, x: each.x + by.x, y: each.y + by.y }] as const)
     const shifted = (tries: number): (readonly [Id, Box])[] => boxes.map(([key, each]) => [key, { ...each, x: each.x + dx * tries, y: each.y + dy * tries }] as const)

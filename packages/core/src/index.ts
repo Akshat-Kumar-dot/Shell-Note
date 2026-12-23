@@ -61,7 +61,7 @@ export { DIAGRAM_KINDS, diagramHint, diagramKind, mendFlowchart } from './ai/mer
 export { waysOut } from './board/lines.js'
 export { BRACKETS, SHAPE_WORDS } from './board/shape.js'
 export { MAX_CHART_NODES, readFlowchart, writeFlowchart, type Chart, type ChartLink, type ChartNode, type Flow } from './board/mermaid.js'
-export { MAX_IN_CODE, followBoard, openCode, turnCode, typeCode, type CodeLanguage, type CodeState } from './board/code/session.js'
+export { MAX_IN_CODE, followBoard, mendTyped, openCode, turnCode, typeCode, type CodeLanguage, type CodeState } from './board/code/session.js'
 export { lexFlowchart, type Token, type TokenKind } from './board/code/lex.js'
 export { lexOwn } from './board/code/own.js'
 export { type Problem } from './board/code/parse.js'

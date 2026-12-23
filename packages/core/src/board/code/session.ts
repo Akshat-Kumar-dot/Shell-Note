@@ -131,18 +131,22 @@ export function typeCode(state: CodeState, doc: Doc, pageId: Id, text: string, n
   return { ops, state: { ...state, text, chart, steps, problems: [], left, past: remember(state.past, chart, text) } }
 }
 
-/** The code after the board was changed by other hands than the code's own: undo, a drag, a word typed in a step. */
-export function followBoard(state: CodeState, doc: Doc, pageId: Id, typed: string = state.text): CodeState {
+/**
+ * The code after the board was changed by other hands than the code's own: undo, a drag, a word typed in a step.
+ * `stood`: the code as it stood when the board was last what an undo or a redo has made it: that again, if it is.
+ */
+export function followBoard(state: CodeState, doc: Doc, pageId: Id, stood?: CodeState): CodeState {
   const { chart: now, ids } = onBoard(doc, pageId, state.steps.ids, state.language, state.chart.flow)
   const steps = { ids, put: new Map([...state.steps.put].filter(([id]) => doc.block.has(id))) }
-  if (sameChart(state.chart, now, state.language === 'own')) return { ...state, text: typed, steps }
+  if (stood?.language === state.language && sameChart(stood.chart, now, state.language === 'own')) return { ...stood, chart: now, steps, past: state.past }
+  if (sameChart(state.chart, now, state.language === 'own')) return { ...state, steps }
   const before = state.chart
   // Undone to a chart whose code was typed here: that code again, unless a comment typed since would go with it.
-  const old = typed === state.text && state.problems.length === 0 ? state.past.get(signature(now)) : undefined
+  const old = state.problems.length === 0 ? state.past.get(signature(now)) : undefined
   const comments = (text: string): string[] => text.split(/\r\n?|\n/u).filter((line) => /^\s*(?:%%|#)/u.test(line)).map((line) => line.trim())
   const kept = old !== undefined ? new Set(comments(old)) : undefined
   const patch = state.language === 'own' ? patchOwn : patchCode
-  let text = old !== undefined && comments(typed).every((line) => kept!.has(line)) ? old : patch(typed, before, now, MAX_IN_CODE)
+  let text = old !== undefined && comments(state.text).every((line) => kept!.has(line)) ? old : patch(state.text, before, now, MAX_IN_CODE)
   let reading = read(text, state.language, now.flow)
   // What was typed with a mistake in it and never came to the board reads now that the mistake went with the change:
   // the code says what the board does all the same.
@@ -153,6 +157,9 @@ export function followBoard(state: CodeState, doc: Doc, pageId: Id, typed: strin
   const { problems, left } = reading
   return { ...state, text, chart: now, steps, problems, left, past: problems.length === 0 ? remember(state.past, now, text) : state.past }
 }
+
+/** What is being typed and was not read yet, after the board changed under it: from one state of the code to the next. */
+export const mendTyped = (typed: string, from: CodeState, to: CodeState): string => (from.language === 'own' ? patchOwn : patchCode)(typed, from.chart, to.chart, MAX_IN_CODE)
 
 /** The code after the board was laid out again to run another way, or the same way. */
 export { turnCode } from './patch.js'
