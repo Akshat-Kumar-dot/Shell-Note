@@ -3,7 +3,7 @@
 // models break on escaping long text inside JSON, so content never goes there.
 // The topic guide of the rulebook travels with this call.
 import { pipeTable } from '../markdown/table.js'
-import type { Doc } from '../schema/doc.js'
+import type { Block, Doc } from '../schema/doc.js'
 import type { AiOp } from '../schema/protocol.js'
 import type { Selection } from '../select/selection.js'
 import { boxAnchor, inBox, type Aliases } from './alias.js'
@@ -25,7 +25,9 @@ const ITEMS = `${RULEBOOK.topics.text}\n\nHere, write list items: one item per l
 const LINK = 'Reply with one web address only, starting with https:// (or mailto: for an email address).'
 const INK = 'Write what a piece of handwriting says, as plain text. Reply with the text only.'
 const GROUP = 'Write the name of a group of cards: a few words on one line. Reply with the name only.'
-const STEPS = 'Write the words of the new steps of a flowchart: one step per line, a few words each, in the order they come, without "-" or "1." at the start. Reply with the steps only.'
+const STEPS =
+  'Write the words of the new steps of a flowchart: one step per line, a few words each, in the order they come, without "-" or "1." at the start.\n- Only the steps the request asks for: for one step, one line. Never the step they go next to, nor what might follow.\n- Words the request gives a step are used as they are.\n- Reply with the steps only.'
+const STEP = 'Write the words of one step of a flowchart again, with what the request changes: a few words, as inline Markdown (**bold**, *italic*, `code`). Reply with the new words only.'
 
 /**
  * The content step an operation needs, or undefined when it needs none.
@@ -72,8 +74,10 @@ export function contentTask(input: {
         case 'frame': {
           if (!doc.canvas) return undefined
           // A card's words, whole: they come back as Markdown, and code makes them the card's.
-          return { kind: 'card', prompt: { system: `${RULEBOOK.topics.card}\n- Write the whole CARD again, with what the request changes. Reply with one card.`, user: `CARD\n${cardMarkdown(doc, block)}\n${ask}` } }
+          return { kind: 'card', prompt: { system: `${RULEBOOK.topics.card}\n- Write the whole CARD again, with what the request changes and everything else as it was: add nothing it does not ask for. Reply with one card.`, user: `CARD\n${cardMarkdown(doc, block)}\n${ask}` } }
         }
+        case 'node':
+          return { kind: 'text', prompt: { system: STEP, user: `STEP\n${block.md}\n${ask}` } }
         case 'area':
           return doc.canvas ? { kind: 'text', prompt: { system: GROUP, user: `GROUP\n${block.name}\n${ask}` } } : undefined
       }
@@ -98,11 +102,14 @@ export function contentTask(input: {
       const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
       const ref = op.ref !== undefined ? doc.block.get(aliases.id(op.ref)) : anchor ? doc.block.get(anchor.id) : undefined
       const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? lineOf(doc, ref, 300, aliases.alias) : undefined
-      const context = [...(next === undefined ? [] : [`NEXT TO: ${next}`]), ...around].join('\n')
+      const context = [...(next === undefined ? [] : [`NEXT TO: ${next}`]), ...around, ...(board ? chosenOn(doc, aliases, ref) : [])].join('\n')
       // A board's new steps are written one to a line, steps in a row; a flowchart is Mermaid that the board reads (v1.2).
-      if (op.kind === 'step') return { kind: 'items', prompt: { system: STEPS, user: `${context ? `${context}\n` : ''}${ask}` } }
+      if (op.kind === 'step') {
+        const one = op.shape === 'diamond' ? '\n- The new step is a decision: write its question, and not its answers.' : ''
+        return { kind: 'items', prompt: { system: STEPS + one, user: `${context ? `${context}\n` : ''}${ask}` } }
+      }
       if (op.kind === 'card') return { kind: 'card', prompt: { system: RULEBOOK.topics.card, user: `${context ? `${context}\n` : ''}${ask}` } }
-      if (op.kind === 'flowchart') return { kind: 'diagram', prompt: { system: RULEBOOK.topics.flowchart, user: ask } }
+      if (op.kind === 'flowchart') return { kind: 'diagram', prompt: { system: RULEBOOK.topics.flowchart, user: `${context ? `${context}\n` : ''}${ask}` } }
       const kind: ContentKind = op.kind
       return { kind, prompt: { system: topic(kind), user: `${context ? `${context}\n` : ''}${ask}` } }
     }
@@ -122,6 +129,23 @@ export function contentTask(input: {
     default:
       return undefined
   }
+}
+
+/** How much of what is chosen on a board goes with what is written of it: things, and letters of each. */
+const CHOSEN = { things: 12, letters: 1200 }
+
+/**
+ * What is chosen on a board, for new words that may be about it ("sum these up in a new card", "a flowchart of these"),
+ * which the one thing it goes next to does not say. None when that is all there is.
+ */
+function chosenOn(doc: Doc, aliases: Aliases, nextTo: Block | undefined): string[] {
+  const blocks = aliases.selected.filter((s) => s.words === undefined).map((s) => doc.block.get(s.id)!)
+  if (blocks.length === 0 || (blocks.length === 1 && blocks[0] === nextTo)) return []
+  const words = blocks.slice(0, CHOSEN.things).map((block) => {
+    const text = block.type === 'frame' ? cardMarkdown(doc, block) : block.type === 'node' ? block.md : lineOf(doc, block, CHOSEN.letters, () => undefined)
+    return text.length > CHOSEN.letters ? `${text.slice(0, CHOSEN.letters)}…` : text
+  })
+  return [`CHOSEN\n${words.join('\n---\n')}${blocks.length > CHOSEN.things ? `\n---\nand ${blocks.length - CHOSEN.things} more` : ''}`]
 }
 
 /** The topic guide for writing one kind of content. */

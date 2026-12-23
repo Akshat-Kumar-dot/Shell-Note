@@ -9,6 +9,7 @@
 import { apply, type Applied } from '../apply.js'
 import { partCards } from '../board/cards.js'
 import { MAX_CHART_NODES } from '../board/mermaid.js'
+import { plain, stepWords } from '../board/named.js'
 import type { Box } from '../ink/geometry.js'
 import { checkInline } from '../markdown/inline.js'
 import type { Block, Doc, Id, Role } from '../schema/doc.js'
@@ -255,7 +256,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     // parts one new card from the next, each joined to the card they follow.
     const each = ops.flatMap((op, i) => {
       const content = (op as { content?: string }).content ?? contents[i]
-      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content) : op.kind === 'card' ? cardsIn(content) : [content]
+      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content, op.ref === undefined ? undefined : doc.block.get(aliases.id(op.ref)), instruction) : op.kind === 'card' ? cardsIn(content, instruction) : [content]
       return pieces.map((piece) => ({ op, content: piece, link: href ?? links[i] }))
     })
     each.forEach(({ op, content, link }, i) => {
@@ -308,7 +309,8 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
       }
       return [op]
     })
-    return settled.filter((op, i) => settled.findIndex((other) => JSON.stringify(other) === JSON.stringify(op)) === i)
+    const once = settled.filter((op, i) => settled.findIndex((other) => JSON.stringify(other) === JSON.stringify(op)) === i)
+    return board ? askedOnce(once) : once
   }
 
   // Graphs of equations need the math of phase 4: code says so, with no model call
@@ -532,6 +534,21 @@ function nameIn(text: string): AiOpName | undefined {
   }
 }
 
+/**
+ * New steps or cards with no words yet, each place asked for once: what is written for one is all of them, a line or a
+ * part for each, and a model may list the operation once for every step or card it means.
+ */
+function askedOnce(ops: AiOp[]): AiOp[] {
+  const unwritten = (op: AiOp): op is AiOpOf<'insert'> => op.op === 'insert' && op.content === undefined && (op.kind === 'step' || op.kind === 'card')
+  const alike = (a: AiOpOf<'insert'>, b: AiOpOf<'insert'>): boolean => a.kind === b.kind && a.shape === b.shape
+  return ops.filter((op, i) => {
+    if (!unwritten(op)) return true
+    // One with a place says more than one that goes "here".
+    if (op.at === 'here' && ops.some((other) => unwritten(other) && other.at !== 'here' && alike(op, other))) return false
+    return !ops.slice(0, i).some((other) => unwritten(other) && alike(op, other) && other.at === op.at && (op.at === 'here' || other.ref === op.ref))
+  })
+}
+
 /** The block a new block will stand next to: the one it goes after or before, or the one before "here". */
 function neighbourOf(doc: Doc, op: AiOpOf<'insert'>, aliases: Aliases, selection: Selection): Id | undefined {
   if (op.at !== 'here') return op.ref === undefined ? undefined : aliases.id(op.ref)
@@ -568,25 +585,39 @@ function withRealIds(op: AiOp, aliases: Aliases): Record<string, unknown> {
   return out
 }
 
+/** A request for one new step and no more: "add a step for paying", never "a step for each", "two steps", "mixing and rising". */
+const ONE_STEP = /\b(?:a|an|one|another)\s+(?:new\s+)?(?:step|box|decision|question)\b/iu
+const MORE_STEPS = /\b(?:steps|boxes|decisions|questions|each|every|all|and|then|both|few|some|several|two|three|\d+)\b|[,;]/iu
+
 /**
  * The words of a board's new steps, one step a line, in a row (v1.2): each line's words, without a "-" or "1." a model
  * may start it with. No words at all make one empty step, to type in.
  */
-function stepsIn(content: string): string[] {
+function stepsIn(content: string, beside: Block | undefined, instruction: string): string[] {
   const lines = content
     .split('\n')
     .map((line) => line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim())
     .filter((line) => line !== '')
   if (lines.length > MAX_CHART_NODES) throw new ValidationError('content', `At most ${MAX_CHART_NODES} steps go in a row. Make a flowchart of the rest.`)
-  return lines.length > 0 ? lines : ['']
+  // What a small model writes back of its prompt is no new step: the step they go next to, and the prompt's headings.
+  const echo = new Set(['next to', 'add', ...(/\bask\b/iu.test(instruction) ? [] : ['ask'])])
+  if (beside?.type === 'node') for (const words of [plain(stepWords(beside)), `next to: ${plain(stepWords(beside))}`]) echo.add(words).add(words.replace(/^(?:next to: )?/u, `$&${beside.shape} `))
+  const fresh = lines.filter((line) => !echo.has(plain(line)))
+  const only = ONE_STEP.test(instruction) && !MORE_STEPS.test(instruction)
+  return fresh.length > 0 ? (only ? fresh.slice(0, 1) : fresh) : lines.length > 0 ? lines : ['']
 }
 
 /** The most cards one request adds at once: a map (a flowchart) holds more. */
 const MOST_CARDS = 50
 
-/** The words of a canvas's new cards, a line of dashes between two. No words at all make one empty card, to type in. */
-function cardsIn(content: string): string[] {
-  const cards = partCards(content)
+/** A request for one new card: "add a card about trains", never "two cards", "a card for each", "a card for this and one for that". */
+const ONE_CARD = /\b(?:a|an|one|another)\s+(?:new\s+)?card\b/giu
+const MORE_CARDS = /\b(?:cards|each|every|both|few|some|several|ones?\s+(?:for|about|on|with)|(?:two|three|four|five|six|\d+)\s+(?:\S+\s+)?cards)\b/iu
+
+/** The words of a canvas's new cards, a line of dashes between two; one card holds them all when one was asked for. No words at all make one empty card, to type in. */
+function cardsIn(content: string, instruction: string): string[] {
+  let cards = partCards(content)
+  if (cards.length > 1 && instruction.match(ONE_CARD)?.length === 1 && !MORE_CARDS.test(instruction)) cards = [cards.join('\n\n')]
   if (cards.length > MOST_CARDS) throw new ValidationError('content', `At most ${MOST_CARDS} cards at once. Put more on each card.`)
   return cards.length > 0 ? cards : ['']
 }

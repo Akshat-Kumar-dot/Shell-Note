@@ -114,6 +114,8 @@ function readOp(raw: unknown, scope: Scope): AiOp {
       throw teach('bad_value', scope.board ? 'A card goes on a canvas. On a flowchart, add a step: kind "step", or words beside it: kind "text".' : 'A step, a card and a flowchart go on a board. In a note of pages, a flowchart is a diagram: kind "diagram".', { got: op.kind, valid: [...kinds] })
     }
     if (op.at === 'here' && !scope.here) throw teach('bad_value', 'No place was marked as "here". Insert after or before a block.', { got: 'here', valid: ['after', 'before'] })
+    // Beside what is chosen, when that is one thing and the reply leaves out which.
+    if (op.at !== 'here' && op.ref === undefined && scope.selected.length === 1 && scope.refs.includes(scope.selected[0]!)) op.ref = scope.selected[0]
     if (op.at !== 'here' && op.ref === undefined) throw teach('bad_value', 'Say which block to insert next to: add "ref".')
   }
   if (!scope.inline) delete op.content
