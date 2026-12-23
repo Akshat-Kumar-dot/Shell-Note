@@ -2,8 +2,8 @@
 // hand makes on it.
 import { describe, expect, it } from 'vitest'
 import {
-  alongWith, apply, arrowRoute, become, besideCard, canvasOrder, CanvasLinks, CARD, cardAt, colourOps, createDoc, drawArrowOps, facing, fromFiles, heldBy, linksOf, merge, moveArrowOps, moveCardOps,
-  newCardOps, outline, parseDoc, plainOf, readBlocks, roomNear, roundCards,
+  alongWith, apply, arrowRoute, become, besideCard, canvasOrder, CanvasLinks, CARD, cardAt, cardUnder, colourOps, createDoc, drawArrowOps, facing, fromFiles, heldBy, linksOf, merge, moveArrowOps, moveCardOps,
+  newCardOps, outline, parseDoc, penOnBoard, plainOf, readBlocks, roomNear, roundCards,
   sameContent, sideNear, sidesBetween, structureProblems, toFiles, writtenVersion, type AreaBlock, type Block, type Box, type Doc, type Frame, type Op,
 } from '../../src/index.js'
 import { BOARD, CANVAS, MIXED } from '../fixtures/index.js'
@@ -193,6 +193,41 @@ describe('groups', () => {
     const from = performance.now()
     expect(canvasOrder(many, many.page[PAGE]!)).toHaveLength(6000)
     expect(performance.now() - from).toBeLessThan(2000)
+  })
+})
+
+describe('under a point, and under the pen', () => {
+  const under = (x: number, y: number, reach = 0, except?: string) => cardUnder(CANVAS, 'p1', x, y, reach, except)?.id
+
+  it('is the card in front, the nearest within reach, or a group by its edge', () => {
+    expect(under(100, 100)).toBe('f1')
+    expect(under(6600, 100)).toBeUndefined()
+    expect(under(6600, 100, 150)).toBe('f1')
+    expect(under(100, 100, 0, 'f1')).toBeUndefined()
+    // Inside a group is the bare canvas; its edge is the group.
+    expect(under(8000, 3000, 300)).toBeUndefined()
+    expect(under(15_400, 3000, 300)).toBe('g1')
+    expect(under(15_700, 3000, 300)).toBe('g1')
+    // Ink is no card.
+    expect(under(40_100, 400, 100)).toBeUndefined()
+    const two = canvas(card('a', 0, 0), card('b', 100, 0))
+    expect(cardUnder(two, 'p1', 200, 100)?.id).toBe('b')
+    expect(cardUnder(two, 'p1', 50, 100)?.id).toBe('a')
+  })
+
+  const line = (...at: [number, number][]) => ({ points: at.flatMap(([x, y], i) => (i === 0 ? [{ x, y }] : Array.from({ length: 20 }, (_, n) => ({ x: at[i - 1]![0] + ((x - at[i - 1]![0]) * (n + 1)) / 20, y: at[i - 1]![1] + ((y - at[i - 1]![1]) * (n + 1)) / 20 })))) })
+
+  it('a stroke from a card to another is an arrow between the sides it crossed; on one, its ink', () => {
+    const doc = canvas(card('a', 0, 0), card('b', 12_000, 6000))
+    expect(penOnBoard(doc, 'p1', line([3000, 1500], [3000, 7000], [12_500, 7000]))).toEqual({ kind: 'link', from: 'a', to: 'b', ops: [{ op: 'update', id: 'a', set: { to: [{ node: 'b', from: 'bottom', at: 'left' }] } }] })
+    // The arrow's head at the card it began on: the other way round.
+    expect(penOnBoard(doc, 'p1', { ...line([3000, 1500], [3000, 7000], [12_500, 7000]), head: () => ({ x: 3000, y: 1500 }) })).toMatchObject({ from: 'b', to: 'a', ops: [{ set: { to: [{ node: 'a', from: 'left', at: 'bottom' }] } }] })
+    expect(penOnBoard(doc, 'p1', line([500, 500], [5000, 1500]))).toEqual({ kind: 'on', step: 'a' })
+    expect(penOnBoard(doc, 'p1', line([500, 5000], [5000, 5500]))).toEqual({ kind: 'ink' })
+    // A shape held still stays the shape, on a card or off it.
+    const held = { kind: 'rect' as const, key: [0, 0, 3000, 0, 3000, 2000, 0, 2000, 0, 0] }
+    expect(penOnBoard(doc, 'p1', { ...line([500, 500], [3000, 500], [3000, 1500], [500, 500]), held }).kind).toBe('on')
+    expect(penOnBoard(doc, 'p1', { ...line([500, 5000], [3000, 5000]), held }).kind).toBe('ink')
   })
 })
 

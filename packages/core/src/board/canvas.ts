@@ -282,6 +282,38 @@ export function sideNear(box: Box, point: Point): Side {
   return best
 }
 
+/** How far a point lies from a box: 0 in it. */
+const awayFrom = (box: Box, x: number, y: number): number => Math.hypot(Math.max(box.x - x, 0, x - box.x - box.w), Math.max(box.y - y, 0, y - box.y - box.h))
+/** How far a point lies from a box's edges, in it or out of it. */
+const fromEdges = (box: Box, x: number, y: number): number => awayFrom(box, x, y) || Math.min(x - box.x, box.x + box.w - x, y - box.y, box.y + box.h - y)
+
+/**
+ * What an arrow joins at a point of a canvas: the card in front there, or else the nearest card within `reach` of it, or
+ * else a group whose edge passes within `reach` of it. None inside a group away from its edges, which is the bare canvas
+ * still.
+ */
+export function cardUnder(doc: Doc, page: Id, x: number, y: number, reach = 0, except?: Id): LinkedBlock | undefined {
+  const near = placedNear(doc.block, page, { x: x - reach, y: y - reach, w: 2 * reach, h: 2 * reach }).flatMap((id): LinkedBlock[] => {
+    const block = id === except ? undefined : doc.block.get(id)
+    return isLinked(block, true) ? [block] : []
+  })
+  let found: LinkedBlock | undefined
+  let far = Infinity
+  // Back to front, so that of two as near the one in front is found.
+  for (const block of near.sort((a, b) => doc.block.rank(a.id)! - doc.block.rank(b.id)!)) {
+    if (block.type === 'area') continue
+    const away = awayFrom(block, x, y)
+    if (away <= Math.min(far, reach)) [found, far] = [block, away]
+  }
+  if (found) return found
+  for (const block of near) {
+    if (block.type !== 'area') continue
+    const away = fromEdges(block, x, y)
+    if (away <= Math.min(far, reach)) [found, far] = [block, away]
+  }
+  return found
+}
+
 /** The room kept between a card and the next one made beside it, and between two where there is room for a new one. */
 const APART = { beside: 2000, clear: 500 }
 /** The room a group drawn round some cards keeps on every side of them. */

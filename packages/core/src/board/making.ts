@@ -51,12 +51,22 @@ export function nextAreaName(doc: Doc, page: Id): string {
 
 /**
  * An area that prints as one page (the Board, step 3), over a box, named `name` or else the next "Area N"; at the back
- * of the board, behind everything, so what lies inside it is as easy to reach.
+ * of the board, behind everything, so what lies inside it is as easy to reach. On a canvas, a group.
  */
 export function newAreaOp(doc: Doc, page: Id, box: Box, id: Id, name?: string): Op {
   const [x, y] = [Math.round(box.x), Math.round(box.y)]
   const [w, h] = [Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h))]
-  return { op: 'add', block: { id, r: 0, type: 'area', page, x, y, w, h, name: name ?? nextAreaName(doc, page) }, at: 0 }
+  return { op: 'add', block: { id, r: 0, type: 'area', page, x, y, w, h, name: name ?? nextAreaName(doc, page) }, at: doc.canvas ? behindIt(doc, page, { x, y, w, h }) : 0 }
+}
+
+/** Where a new group goes among what lies on a canvas, back to front: in front of the groups it lies in, behind every card and the groups in it. */
+function behindIt(doc: Doc, page: Id, box: Box): number {
+  const free = doc.page[page]?.free ?? []
+  const first = free.findIndex((id) => {
+    const block = doc.block.get(id)
+    return block?.type !== 'area' || (block.x >= box.x && block.y >= box.y && block.x + block.w <= box.x + box.w && block.y + block.h <= box.y + box.h)
+  })
+  return first < 0 ? free.length : first
 }
 
 /** A step made by hand, with no words yet, and a colour when one is given (a step drawn with a coloured pen). */

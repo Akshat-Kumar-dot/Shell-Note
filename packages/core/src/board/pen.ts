@@ -5,11 +5,14 @@
 // anything else is ink on the board. Nothing of the stroke is kept by what it becomes: a step is drawn by its own
 // outline, a link runs as every link does (route.ts), from the middle of a side code chooses. No stroke is ever sorted
 // into words, drawing or junk: a step comes only from a shape asked for by a pause at the end, a link only from where a
-// stroke began and ended, and writing on a step stays ink, never read into words. Units are 0.01 mm.
+// stroke began and ended, and writing on a step stays ink, never read into words. On a canvas a stroke from a card to
+// another becomes an arrow between the sides it began and ended at, one written on a card is that card's ink, and a held
+// shape stays the shape. Units are 0.01 mm.
 import { boxOf, pathLength, respace, type Box } from '../ink/geometry.js'
 import { drawShape } from '../ink/shapes.js'
-import type { Doc, Id, NodeBlock, NodeShape, ShapeKind } from '../schema/doc.js'
+import type { Doc, FreeBlock, Id, NodeBlock, NodeShape, ShapeKind } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
+import { cardUnder, drawArrowOps, sideNear } from './canvas.js'
 import { insideShape, nodeAt } from './hit.js'
 import { drawnBox, joinOps } from './making.js'
 
@@ -55,9 +58,9 @@ const MEASURE = 50
  * (LEAST_STEP at the zoom it was drawn at).
  */
 export function penOnBoard(doc: Doc, page: Id, stroke: PenStroke, options: { reach?: number; free?: boolean; least?: number } = {}): PenOnBoard {
-  const made = stroke.held && heldStep(stroke.held, options.free ?? false, options.least ?? 0)
+  const made = stroke.held && !doc.canvas && heldStep(stroke.held, options.free ?? false, options.least ?? 0)
   if (made) return { kind: 'step', ...made }
-  const link = linkOf(doc, page, stroke, options.reach ?? 0)
+  const link = doc.canvas ? (stroke.held && stroke.held.kind !== 'arrow' && stroke.held.kind !== 'line' ? undefined : arrowOf(doc, page, stroke, options.reach ?? 0)) : linkOf(doc, page, stroke, options.reach ?? 0)
   if (link) return link
   const on = writtenOn(doc, page, stroke.points)
   return on ? { kind: 'on', step: on } : { kind: 'ink' }
@@ -70,7 +73,7 @@ export function penOnBoard(doc: Doc, page: Id, stroke: PenStroke, options: { rea
  */
 export function writtenOn(doc: Doc, page: Id, points: readonly XY[]): Id | undefined {
   const first = points[0]
-  const step = first && nodeAt(doc, page, first.x, first.y)
+  const step = first && (doc.canvas ? cardOn(doc, page, first) : nodeAt(doc, page, first.x, first.y))
   return step && shareInside(points, [step]) > MOSTLY ? step.id : undefined
 }
 
@@ -88,6 +91,31 @@ function linkOf(doc: Doc, page: Id, stroke: PenStroke, reach: number): PenOnBoar
   return { kind: 'link', from: from.id, to: to.id, ops: joinOps(doc, from.id, to.id) }
 }
 
+/** The card in front at a point: a group is none. */
+function cardOn(doc: Doc, page: Id, point: XY): FreeBlock | undefined {
+  const card = cardUnder(doc, page, point.x, point.y)
+  return card?.type === 'area' ? undefined : card
+}
+
+/** An arrow of a canvas from a stroke that begins on one card and ends on another, lying mostly outside the two. */
+function arrowOf(doc: Doc, page: Id, stroke: PenStroke, reach: number): PenOnBoard | undefined {
+  const first = stroke.points[0]
+  const last = stroke.points.at(-1)
+  if (!first || !last) return undefined
+  const began = cardUnder(doc, page, first.x, first.y, reach)
+  const ended = began && cardUnder(doc, page, last.x, last.y, reach, began.id)
+  if (!began || !ended || began.type === 'area' || ended.type === 'area' || shareInside(stroke.points, [began, ended]) > MOSTLY) return undefined
+  const head = stroke.head?.()
+  const back = head !== undefined && away(head, began) < away(head, ended)
+  const [from, to] = back ? [ended, began] : [began, ended]
+  // The sides the stroke crossed: where it left the one and came to the other.
+  const [out, into] = [crossing(stroke.points, began), crossing([...stroke.points].reverse(), ended)]
+  return { kind: 'link', from: from.id, to: to.id, ops: drawArrowOps(doc, from.id, back ? into : out, to.id, back ? out : into) }
+}
+
+/** The side of a card a stroke begun on it leaves it by: where its first point outside lies. */
+const crossing = (points: readonly XY[], card: FreeBlock) => sideNear(card, points.find((pt) => away(pt, card) > 0) ?? points[0]!)
+
 /** The step in front at a point: one whose outline holds it, or else one whose outline lies within `reach` of it. */
 function stepNear(doc: Doc, page: Id, point: XY, reach: number, except?: Id): NodeBlock | undefined {
   const not = except === undefined ? undefined : new Set([except])
@@ -103,19 +131,19 @@ function stepNear(doc: Doc, page: Id, point: XY, reach: number, except?: Id): No
 }
 
 /** How far a point lies from a step's box: 0 inside it. */
-function away(point: XY, step: NodeBlock): number {
+function away(point: XY, step: Box): number {
   const dx = Math.max(0, step.x - point.x, point.x - (step.x + step.w))
   const dy = Math.max(0, step.y - point.y, point.y - (step.y + step.h))
   return Math.hypot(dx, dy)
 }
 
 /** How much of a stroke's length lies inside the outlines of some steps: 0 to 1. A dot is all in or all out. */
-function shareInside(points: readonly XY[], steps: readonly NodeBlock[]): number {
+function shareInside(points: readonly XY[], steps: readonly FreeBlock[]): number {
   const even = respace(
     points.map((pt) => ({ x: pt.x, y: pt.y, p: 0 })),
     MEASURE,
   )
-  const inside = even.filter((pt) => steps.some((step) => insideShape(step.shape, step, pt.x, pt.y))).length
+  const inside = even.filter((pt) => steps.some((step) => insideShape(step.type === 'node' ? step.shape : 'box', step, pt.x, pt.y))).length
   return pathLength(even) === 0 ? (inside > 0 ? 1 : 0) : inside / even.length
 }
 

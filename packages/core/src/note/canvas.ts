@@ -167,7 +167,7 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
       if (input.colour === undefined) throw new Error('Say the colour: colour=red, or colour=ink for none.')
       const color = input.colour === 'ink' ? null : input.colour
       // With no card named, what is chosen.
-      const ids = input.block === undefined && context.chosen && context.chosen.length > 0 ? context.chosen.map((id) => cardOf(doc, id, 'card').id) : [cardOf(doc, input.block, 'card').id]
+      const ids = input.block === undefined && context.chosen && context.chosen.length > 0 ? [...new Set(context.chosen.map((id) => cardOf(doc, id, 'card').id))] : [cardOf(doc, input.block, 'card').id]
       const ops = colourOps(doc, ids, color)
       return { ops, made: [], said: ops.length === 0 ? 'coloured so already: nothing changed' : `${ops.map((op) => ('id' in op ? op.id : '')).join(', ')}: ${color === null ? 'no colour' : `colour ${color}`}` }
     }
@@ -183,10 +183,8 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
       const box = roundCards(doc, chosen) ?? { ...cardAt({ x: near.x, y: near.y - CARD.h * 2 }, 'top', { w: CARD.w * 2, h: CARD.h * 4 }) }
       const id = fresh()
       const op = newAreaOp(doc, page, box, id, words || undefined)
-      // Behind the cards, and in front of the groups it lies in, so its name and edges can be pressed.
-      const placed = op.op === 'add' ? { ...op, at: behindCards(doc, page) } : op
       const name = op.op === 'add' && op.block.type === 'area' ? op.block.name : ''
-      return { ops: [placed], made: [id], said: `drew the group "${name}" (${id})${chosen.length > 0 ? ` round ${chosen.length} ${chosen.length === 1 ? 'card' : 'cards'}` : ''}` }
+      return { ops: [op], made: [id], said: `drew the group "${name}" (${id})${chosen.length > 0 ? ` round ${chosen.length} ${chosen.length === 1 ? 'card' : 'cards'}` : ''}` }
     }
     case 'board.draw':
       throw new Error('A canvas has cards, not a flowchart\'s steps: board: add makes a card, board: link joins two. A flowchart goes on a flowchart board (note.new type=board).')
@@ -195,13 +193,6 @@ export function compileOnCanvas(doc: Doc, command: string, page: Id, input: Note
     default:
       throw new Error(`${command} is not a command of a canvas.`)
   }
-}
-
-/** Where a new group goes among what lies on the page: after the groups at its back, before the first card. */
-export function behindCards(doc: Doc, page: Id): number {
-  const free = doc.page[page]?.free ?? []
-  const first = free.findIndex((id) => doc.block.get(id)?.type !== 'area')
-  return first < 0 ? free.length : first
 }
 
 /** Words written over a card's own by a command: its paragraphs made anew from Markdown. Undefined for what is not a text card. */
