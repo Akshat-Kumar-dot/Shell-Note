@@ -1,9 +1,9 @@
 // The scratch pad's data: what the AI made, kept per note in the person's
 // browser until it is put into the note, and where it goes then. Apart from the list's drawing (made.tsx), so the
-// commands (pad.put, pad.remove) need nothing drawn. On a board, a flowchart goes in as steps and links, and the rest
-// where the person is looking.
-import { answerOps, chartOps, emptySpot, freeSpace, idTaken, isLong, MARGIN, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
-import { boardScreen } from '../../board/active.js'
+// commands (pad.put, pad.remove) need nothing drawn. On a board, a flowchart goes in as steps and links (on a canvas,
+// as cards and arrows), and the rest where the person is looking.
+import { answerOps, chartOps, emptySpot, freeSpace, idTaken, isLong, mapOps, MARGIN, newId, readFlowchart, type Id, type Op, sizedPage } from '@shellnote/core'
+import { boardScreen, chosenWhole } from '../../board/active.js'
 import { shownSize } from '../../geometry.js'
 import { textsDrawnOn } from '../../running.js'
 import type { EditorStore } from '../../store.js'
@@ -67,7 +67,7 @@ export function putMade(store: EditorStore, text: string, room: Room | undefined
     made.add(id)
     return id
   }
-  const selection = room ? { blocks: [], here: room } : store.selection
+  const selection = room ? { blocks: [], here: room } : chosenWhole(store)
   const ops = (doc.kind === 'board' ? stepsOf(store, text, fresh) : undefined) ?? answerOps(doc, selection, text, fresh)
   if (ops.length === 0) return false
   store.apply(ops, { origin: 'toolbar' })
@@ -78,8 +78,8 @@ export function putMade(store: EditorStore, text: string, room: Room | undefined
 const boardMiddle = (store: EditorStore): { x: number; y: number } | undefined => (store.doc.kind === 'board' ? boardScreen()?.middle() : undefined)
 
 /**
- * A flowchart made, as a board's steps and links where the person is looking, as board.draw draws one; none when it is
- * not a flowchart a board reads, which then goes in as a diagram.
+ * A flowchart made, as a board's steps and links where the person is looking, as board.draw draws one, or as a canvas's
+ * cards and arrows; none when it is not a flowchart a board reads, which then goes in as a diagram.
  */
 function stepsOf(store: EditorStore, text: string, fresh: () => Id): Op[] | undefined {
   const page = store.doc.pages[0]
@@ -87,7 +87,7 @@ function stepsOf(store: EditorStore, text: string, fresh: () => Id): Op[] | unde
   if (page === undefined || src === undefined) return undefined
   try {
     const chart = readFlowchart(src)
-    return chart.nodes.length > 0 ? chartOps(store.doc, page, chart, fresh, boardMiddle(store)).ops : undefined
+    return chart.nodes.length > 0 ? (store.doc.canvas ? mapOps : chartOps)(store.doc, page, chart, fresh, boardMiddle(store)).ops : undefined
   } catch {
     return undefined
   }

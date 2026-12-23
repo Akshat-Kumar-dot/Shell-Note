@@ -7,6 +7,7 @@
 // chosen afterwards.
 import {
   answerOps,
+  cardMarkdown,
   idTaken,
   MAX_WHY,
   newId,
@@ -28,7 +29,8 @@ import {
   type StepProgress,
   type WordRange,
 } from '@shellnote/core'
-import { boardScreen, typingStep } from '../board/active.js'
+import { boardScreen, chosenWhole, typingStep } from '../board/active.js'
+import { typeInFrame } from '../frame/active.js'
 import type { EditorStore } from '../store.js'
 
 /** What a person is told when the note changed where an edit was going. */
@@ -140,14 +142,18 @@ const textOf = (doc: Doc, id: Id): string | undefined => {
  * The blocks and the Select box stay chosen after an edit, so another request
  * can follow; chosen words only while their block's text is as it was, since
  * a rewrite moves them. A selection made by typing is the text's own to keep.
+ * A canvas's card stays chosen by the paragraphs it has now, its old ones gone.
  */
-function keepChosen(store: EditorStore, before: Doc): void {
+function keepChosen(store: EditorStore, before: Doc, chosen: Selection): void {
   if (store.selectionKind !== 'objects') return
   const { doc, selection } = store
   const same = (piece: WordRange): boolean => textOf(doc, piece.block) !== undefined && textOf(doc, piece.block) === textOf(before, piece.block)
   const words = selection.words?.filter(same)
   const next: Selection = {
-    blocks: selection.blocks.filter((id) => doc.block.get(id) !== undefined),
+    blocks: (doc.canvas ? chosen : selection).blocks.flatMap((id) => {
+      const block = doc.block.get(id)
+      return !block ? [] : doc.canvas && block.type === 'frame' && block.kids.length > 0 ? block.kids : [id]
+    }),
     ...(selection.range && same(selection.range) ? { range: selection.range } : {}),
     ...(words && words.length > 0 ? { words } : {}),
     ...(selection.here ? { here: selection.here } : {}),
@@ -162,7 +168,7 @@ export function boardView(store: EditorStore): Box | undefined {
 
 /**
  * On a board, what an edit put on it is chosen afterwards, so that a second request works on it ("now make them
- * green"); one empty step, as "add a step after this" makes, has the caret in its words, as Tab's does. False when it
+ * green"); one empty step or card, as "add a step after this" makes, has the caret in it, as Tab's does. False when it
  * put nothing there, or the note is not a board.
  */
 function chooseMade(store: EditorStore, before: Doc, ops: readonly Op[]): boolean {
@@ -173,8 +179,12 @@ function chooseMade(store: EditorStore, before: Doc, ops: readonly Op[]): boolea
     return block && 'page' in block && store.doc.block.has(block.id) ? [block.id] : []
   })
   if (made.length === 0) return false
-  store.select({ blocks: made }, 'objects')
   const only = made.length === 1 ? store.doc.block.get(made[0]!) : undefined
+  if (only?.type === 'frame' && store.doc.canvas && cardMarkdown(store.doc, only) === '') {
+    typeInFrame(store, only.id)
+    return true
+  }
+  store.select({ blocks: made }, 'objects')
   if (only?.type === 'node' && only.md === '') typingStep.set(only.id)
   return true
 }
@@ -183,9 +193,10 @@ function chooseMade(store: EditorStore, before: Doc, ops: readonly Op[]): boolea
 export async function aiEdit(store: EditorStore, options: EditOptions): Promise<AiEdit> {
   const base = store.doc
   const view = boardView(store)
+  const selection = chosenWhole(store)
   const outcome = await runEdit({
     doc: base,
-    selection: store.selection,
+    selection,
     instruction: options.instruction,
     model: options.model,
     ...(view ? { view } : {}),
@@ -203,7 +214,7 @@ export async function aiEdit(store: EditorStore, options: EditOptions): Promise<
   if (outcome.log.result !== 'applied' || outcome.applied.length === 0) return { outcome, entry: outcome.log, message: messageFor(outcome) }
   try {
     const applied = store.apply(outcome.applied, { origin: 'ai', baseRev: base.rev })
-    if (!chooseMade(store, base, outcome.applied)) keepChosen(store, base)
+    if (!chooseMade(store, base, outcome.applied)) keepChosen(store, base, selection)
     return { outcome, entry: outcome.log, undo: { inverse: applied.inverse, rev: store.doc.rev } }
   } catch (error) {
     if (!(error instanceof ValidationError) || error.code !== 'stale') throw error
@@ -237,7 +248,7 @@ export async function aiAsk(store: EditorStore, options: { question: string; mod
   const picture = !options.model.caps.vision ? undefined : (options.picture ?? (chosen?.type === 'image' ? await pictureData(store, chosen.asset) : undefined))
   return runAsk({
     doc: store.doc,
-    selection: store.selection,
+    selection: chosenWhole(store),
     question: options.question,
     model: options.model,
     ...(options.signal ? { signal: options.signal } : {}),

@@ -4,7 +4,7 @@
 // chosen one, joined to it.
 import type { Id } from '@shellnote/core'
 import { commands } from '../commands/index.js'
-import { focusAt, frameEditors } from '../frame/active.js'
+import { typeInFrame } from '../frame/active.js'
 import type { EditorStore } from '../store.js'
 import { typingStep } from './active.js'
 
@@ -33,10 +33,7 @@ export async function addStepAfter(store: EditorStore): Promise<Id | undefined> 
   const made = steps.length <= 1 ? steps[0] : now.block.ids().find((id) => !before.block.has(id) && now.block.get(id)?.type === what)
   if (made === undefined) return undefined
   if (now.canvas) {
-    // The card may be drawn already, or be drawn next: its editor takes the caret either way.
-    const editor = frameEditors.get(made)
-    if (editor) focusAt(editor)
-    else store.focusRequest = { frame: made }
+    typeInFrame(store, made)
     return made
   }
   store.select({ blocks: [made] }, 'objects')

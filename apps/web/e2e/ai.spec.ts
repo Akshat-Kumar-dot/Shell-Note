@@ -1094,3 +1094,129 @@ test('on a board, the side panel’s AI puts a flowchart in as steps where the p
   const overlaps = (a: Placed, b: Placed): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
   expect(made.some((one) => old.some((other) => overlaps(one, other)))).toBe(false)
 })
+
+// ----- on a canvas -----------------------------------------------------------------
+
+/** A new canvas on the screen. */
+async function newCanvas(page: Page, name: string): Promise<Locator> {
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  await terminal(page, `note.new type=canvas name="${name}"`)
+  const board = page.locator('div.nw-board')
+  await expect(board).toBeVisible()
+  return board
+}
+
+/** How much taller each card is drawn than the note has it, in hundredths of a millimetre: the note is told of a millimetre and more. */
+const overflow = (page: Page): Promise<number[]> =>
+  page.evaluate(() => {
+    const block = window.__shellnote!.store.doc.block
+    return [...document.querySelectorAll<HTMLElement>('div.nw-board .nw-frame[data-id]')].map((el) => {
+      const kept = block.get(el.dataset.id!) as unknown as { w: number; h: number }
+      const drawn = el.getBoundingClientRect()
+      return Math.round((drawn.height / drawn.width) * kept.w - kept.h)
+    })
+  })
+
+const TRIP = 'flowchart LR\n  A[Trip to **Japan**] --> B[Tokyo: the fish market, the old streets of Yanaka and a day in the hills]\n  A -->|then| C{Kyoto}'
+const CARDS = '## Money\n\n- cards\n- some cash for the small towns, where few places take a card\n---\n**Train passes**\nBuy them before the trip.\n---\n| Day | Where |\n| --- | --- |\n| 1 | Ueno |\n| 2 | Nikko |'
+
+test('on a canvas, the AI box makes a map of cards, several cards after one, and writes a card over; code adds a card, colours and joins with no model', async ({ page }) => {
+  const calls = await fakeModel(page, (body) => {
+    // The last message ends with the request: what was asked before may be told above it.
+    const asked = String(body.messages.at(-1)!.content).split('ASK').at(-1)!
+    if (asked.includes('a map of a trip')) return choosing(body) ? JSON.stringify({ ops: [{ op: 'insert', at: 'here', kind: 'flowchart' }] }) : TRIP
+    if (asked.includes('three things to sort out')) return choosing(body) ? JSON.stringify({ ops: [{ op: 'insert', at: 'after', ref: 'a', kind: 'card' }] }) : CARDS
+    return choosing(body) ? JSON.stringify({ ops: [{ op: 'rewrite', id: 'a' }] }) : '# Kyoto\n\n- Ryoan-ji at eight'
+  })
+  const board = await newCanvas(page, 'Trip')
+  const cards = board.locator('.nw-frame')
+  const box = page.getByRole('dialog', { name: 'AI' })
+  const field = box.getByRole('textbox')
+  // The cards chosen: a press on one chooses its paragraphs.
+  const chosen = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const { doc, selection } = window.__shellnote!.store
+      return [...new Set(selection.blocks.map((id) => (doc.block.get(id) as { parent?: string }).parent ?? id))]
+    })
+  const id = async (card: Locator): Promise<string> => (await card.getAttribute('data-id'))!
+  const arrow = async (from: Locator, to: Locator): Promise<Locator> => board.locator(`.nw-link[data-from="${await id(from)}"][data-to="${await id(to)}"]`)
+  const ask = async (words: string): Promise<void> => {
+    await page.keyboard.press('Control+k')
+    await field.fill(words)
+    await field.press('Enter')
+    await expect(box).toBeHidden()
+  }
+
+  // Nothing chosen: a map where the person is looking, its cards chosen, one step of Undo.
+  await page.keyboard.press('Control+k')
+  await expect(field).toHaveAttribute('placeholder', /a map of a trip to Japan/u)
+  await page.keyboard.press('Escape')
+  await ask('a map of a trip')
+  await expect(cards).toHaveCount(3)
+  await expect(board.locator('.nw-link')).toHaveCount(2)
+  await expect(board.locator('.nw-step')).toHaveCount(0)
+  await expect(cards.first().locator('strong')).toHaveText('Japan')
+  expect(sameMiddle(await around(cards), (await board.boundingBox())!, 20)).toBe(true)
+  await expect.poll(async () => Math.max(...(await overflow(page)))).toBeLessThanOrEqual(100)
+  expect(await chosen()).toHaveLength(3)
+  await page.keyboard.press('Control+z')
+  await expect(cards).toHaveCount(0)
+  await page.keyboard.press('Control+y')
+  await expect(cards).toHaveCount(3)
+
+  // Three cards after one, each joined to it, on nothing.
+  const tokyo = cards.filter({ hasText: 'Tokyo' })
+  await tokyo.click()
+  await expect.poll(chosen).toEqual([await id(tokyo)])
+  await ask('three things to sort out')
+  await expect(cards).toHaveCount(6)
+  for (const words of ['Money', 'Train passes', 'Ueno']) await expect(await arrow(tokyo, cards.filter({ hasText: words }))).toHaveCount(1)
+  await expect(cards.filter({ hasText: 'Ueno' }).locator('table')).toHaveCount(1)
+  await expect.poll(async () => Math.max(...(await overflow(page)))).toBeLessThanOrEqual(100)
+  const boxes = await Promise.all((await cards.all()).map(async (card) => (await card.boundingBox())!))
+  const over = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  expect(boxes.some((a, i) => boxes.some((b, j) => j > i && over(a, b)))).toBe(false)
+
+  // A card written over keeps its place and its arrow.
+  const kyoto = cards.filter({ hasText: 'Kyoto' })
+  await kyoto.click()
+  await ask('say when to go')
+  await expect(kyoto.locator('h1')).toHaveText('Kyoto')
+  await expect(kyoto).toContainText('Ryoan-ji at eight')
+  await expect(await arrow(cards.filter({ hasText: 'Japan' }), kyoto)).toHaveCount(1)
+  expect(await chosen()).toEqual([await id(kyoto)])
+  const asked = calls.length
+
+  // Code's own: a card after it with the caret in it, its colour, an arrow to another.
+  await page.keyboard.press('Control+k')
+  await field.fill('add a card after this')
+  await expect(box.locator('.nw-ai-instant')).toHaveText('Instant, no model: new card')
+  await field.press('Enter')
+  await expect(cards).toHaveCount(7)
+  await page.keyboard.type('Book the inn')
+  const inn = cards.filter({ hasText: 'Book the inn' })
+  await expect(inn).toHaveCount(1)
+  await expect(await arrow(kyoto, inn)).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect.poll(chosen).toEqual([await id(inn)])
+  await ask('make this card green')
+  await expect.poll(async () => (await note(page)).block[await id(inn)]).toMatchObject({ color: 'green' })
+  await ask('link this to money')
+  await expect(await arrow(inn, cards.filter({ hasText: 'Money' }))).toHaveCount(1)
+  expect(calls).toHaveLength(asked)
+})
+
+test('on a canvas, the side panel’s AI puts a flowchart in as cards and arrows where the person is looking, and an answer as one card', async ({ page }) => {
+  await teaModel(page)
+  const board = await newCanvas(page, 'Tea')
+  const cards = board.locator('.nw-frame')
+  await aiTab(page)
+  await page.getByRole('radio', { name: 'Flowchart', exact: true }).click()
+  await page.getByLabel('Ask the AI, or say what to make').fill('making tea')
+  await page.getByRole('button', { name: 'Make a flowchart into the note' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Made, and put in the note.' })).toBeVisible()
+  await expect(cards).toHaveCount(4)
+  await expect(board.locator('.nw-link')).toHaveCount(4)
+  expect(sameMiddle(await around(cards), (await board.boundingBox())!, 20)).toBe(true)
+})

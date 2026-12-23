@@ -1,6 +1,6 @@
 // The board on the screen, for what acts on its view from outside it: a command showing the whole board, a step added
 // in the middle of the view, the row of tools showing what a chosen link can do. One board is drawn at a time.
-import { holdsInk, type Doc, type FreeBlock, type Id } from '@shellnote/core'
+import { holdsInk, type Doc, type FreeBlock, type Id, type Selection } from '@shellnote/core'
 import type { EditorStore } from '../store.js'
 import { Shared } from '../video/state.js'
 
@@ -50,6 +50,16 @@ export function ownerOf(doc: Doc, id: Id): FreeBlock | undefined {
     return frame && 'page' in frame ? frame : undefined
   }
   return 'page' in block ? block : undefined
+}
+
+/**
+ * What is chosen, as the AI and an answer take it. A press on a card chooses its paragraphs, as on any text box; on a
+ * canvas that stands for the card itself, with its colour and its arrows, unless words in it are chosen.
+ */
+export function chosenWhole(store: EditorStore): Selection {
+  const { doc, selection } = store
+  if (!doc.canvas || store.selectionKind !== 'objects' || selection.range || selection.words) return selection
+  return { ...selection, blocks: [...new Set(selection.blocks.map((id) => ownerOf(doc, id)?.id ?? id))] }
 }
 
 /** The one card chosen on a canvas, whole or by its paragraphs: none when several are, or a group, or nothing. */

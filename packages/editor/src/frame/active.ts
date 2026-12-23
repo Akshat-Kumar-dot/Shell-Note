@@ -4,6 +4,7 @@
 // toolbar listens, since some buttons work only while an editor has the focus.
 import type { Editor } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
+import type { EditorStore } from '../store.js'
 
 /** Whose editor it is: a frame's id, `caption:` and a picture's id, or `step:` and a board's step's id. */
 let active: { owner: string; editor: Editor } | undefined
@@ -95,4 +96,11 @@ export function focusAt(editor: Editor, block?: string, offset = 0): void {
   const selection = at === undefined ? Selection.atEnd(doc) : Selection.near(doc.resolve(at))
   editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView())
   editor.view.focus()
+}
+
+/** The caret in a text box just made. It may be drawn already, or be drawn next: its editor takes the caret either way. */
+export function typeInFrame(store: EditorStore, id: string): void {
+  const editor = frameEditors.get(id)
+  if (editor) focusAt(editor)
+  else store.focusRequest = { frame: id }
 }

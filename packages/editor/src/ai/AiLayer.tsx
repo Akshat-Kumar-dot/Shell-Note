@@ -13,7 +13,7 @@ import { ArrowUp, ImagePlus, LoaderCircle, Mic, Settings2, Sparkles, Square, X, 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { pictureFiles, PICTURE_TYPES } from '../assets.js'
-import { boardMoves } from '../board/active.js'
+import { boardMoves, chosenWhole } from '../board/active.js'
 import { commands } from '../commands/index.js'
 import { deskOf } from '../desks.js'
 import { checkDiagram, prepareDiagrams } from '../diagram.js'
@@ -131,7 +131,7 @@ function deskView(desk: Element): { ceiling: number; floor: number } {
 /** What code will do with no model, as the ⚡ line says it: on a board, with what the person is looking at. */
 function previewOf(store: EditorStore, instruction: string): ReturnType<typeof instantPreview> {
   const view = boardView(store)
-  return instantPreview({ doc: store.doc, selection: store.selection, instruction, ...(view ? { view } : {}) })
+  return instantPreview({ doc: store.doc, selection: chosenWhole(store), instruction, ...(view ? { view } : {}) })
 }
 
 /** Whether an edit has something to work on: something chosen, or a place marked; on a board, where the person is looking. */
@@ -478,7 +478,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
       // A picture sent with the request is read by the model, and never put in the note.
       const seen = picture ? await fileData(picture.file) : undefined
       if (sent === 'ask') {
-        const selection = store.selection
+        const selection = chosenWhole(store)
         const asked = await aiAsk(store, { question: request, model, signal: stop.signal, progress: report, ...(seen === undefined ? {} : { picture: seen }) })
         if (picture) detach()
         hostRef.current.logged(asked.log)
@@ -623,7 +623,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
           autoFocus
           rows={2}
           aria-label={mode === 'edit' ? 'What should change?' : 'What do you want to know?'}
-          placeholder={mode === 'edit' ? `What should change? For example: ${store.doc.kind === 'board' ? 'a flowchart of making tea' : 'make this a table'}` : 'What do you want to know?'}
+          placeholder={mode === 'edit' ? `What should change? For example: ${store.doc.canvas ? 'a map of a trip to Japan' : store.doc.kind === 'board' ? 'a flowchart of making tea' : 'make this a table'}` : 'What do you want to know?'}
           value={text}
           readOnly={working !== null}
           onChange={(event) => setText(event.target.value)}
