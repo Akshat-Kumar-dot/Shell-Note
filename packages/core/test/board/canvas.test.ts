@@ -119,6 +119,28 @@ describe('arrows', () => {
     expect(kept.changed!.has('a>c')).toBe(true)
     expect(kept.update(doc, PAGE)).toEqual(new CanvasLinks().update(doc, PAGE))
   })
+
+  it('stay the very same while words are typed on a card, whose own change is told, and follow it once it moves', () => {
+    const kept = new CanvasLinks()
+    let doc = apply(two, [{ op: 'add', block: { id: 't9', r: 0, type: 'text', parent: 'b', role: 'p', indent: 0, md: 'One' } }, { op: 'update', id: 'a', set: { to: [{ node: 'b' }] } }]).doc
+    const given = kept.update(doc, PAGE)
+    doc = apply(doc, [{ op: 'update', id: 't9', set: { md: 'One more' } }]).doc
+    expect(kept.update(doc, PAGE)).toBe(given)
+    expect([kept.changed!.size, kept.blocksChanged!.size]).toEqual([0, 0])
+    doc = apply(doc, [{ op: 'add', block: { id: 't10', r: 0, type: 'text', parent: 'b', role: 'p', indent: 0, md: 'Two' } }]).doc
+    expect(kept.update(doc, PAGE)).toBe(given)
+    expect([...kept.blocksChanged!]).toEqual([['b', { was: expect.anything() as unknown, now: doc.block.get('b') }]])
+    doc = apply(doc, [{ op: 'move', id: 'b', to: { page: PAGE, x: 25_000, y: 500 } }]).doc
+    expect(kept.update(doc, PAGE)).not.toBe(given)
+    expect(kept.update(doc, PAGE)).toEqual(new CanvasLinks().update(doc, PAGE))
+    // A card joined to another: a new arrow; its colour changed: none.
+    doc = apply(doc, [{ op: 'update', id: 'b', set: { to: [{ node: 'c' }] } }]).doc
+    expect(kept.update(doc, PAGE)).toHaveLength(2)
+    const joined = kept.update(doc, PAGE)
+    doc = apply(doc, [{ op: 'update', id: 'b', set: { color: 'red' } }]).doc
+    expect(kept.update(doc, PAGE)).toBe(joined)
+    expect([...kept.blocksChanged!.keys()]).toEqual(['b'])
+  })
 })
 
 describe('arrows made by hand', () => {

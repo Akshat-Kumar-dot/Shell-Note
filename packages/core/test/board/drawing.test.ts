@@ -116,10 +116,17 @@ describe('a board’s links kept from one change to the next', () => {
             continue
           }
           if (change.kind !== 12) undos.push(result.inverse)
+          const old = doc
           doc = result.doc
           const before = new Map(given.map((link) => [linkKey(link.from, link.to), link]))
           given = kept.update(doc, page)
           expect(given).toEqual(boardLinks(doc, page))
+          // The blocks of the page it says changed are those that did.
+          if (kept.blocksChanged) {
+            const all = new Set([...old.page[page]!.free, ...doc.page[page]!.free])
+            expect([...kept.blocksChanged.keys()].sort()).toEqual([...all].filter((id) => old.block.get(id) !== doc.block.get(id)).sort())
+            for (const [id, one] of kept.blocksChanged) expect([one.was, one.now]).toEqual([old.block.get(id), doc.block.get(id)])
+          }
           // Each link found by its key, at its place in the reading order.
           given.forEach((link, i) => {
             const key = linkKey(link.from, link.to)

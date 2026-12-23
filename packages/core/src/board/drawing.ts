@@ -12,9 +12,10 @@
 // A way back is given only what lies between its two ends along its chart (along.ts), so one chart of 50,000 steps
 // takes time in step with its size.
 import type { Box } from '../ink/geometry.js'
-import { isEndless, type Block, type Doc, type FreeBlock, type Id, type Link, type NodeBlock, type Page } from '../schema/doc.js'
+import { isEndless, type Doc, type FreeBlock, type Id, type Link, type NodeBlock, type Page } from '../schema/doc.js'
 import { Along } from './along.js'
 import { CanvasLinks } from './canvas.js'
+import { freeOn, pageChanges, type Change } from './changes.js'
 import { Words } from './labels.js'
 import { flowOf } from './layout.js'
 import type { Flow } from './mermaid.js'
@@ -79,12 +80,6 @@ interface Chart {
   offset: number
 }
 
-/** A block of a page that changed, came (no `was`) or went (no `now`). */
-interface Change {
-  was?: FreeBlock | undefined
-  now?: FreeBlock | undefined
-}
-
 const samePoints = (a: Route['points'], b: Route['points']): boolean => a.length === b.length && a.every((point, i) => point.x === b[i]!.x && point.y === b[i]!.y)
 const sameRoute = (a: Route, b: Route): boolean => a.kind === b.kind && a.from === b.from && a.to === b.to && a.label.x === b.label.x && a.label.y === b.label.y && samePoints(a.points, b.points)
 const sameBox = (a: Box | undefined, b: Box | undefined): boolean => a === b || (a !== undefined && b !== undefined && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)
@@ -94,7 +89,6 @@ const sameTargets = (a: NodeBlock, b: NodeBlock): boolean => {
   return x.length === y.length && x.every((link, i) => link.node === y[i]!.node)
 }
 
-const freeOn = (block: Block | undefined, pageId: Id): FreeBlock | undefined => (block && 'page' in block && block.page === pageId ? block : undefined)
 const nodeOn = (doc: Doc, pageId: Id, id: Id): NodeBlock | undefined => {
   const block = doc.block.get(id)
   return block?.type === 'node' && block.page === pageId ? block : undefined
@@ -208,38 +202,6 @@ function routeAgain(chart: Chart, steps: ReadonlyMap<Id, Change>, doc: Doc, page
   })
 }
 
-/**
- * The blocks of a page that changed, came or went, from one version of a note to the next: none (undefined) when the
- * page's list holds the same blocks in another order.
- */
-function changesOf(before: Doc, doc: Doc, pageId: Id, was: Page, now: Page): Map<Id, Change> | undefined {
-  const out = new Map<Id, Change>()
-  const look = (id: Id): void => {
-    const [a, b] = [before.block.get(id), doc.block.get(id)]
-    if (a !== b) out.set(id, { was: freeOn(a, pageId), now: freeOn(b, pageId) })
-  }
-  if (was.free === now.free) {
-    for (const id of now.free) look(id)
-    return out
-  }
-  const [a, b] = [was.free, now.free]
-  let [i, j] = [0, 0]
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      look(a[i]!)
-      i++
-      j++
-    } else if (i < a.length && !freeOn(doc.block.get(a[i]!), pageId)) {
-      out.set(a[i]!, { was: freeOn(before.block.get(a[i]!), pageId) })
-      i++
-    } else if (j < b.length && !freeOn(before.block.get(b[j]!), pageId)) {
-      out.set(b[j]!, { now: freeOn(doc.block.get(b[j]!), pageId) })
-      j++
-    } else return undefined
-  }
-  return out
-}
-
 /** Every link of a board's page drawn, kept from one version of the note to the next, for the screen. */
 export class BoardLinks {
   #doc: Doc | undefined
@@ -284,7 +246,7 @@ export class BoardLinks {
     }
     const page = doc.page[pageId]
     const was = this.#doc && this.#page === pageId ? this.#doc.page[pageId] : undefined
-    const changes = page && isEndless(page) && was && isEndless(was) ? changesOf(this.#doc!, doc, pageId, was, page) : undefined
+    const changes = page && isEndless(page) && was && isEndless(was) ? pageChanges(this.#doc!, doc, pageId, was, page) : undefined
     // Past many changes at once (a whole chart tidied), working everything out again is as quick.
     if (!page || !changes || changes.size > Math.max(256, page.free.length / 8)) {
       this.#blocks = undefined

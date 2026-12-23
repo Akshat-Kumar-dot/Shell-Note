@@ -100,7 +100,11 @@ export class Drawing {
 
   /** The blocks lying in an area, back to front, as the page lists them. */
   blocksIn(area: Box): Id[] {
-    return this.#blocks.within(area).sort((a, b) => this.#placeOf(a) - this.#placeOf(b))
+    const found = this.#blocks.within(area)
+    if (this.#place || !this.#free) return found.sort((a, b) => this.#placeOf(a) - this.#placeOf(b))
+    // Right after the list changed, read through once for these alone: their places are not kept for one look.
+    const wanted = new Set(found)
+    return this.#free.filter((id) => wanted.has(id))
   }
 
   /** The links lying in an area, in reading order. */
@@ -118,10 +122,15 @@ export class Drawing {
     let place = -1
     this.#blocks.some({ x, y, w: 0, h: 0 }, (id) => {
       const block = doc.block.get(id)
-      if (block?.type === 'node' && !except?.has(id) && insideShape(block.shape, block, x, y) && this.#placeOf(id) > place) {
-        best = block
-        place = this.#placeOf(id)
+      if (block?.type !== 'node' || except?.has(id) || !insideShape(block.shape, block, x, y)) return false
+      // Which is in front matters only where two overlap.
+      if (best) {
+        if (place < 0) place = this.#placeOf(best.id)
+        const at = this.#placeOf(id)
+        if (at < place) return false
+        place = at
       }
+      best = block
       return false
     })
     return best

@@ -8,6 +8,7 @@ import { inkOn, placedNear } from '../draft.js'
 import type { Box } from '../ink/geometry.js'
 import { holdsInk, isLinked, linksOf, MAX_EMBED_NAME, MAX_LINKS, Side, type AnyColor, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
+import { pageChanges, type Change } from './changes.js'
 import type { DrawnLink } from './drawing.js'
 import { portOf } from './geometry.js'
 import { labelSize } from './labels.js'
@@ -55,6 +56,8 @@ function arrow(from: LinkedBlock, index: number, link: Link, to: FreeBlock): Dra
 }
 
 const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+/** Whether a block's arrows are the very ones they were: a change to anything else of it keeps its list. */
+const sameLinks = (a: FreeBlock, b: FreeBlock): boolean => ('to' in a ? a.to : undefined) === ('to' in b ? b.to : undefined)
 const keyOf = (from: Id, to: Id): string => `${from}>${to}`
 
 /** An arrow with what it was made from. */
@@ -75,7 +78,7 @@ export class CanvasLinks {
   #kept = new Map<string, Kept>()
   #drawn: DrawnLink[] = []
   #changed: Set<string> | undefined
-  #blocks: Map<Id, { was?: FreeBlock | undefined; now?: FreeBlock | undefined }> | undefined
+  #blocks: Map<Id, Change> | undefined
   /** The page's blocks as they were last looked at. */
   #seen = new Map<Id, FreeBlock>()
 
@@ -85,7 +88,7 @@ export class CanvasLinks {
   }
 
   /** The blocks of the page that changed, came or went in the last update; undefined when every one is to be looked at. */
-  get blocksChanged(): ReadonlyMap<Id, { readonly was?: FreeBlock | undefined; readonly now?: FreeBlock | undefined }> | undefined {
+  get blocksChanged(): ReadonlyMap<Id, Change> | undefined {
     return this.#blocks
   }
 
@@ -105,6 +108,16 @@ export class CanvasLinks {
       return this.#drawn
     }
     const first = this.#doc === undefined || this.#page !== pageId
+    // Where no card came, went, moved or was joined differently (words typed in one), every arrow is as it was.
+    const [was, page] = [first ? undefined : this.#doc!.page[pageId], doc.page[pageId]]
+    const changes = was && page ? pageChanges(this.#doc!, doc, pageId, was, page) : undefined
+    if (changes && [...changes.values()].every((one) => one.was && one.now && sameBox(one.was, one.now) && sameLinks(one.was, one.now))) {
+      this.#doc = doc
+      for (const [id, { now }] of changes) this.#seen.set(id, now!)
+      this.#changed = new Set()
+      this.#blocks = changes
+      return this.#drawn
+    }
     if (first) {
       this.#kept = new Map()
       this.#seen = new Map()
@@ -112,7 +125,7 @@ export class CanvasLinks {
     this.#doc = doc
     this.#page = pageId
     const seen = new Map<Id, FreeBlock>()
-    const blocks = new Map<Id, { was?: FreeBlock | undefined; now?: FreeBlock | undefined }>()
+    const blocks = new Map<Id, Change>()
     for (const id of doc.page[pageId]?.free ?? []) {
       const now = doc.block.get(id)
       if (!now || !('page' in now)) continue
