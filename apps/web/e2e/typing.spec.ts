@@ -55,6 +55,25 @@ test('on a page held up for a moment, a key acts where the click or the key befo
   await expect.poll(async () => (await blocks(page)).map((block) => block.md)).toEqual(['', '', 'One line', 'Another'])
 })
 
+test('on a page held up as a line is clicked into, the key pressed next moves the caret for good', async ({ page }) => {
+  await startTyping(page)
+  await page.keyboard.type('One line of words')
+  const line = (await page.locator('.nw-frame .ProseMirror > *').first().boundingBox())!
+  for (const said of ['1', '21', '321']) {
+    await page.evaluate(() => {
+      ;(document.activeElement as HTMLElement).blur()
+      // Busy from just after the click until after the key.
+      document.addEventListener('selectionchange', () => setTimeout(() => { for (const till = performance.now() + 400; performance.now() < till; ); }), { once: true })
+    })
+    await page.waitForTimeout(100)
+    await page.mouse.click(line.x + 60, line.y + line.height / 2)
+    await page.keyboard.press('Home')
+    await page.waitForTimeout(100)
+    await page.keyboard.type(said[0]!)
+    await expect.poll(async () => (await blocks(page)).map((block) => block.md)).toEqual([`${said}One line of words`])
+  }
+})
+
 test('Markdown-style shortcuts make headings, lists, to-dos and quotes', async ({ page }) => {
   await startTyping(page)
   const keys = page.keyboard

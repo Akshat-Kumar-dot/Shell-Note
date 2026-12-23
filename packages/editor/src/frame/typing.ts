@@ -30,9 +30,30 @@ const BACK = 600
  */
 function readCaret(view: EditorView, event: KeyboardEvent): void {
   if (view.composing || event.isComposing || event.keyCode === 229) return
-  // The view's own hearing of a moved caret, which has no public name.
-  ;(view as unknown as { domObserver: { onSelectionChange(): void } }).domObserver.onSelectionChange()
+  hearCaret(view)
 }
+
+/** The view's own hearing of a moved caret, which has no public name. */
+const hearCaret = (view: EditorView): void => (view as unknown as { domObserver: { onSelectionChange(): void } }).domObserver.onSelectionChange()
+
+/** The editors given the focus a moment ago, and whether a key or a press has come since. */
+const focused = new WeakMap<EditorView, boolean>()
+
+/**
+ * A moment after it is given the focus, the view puts the caret where it last knew it to be. On a page busy just then a
+ * key has moved it in the meantime, and would be undone: a click, Home and a letter would put the letter where the click
+ * was. So what a key or a press did since is taken in first; this comes before the view's own, set later for as long.
+ */
+function keepCaretMoved(view: EditorView): void {
+  focused.set(view, false)
+  setTimeout(() => {
+    if (focused.get(view) && !view.isDestroyed && !view.composing) hearCaret(view)
+    focused.delete(view)
+  }, FOCUS_WAIT)
+}
+/** How long the view waits before it puts the caret back, in milliseconds (prosemirror-view's). */
+const FOCUS_WAIT = 20
+const actedOn = (view: EditorView): void => void (focused.has(view) && focused.set(view, true))
 
 /** The text before a place in a line, as the signs are looked for in it, and where it begins in the line. */
 function textBefore($at: ResolvedPos): { text: string; cut: number } {
@@ -194,7 +215,16 @@ function typedPlugin(editor: Editor): Plugin {
         return true
       },
       handleDOMEvents: {
+        focus(view) {
+          keepCaretMoved(view)
+          return false
+        },
+        mousedown(view) {
+          actedOn(view)
+          return false
+        },
         keydown(view, event) {
+          actedOn(view)
           readCaret(view, event)
           plain = (event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v' ? view : undefined
           return false
