@@ -24,8 +24,32 @@ describe("the type a note's asset is kept under", () => {
     await store.put('cccc', new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'text/html' }), 'image/png')
     expect(store.blob('aaaa')?.type).toBe('application/octet-stream')
     expect(store.blob('bbbb')?.type).toBe('application/octet-stream')
+    // A page called a PDF is not one; a real PDF is.
+    await store.put('dddd', new Blob(['<script>document.title = "ran"</script>'], { type: 'application/pdf' }), 'application/pdf')
+    await store.put('eeee', new Blob(['%PDF-1.7 …']), 'application/pdf')
+    expect(store.blob('dddd')?.type).toBe('application/octet-stream')
+    expect(store.blob('eeee')?.type).toBe('application/pdf')
     // A real picture keeps its kind, and its bytes are untouched.
     expect(store.blob('cccc')?.type).toBe('image/png')
     expect(await store.blob('aaaa')?.text()).toBe(drawing)
+  })
+})
+
+describe('any file, for a canvas\'s card', () => {
+  it('keeps a PDF as one only when it begins as one, and anything else as plain bytes under its own name of type', async () => {
+    const store = new AssetStore()
+    const kept = async (words: string, type: string) => {
+      const { hash, meta } = await store.addFile(new Blob([words], { type }))
+      return { meta, shown: store.blob(hash)?.type, words: await store.blob(hash)?.text() }
+    }
+    expect(await kept('%PDF-1.4 a report', '')).toEqual({ meta: { mime: 'application/pdf', bytes: 17 }, shown: 'application/pdf', words: '%PDF-1.4 a report' })
+    expect(await kept('not a report', 'application/pdf')).toMatchObject({ meta: { mime: 'application/octet-stream' }, shown: 'application/octet-stream' })
+    expect(await kept('<b>a page</b>', 'text/html')).toMatchObject({ meta: { mime: 'text/html' }, shown: 'application/octet-stream' })
+    expect(await kept('a,b', 'text/csv;charset=utf-8')).toMatchObject({ meta: { mime: 'application/octet-stream', bytes: 3 } })
+  })
+
+  it('refuses one too big, saying how big', async () => {
+    const big = { size: 400 * 2 ** 20, type: 'application/zip' } as Blob
+    await expect(new AssetStore().addFile(big)).rejects.toThrow('This file is 400 MiB. The largest that can be added is 300 MiB.')
   })
 })

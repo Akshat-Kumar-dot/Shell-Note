@@ -26,6 +26,16 @@ export function shownType(mime: string): string {
   return PICTURE_TYPES.includes(mime) || VIDEO_TYPES.includes(mime) ? mime : 'application/octet-stream'
 }
 
+/** The largest other file taken, on a canvas's card: 300 MiB, as a video. */
+export const MAX_FILE_BYTES = MAX_VIDEO_BYTES
+
+/** A PDF's type. Bytes have it only when they begin as a PDF's do, so nothing else is ever given to the browser's PDF viewer. */
+export const PDF_TYPE = 'application/pdf'
+const isPdf = async (bytes: Blob): Promise<boolean> => (await bytes.slice(0, 5).text()) === '%PDF-'
+
+/** Any file's type for doc.asset: its own when it is written as a type is, else plain bytes. */
+const fileType = (file: Blob): string => (/^[a-z]+\/[a-z0-9.+-]+$/u.test(file.type) ? file.type : 'application/octet-stream')
+
 /** A picture ready to add: its key, and its metadata for doc.asset. */
 export interface NewPicture {
   hash: string
@@ -97,6 +107,22 @@ export class AssetStore {
   }
 
   /**
+   * Keep any file's bytes, for a canvas's card: a picture and a video as add and addVideo do, a PDF as one when it is
+   * one, and any other file as plain bytes, which the page never runs or shows, only gives back.
+   */
+  async addFile(file: Blob): Promise<NewPicture> {
+    if (PICTURE_TYPES.includes(file.type)) return this.add(file)
+    if (VIDEO_TYPES.includes(file.type)) return this.addVideo(file)
+    if (file.size > MAX_FILE_BYTES) throw new Error(`This file is ${Math.ceil(file.size / 2 ** 20)} MiB. The largest that can be added is 300 MiB.`)
+    const pdf = await isPdf(file)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const hash = await hashBytes(bytes)
+    const mime = pdf ? PDF_TYPE : fileType(file) === PDF_TYPE ? 'application/octet-stream' : fileType(file)
+    await this.put(hash, new Blob([bytes]), mime)
+    return { hash, meta: { mime, bytes: bytes.length } }
+  }
+
+  /**
    * Keep a picture's bytes read back from the browser's copy or a file, under
    * the key the note gives them. With `check`, the bytes must hash to that
    * key; resolves to false, keeping nothing, when they do not (the file was
@@ -106,7 +132,7 @@ export class AssetStore {
     if (this.#urls[hash] !== undefined) return true
     if (check && (await hashBytes(new Uint8Array(await bytes.arrayBuffer()))) !== hash) return false
     // Never under a type the note's file made up (shownType), whatever type the bytes came with.
-    const type = shownType(mime)
+    const type = mime === PDF_TYPE && (await isPdf(bytes)) ? PDF_TYPE : shownType(mime)
     const blob = bytes.type === type ? bytes : new Blob([bytes], { type })
     if (this.#urls[hash] !== undefined) return true
     this.#blobs.set(hash, blob)
