@@ -68,7 +68,7 @@ describe('an AI edit', () => {
 
   it('retries once with a teaching error, then succeeds', async () => {
     const model = scripted(['{"op":"delete","ids":["k"]}', '{"op":"delete","ids":["a"]}'])
-    const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'get rid of this', model })
+    const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'we can do without this one', model })
     expect(out.retries).toBe(1)
     const retry = model.asked[1]!.messages
     expect(retry.at(-1)!.content).toContain('{"error":"unknown_id","got":"k","valid":["a"],"hint":"Use an id listed under SELECTED."}')
@@ -152,7 +152,7 @@ describe('an AI edit', () => {
       ['{"ops":[{"op":"delete","ids":["a"]},{"op":"style","ids":["a"],"set":[{"color":"red"}]}]}', '{"op":"delete","ids":["a"]}'],
       { opSet: 'full' },
     )
-    const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'get rid of this', model })
+    const out = await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'we can do without this one', model })
     const retry = model.asked[1]!.messages.at(-1)!.content
     expect(retry).toContain('Block a is gone')
     expect(retry).not.toMatch(/\bt2\b/)
@@ -193,7 +193,7 @@ describe('an AI edit', () => {
 
   it('sends no schema to a server that cannot enforce one', async () => {
     const model = scripted(['{"op":"delete","ids":["a"]}'], { jsonSchema: false })
-    await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'get rid of this', model })
+    await runEdit({ doc: PHYSICS, selection: { blocks: ['t2'] }, instruction: 'we can do without this one', model })
     expect(model.asked[0]!.schema).toBeUndefined()
   })
 })

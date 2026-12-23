@@ -397,6 +397,8 @@ const QUIET: readonly RegExp[] = [/\b(?:stand\s+out|pop\s+out|catch\s+the\s+eye|
 const NEUTRAL = new Set('because since so as cause cuz coz but then also too now it its they them that which who when while if here there again please thanks quickly everywhere throughout more less much way really very bit little lot lots one ones is are was were be been being i we you he she my our your his her their me us need needs needed want wants'.split(' '))
 const SET_VERBS = /\b(?:make|turn|set|change|put|use|give|apply|colou?r|paint|switch|want|need|needs|should|could|would|let|format|style|keep)\b/u
 const OBJECT = /\b(?:it|this|these|them|that|those|everything|all)\b/u
+/** Words that point past what is chosen: "make the next heading red". */
+const ELSEWHERE = /\b(?:next|previous|following|other|others)\s+(?:ones?|steps?|box(?:es)?|cards?|headings?|titles?|paragraphs?|lines?|items?|bullets?|blocks?|tasks?|quotes?|pictures?|images?|tables?|columns?|rows?|cells?|words?|parts?)\b/iu
 const NEGATION = /\b(?:not|don'?t|don’t|do\s+not|never|no\s+longer|without|stop)\b/u
 
 /** The key a change sets, so two that disagree ("blue" and "red", "bigger" and "smaller") are caught. */
@@ -416,7 +418,7 @@ function keysOf(change: Change): [string, unknown][] {
  * checks them against what is chosen.
  */
 function styleReading(text: string, pointer: RegExp | undefined): Reading | undefined {
-  if (!onlyActions(text, STYLE_ACTIONS)) return undefined
+  if (!onlyActions(text, STYLE_ACTIONS) || ELSEWHERE.test(text)) return undefined
   const original = text.toLowerCase()
   // Worn down in stages: tier 0's phrases made its words, complaints made changes, what says only why taken away,
   // pointers set aside. What is left must then be words tier 0 knows, or words that say nothing.

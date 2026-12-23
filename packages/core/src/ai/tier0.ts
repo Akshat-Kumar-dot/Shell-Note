@@ -87,6 +87,8 @@ export const PHRASES: readonly [RegExp, string][] = [
   [/\b(?:way\s+)?too\s+(?:small|tiny)\b/g, 'bigger'],
   [/\bnormal\s+text\b/g, 'paragraph'],
   [/\bsub\s+point\b/g, 'subpoint'],
+  [/\b(?:take\s+out|get\s+rid\s+of|throw\s+(?:out|away))\b/g, 'remove'],
+  [/\b(?:take|throw)\s+(it|this|that|these|those|them)\s+(?:out|away)\b/g, 'remove $1'],
   [/\b(?:not|no|remove(?:\s+the)?)\s+(bold|italics?|highlight|strikethrough|underline|underlined)\b/g, 'un$1'],
   [/\bmark(?:\s+\w+)?\s+as\s+done\b/g, 'done'],
   [/\bmark(?:\s+\w+)?\s+as\s+not\s+done\b|\bnot\s+done\b/g, 'undone'],
@@ -244,10 +246,15 @@ export function meaning(word: string): Change | undefined {
   return undefined
 }
 
+/** Everyday words one letter from a word of the vocabulary: meant as they are, never typing mistakes ("gold" is not "bold", nor "light" "right"). */
+const REAL: ReadonlySet<string> = new Set(
+  'apple back band blank bond bone burn chat clock cold enter five foot front gave gold hard hold kick lack lake land last life light live lock lord lost male mask mate might mold moon next night none pain pick plan quite quote sand shade shake shall share sick side sing site sold step steps stick talk tank tent test tests tidy tile told tone wake what wish wood work works world worn zone'.split(' '),
+)
+
 /** The vocabulary word a typed word means, `extra` words with it: exact, or within a small edit distance for longer words. */
 export function closest(word: string, extra: readonly string[] = []): string | undefined {
   if (VOCABULARY.includes(word) || extra.includes(word)) return word
-  if (word.length < 4) return undefined
+  if (word.length < 4 || REAL.has(word)) return undefined
   const limit = word.length >= 8 ? 2 : 1
   let best: string | undefined
   let bestDistance = limit + 1

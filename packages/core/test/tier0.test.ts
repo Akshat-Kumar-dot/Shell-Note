@@ -48,8 +48,16 @@ describe('tier 0 handles simple commands with no model', () => {
     expect(t0(MIXED, { blocks: ['l1'] }, 'indent')).toEqual([{ op: 'style', ids: ['a'], indent: 'in' }])
   })
 
+  it('takes no everyday word for a typing mistake', () => {
+    for (const said of ['make it gold', 'make it light', 'make it cold', 'make it hard to miss', 'make the last one red', 'make the next heading red', 'make it tidy', 'tell none of this']) expect(t0(PHYSICS, { blocks: ['t2'] }, said), said).toBeUndefined()
+    expect(t0(PHYSICS, { blocks: ['t2'] }, 'make it blod and gren')).toEqual(t0(PHYSICS, { blocks: ['t2'] }, 'make it bold and green'))
+  })
+
   it('deletes and moves', () => {
     expect(t0(PHYSICS, { blocks: ['t2'] }, 'delete this')).toEqual([{ op: 'delete', ids: ['a'] }])
+    for (const said of ['take this out', 'get rid of it', 'throw this away', 'take out this']) expect(t0(PHYSICS, { blocks: ['t2'] }, said)).toEqual([{ op: 'delete', ids: ['a'] }])
+    // Taking a look off words is not taking the words out.
+    expect(t0(PHYSICS, { blocks: ['t2'] }, 'get rid of the bold')).toEqual(t0(PHYSICS, { blocks: ['t2'] }, 'remove the bold'))
     expect(t0(PHYSICS, { blocks: ['t2'] }, 'move it up')).toEqual([{ op: 'move', id: 'a', at: 'before', ref: 'b' }])
   })
 
