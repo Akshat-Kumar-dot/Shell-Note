@@ -529,6 +529,9 @@ test.describe('with a finger', () => {
     const swipe = async (by: number): Promise<void> => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
       for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y + (by * i) / 6 }] })
+      // Held still before it is let go: a page still gliding takes the next tap as a stop, and chooses nothing.
+      await page.waitForTimeout(150)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y + by }] })
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     await swipe(130)
