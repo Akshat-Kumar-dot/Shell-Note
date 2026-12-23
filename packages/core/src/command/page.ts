@@ -52,29 +52,37 @@ function boxOf(block: Block, boxes: ReadonlyMap<string, Box> | undefined): Box |
   return boxes?.get(block.id) ?? own
 }
 
+/** Where a step or a card leads, after what it is. */
+const ways = (block: Block): string => {
+  const out = waysOut(block)
+  return out === '' ? '' : ` ·${out}`
+}
+
 /** What a block is, and its first words. */
 function whatOf(block: Block, doc?: Doc): string {
   switch (block.type) {
     case 'frame': {
       const span = doc ? pagesSpan(doc, block) : undefined
-      return `text frame, ${block.kids.length} ${block.kids.length === 1 ? 'block' : 'blocks'}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${block.next ? `, flows on into ${block.next}` : ''}`
+      return `${doc?.canvas ? 'card' : 'text frame'}, ${block.kids.length} ${block.kids.length === 1 ? 'block' : 'blocks'}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${block.next ? `, flows on into ${block.next}` : ''}${ways(block)}`
     }
     case 'text':
       return `${ROLE[block.role] ?? block.role}${block.indent > 0 ? `, indent ${block.indent}` : ''} · "${short(block.md)}"`
     case 'math':
-      return `math · ${short(block.tex)}`
+      return `math · ${short(block.tex)}${ways(block)}`
     case 'image':
-      return `picture${block.alt ? ` · "${short(block.alt)}"` : ''}`
+      return `picture${block.alt ? ` · "${short(block.alt)}"` : ''}${ways(block)}`
     case 'diagram':
-      return `diagram · ${short(block.src)}`
+      return `diagram · ${short(block.src)}${ways(block)}`
     case 'ink':
       return `handwriting, ${block.strokes.length} ${block.strokes.length === 1 ? 'stroke' : 'strokes'}${block.text ? ` · read as "${short(block.text)}"` : ''}${block.on === undefined ? '' : ` · on ${block.on}`}`
     case 'node':
-      return `step, ${block.shape} · "${short(block.md)}"${block.to === undefined ? '' : ` ·${waysOut(block)}`}`
+      return `step, ${block.shape} · "${short(block.md)}"${ways(block)}`
     case 'table':
       return `table, ${block.rows.length} ${block.rows.length === 1 ? 'row' : 'rows'}${block.rows[0] ? ` · ${short(block.rows[0].join(' | '))}` : ''}`
     case 'area':
-      return `area that prints as a page · "${short(block.name)}"`
+      return `${doc?.canvas ? 'group of cards' : 'area that prints as a page'} · "${short(block.name)}"${ways(block)}`
+    case 'embed':
+      return `card showing ${block.note === undefined ? 'the file' : 'the note'} "${short(block.name)}"${ways(block)}`
     case 'break':
       return `page break, a new page from here${block.paper ? ` on ${mm(block.paper.w)} × ${mm(block.paper.h)} mm paper` : ''}${block.bg ? ` · ${block.bg} paper` : ''}`
   }
@@ -146,8 +154,9 @@ export function wordsOf(block: Block): string | undefined {
     case 'frame':
     case 'break':
       return undefined
-    // An area is named by its name: "the area Week 1".
+    // An area, and a card that shows a note or a file, is named by its name: "the area Week 1".
     case 'area':
+    case 'embed':
       return block.name
   }
 }

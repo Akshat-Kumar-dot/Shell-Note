@@ -1,0 +1,12 @@
+p1 g1
+p1 f1
+p1   t1
+p1   t2
+p1 i1
+p1 e1
+p1 e2
+p1 f2
+p1   t3
+p1 k1
+p1 k2
+p1 m1

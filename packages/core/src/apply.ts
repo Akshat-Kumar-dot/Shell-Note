@@ -4,7 +4,7 @@
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
 import { heightsKept } from './rows.js'
-import { BLOCK_SHAPES, DocFields, isEndless, isLong, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type Id, type NodeBlock, type SizedPage, type Tie } from './schema/doc.js'
+import { assetOf, BLOCK_SHAPES, DocFields, holdsInk, isEndless, isLinked, isLong, linksOf, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type SizedPage, type Tie } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
 import { carried, sameTie } from './tie/carry.js'
 import { tieProblem } from './tie/check.js'
@@ -101,9 +101,7 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
     }
     if (block.next !== undefined) checkContinuation(draft, block.id, block.next)
   }
-  if (block.type === 'image' && !draft.asset(block.asset)) {
-    fail('bad_ref', `Image ${block.id}: asset ${block.asset} does not exist. Add it with an asset operation first.`)
-  }
+  checkAssetThere(draft, block)
   if ('parent' in block) {
     const frame = needFrame(draft, block.parent)
     const at = op.at ?? frame.kids.length
@@ -118,15 +116,15 @@ function add(draft: Draft, op: OpOf<'add'>): Op[] {
   draft.putBlock(block)
   if (tieOf(block)) draft.fastened.add(block.id)
   for (const field of CONTENT_FIELDS) if (has(block, field)) draft.markEdited(block.id, field)
-  // A node added after ink this transaction put on it: taken away, it would take that ink with it, ahead of the ink's
-  // own undo. So its undo lets go of the ink first.
-  const held = block.type === 'node' ? inkHeld(draft, block.id) : []
+  // A step or a card added after ink this transaction put on it: taken away, it would take that ink with it, ahead of
+  // the ink's own undo. So its undo lets go of the ink first.
+  const held = inkHeld(draft, block.id)
   return [...held.map((id): Op => ({ op: 'update', id, set: { on: null } })), { op: 'remove', id: block.id }]
 }
 
 /**
- * The ink on a node being added. Only ink put on it earlier in the same transaction can be there: other ink is on
- * nodes that are there.
+ * The ink on a block being added. Only ink put on it earlier in the same transaction can be there: other ink is on
+ * blocks that are there.
  */
 function inkHeld(draft: Draft, node: Id): Id[] {
   return [...(draft.inkOn.get(node) ?? [])].filter((id) => {
@@ -143,12 +141,21 @@ function inkHeld(draft: Draft, node: Id): Id[] {
 function removeBlock(draft: Draft, id: Id): { readd: Op[]; relink: Op[] } {
   const block = needBlock(draft, id)
   draft.checkFresh(id)
-  if (block.type === 'node') return removeNode(draft, block)
+  // On a board, what belongs to a block goes with it: the ink written on it, and the links others had to it.
+  const joined = 'page' in block && isEndless(draft.page(block.page)!) ? draft.belonging(id) : undefined
+  if (joined && (joined.ink.length > 0 || joined.links.length > 0)) return removeJoined(draft, block as FreeBlock, joined)
   const at = indexIn(draft, block)
+  if (block.type === 'frame') return removeFrame(draft, block, at)
   detach(draft, block, at)
   draft.dropBlock(id)
-  if (block.type !== 'frame') return { readd: [{ op: 'add', block, at }], relink: [] }
+  return { readd: [{ op: 'add', block, at }], relink: [] }
+}
 
+/** Remove a frame, which lies at index `at` of its page, and its children with it: as removeBlock. */
+function removeFrame(draft: Draft, block: Frame, at: number): { readd: Op[]; relink: Op[] } {
+  const { id } = block
+  detach(draft, block, at)
+  draft.dropBlock(id)
   const { next, ...frame } = block
   const readd: Op[] = [{ op: 'add', block: { ...frame, kids: [] }, at }]
   const relink: Op[] = []
@@ -173,43 +180,55 @@ function removeBlock(draft: Draft, id: Id): { readd: Op[]; relink: Op[] } {
 }
 
 /**
- * Remove a node of a board. What belongs to it goes with it: the ink written on it, and the links other nodes had
- * to it. `readd` puts the node and its ink back where they lay, front to back; `relink` gives the other nodes their
- * links again.
+ * Remove a step of a flowchart, or a card or a group of a canvas, with what belongs to it (asked of the draft, which
+ * keeps it, rather than looked for among all the note's blocks each time): the ink written on it, and the links others
+ * had to it. `readd` puts it and its ink back where they lay, front to back; `relink` gives the others their links
+ * again.
  */
-function removeNode(draft: Draft, node: NodeBlock): { readd: Op[]; relink: Op[] } {
-  const going: { block: Block; at: number }[] = [{ block: node, at: indexIn(draft, node) }]
-  const relink: Op[] = []
-  // Asked of the draft, which keeps them, rather than looked for among all the note's blocks for every node.
-  const { ink, links } = draft.belonging(node.id)
+function removeJoined(draft: Draft, block: FreeBlock, { ink, links }: { ink: Id[]; links: Id[] }): { readd: Op[]; relink: Op[] } {
+  const going: { block: Block; at: number }[] = [{ block, at: indexIn(draft, block) }]
+  const relink = unlink(draft, block.id, links)
   for (const id of ink) {
     // Ink changed since the edit was prepared stops the whole removal, as a frame's child does.
     draft.checkFresh(id)
     const block = needBlock(draft, id)
     going.push({ block, at: indexIn(draft, block) })
   }
-  for (const id of links) {
-    const other = needBlock(draft, id)
-    if (other.type !== 'node' || !other.to) continue
-    const kept = other.to.filter((link) => link.node !== node.id)
-    const { to, ...rest } = other
-    draft.putBlock(kept.length > 0 ? { ...rest, to: kept } : rest)
-    relink.push({ op: 'update', id, set: { to } })
-  }
   // From the end of the page's list, so that each index still holds as the ones after it go, and putting them back in
   // list order restores every index.
   going.sort((a, b) => b.at - a.at)
+  const readd: Op[] = []
   for (const { block, at } of going) {
-    detach(draft, block, at)
-    draft.dropBlock(block.id)
+    // A card with words in it takes them along, and its undo gives them back right after it.
+    const back = block.type === 'frame' ? removeFrame(draft, block, at) : undefined
+    if (!back) {
+      detach(draft, block, at)
+      draft.dropBlock(block.id)
+    }
+    readd.unshift(...(back?.readd ?? [{ op: 'add', block, at } as const]))
+    relink.push(...(back?.relink ?? []))
   }
-  return { readd: going.reverse().map(({ block, at }): Op => ({ op: 'add', block, at })), relink }
+  return { readd, relink }
+}
+
+/** Take the links to block `id` off the blocks they leave (`from`). Returns the operations that give them back. */
+function unlink(draft: Draft, id: Id, from: readonly Id[]): Op[] {
+  const back: Op[] = []
+  for (const each of from) {
+    const other = needBlock(draft, each)
+    if (!('to' in other) || !other.to) continue
+    const kept = other.to.filter((link) => link.node !== id)
+    const { to, ...rest } = other
+    draft.putBlock((kept.length > 0 ? { ...rest, to: kept } : rest) as Block)
+    back.push({ op: 'update', id: each, set: { to } })
+  }
+  return back
 }
 
 // ----- update ---------------------------------------------------------------
 
 const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
-  frame: ['next'],
+  frame: ['next', 'least'],
   text: ['role', 'indent', 'md', 'style', 'done'],
   math: ['tex', 'value'],
   image: ['asset', 'alt', 'caption'],
@@ -218,11 +237,14 @@ const BLOCK_FIELDS: Record<BlockType, readonly string[]> = {
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look', 'heights', 'left'],
   node: ['shape', 'md', 'color', 'name', 'to'],
   area: ['name'],
+  embed: ['note', 'asset', 'name'],
   break: ['paper', 'bg'],
 }
 /** What a picture has only in a text, and only on a page (version 10): it leaves them behind as it goes from one to the other. */
 const PICTURE_IN_TEXT = ['width', 'wrap']
 const PICTURE_ON_PAGE = ['behind', 'fixed']
+/** What everything placed on a canvas has, but ink: it leaves them behind in a text. A step has its own. */
+const ON_CANVAS = ['color', 'to']
 /** What may be fastened to words, placed on a note's long page. */
 const FASTENED: ReadonlySet<BlockType> = new Set(['frame', 'math', 'image', 'diagram', 'ink'])
 /**
@@ -320,7 +342,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
   const block = needBlock(draft, op.id)
   draft.checkFresh(block.id)
   const picture = block.type !== 'image' ? [] : 'page' in block ? PICTURE_ON_PAGE : PICTURE_IN_TEXT
-  const allowed = [...BLOCK_FIELDS[block.type], ...picture, ...('page' in block ? ['w', 'h', ...(FASTENED.has(block.type) ? ['tie'] : [])] : ['above'])]
+  const allowed = [...BLOCK_FIELDS[block.type], ...picture, ...('page' in block ? ['w', 'h', ...(FASTENED.has(block.type) ? ['tie'] : []), ...(isLinked(block, true) ? ON_CANVAS : [])] : ['above'])]
   checkFields(op.set, allowed, BLOCK_ELSEWHERE, `Block ${block.id} (${block.type})`)
   const set = { ...op.set }
   // `value` caches the result of `tex`, so a new tex clears it unless a value comes with it.
@@ -331,8 +353,8 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
   if (block.type === 'table' && block.heights !== undefined && Array.isArray(set.rows) && set.rows.length !== block.rows.length && !has(set, 'heights')) set.heights = heightsKept(block.heights, block.rows, set.rows) ?? null
   // A picture that stays in its place is fastened to nothing.
   if (block.type === 'image' && set.fixed === true && tieOf(block) !== undefined && !has(set, 'tie')) set.tie = null
-  // A node that points nowhere has no `to`: an empty list takes it away.
-  if (block.type === 'node' && Array.isArray(set.to) && set.to.length === 0) set.to = null
+  // What points nowhere has no `to`: an empty list takes it away.
+  if (Array.isArray(set.to) && set.to.length === 0) set.to = null
   const { next, undo } = patch(block, set)
   // An ink block can hold thousands of strokes, which update cannot change: skip re-checking each point.
   checkBlock(block.type === 'ink' ? { ...next, strokes: [] } : next)
@@ -340,9 +362,7 @@ function update(draft: Draft, op: OpOf<'update'>): Op[] {
   if (updated.type === 'frame' && updated.next !== undefined && has(set, 'next')) {
     checkContinuation(draft, updated.id, updated.next)
   }
-  if (updated.type === 'image' && !draft.asset(updated.asset)) {
-    fail('bad_ref', `Asset ${updated.asset} does not exist. Add it with an asset operation first.`)
-  }
+  checkAssetThere(draft, updated)
   draft.putBlock(updated)
   if (has(set, 'tie')) draft.fastened.add(block.id)
   for (const field of CONTENT_FIELDS) if (has(set, field) && set[field] !== null) draft.markEdited(block.id, field)
@@ -399,15 +419,17 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     }
     needFrame(draft, to.parent)
     // In a text it stays with its words by being among them.
-    const { rest, left } = 'page' in block ? without(retied(block, undefined), PICTURE_ON_PAGE) : { rest: block, left: undefined }
+    const { rest, left } = 'page' in block ? without(retied(block, undefined), [...PICTURE_ON_PAGE, ...ON_CANVAS]) : { rest: block, left: undefined }
     const moved = checkedPlace(placed(rest, { parent: to.parent }))
+    // A card put into another's words is a card no more: the arrows to it go, and the ink on it lies on nothing.
+    const freed = 'page' in block && isEndless(draft.page(block.page)!) ? letGoOf(draft, block.id) : []
     detach(draft, block, index)
     const frame = needFrame(draft, to.parent) // read again: detaching may have changed it
     // `to.at` counts in the list without the block, as it now stands.
     checkIndex(to.at, frame.kids.length, `Frame ${frame.id}`)
     draft.insert(frame.id, to.at, block.id)
     draft.putBlock(moved)
-    if (left) return [...back, { op: 'update', id: block.id, set: left }]
+    return [...back, ...(left ? [{ op: 'update', id: block.id, set: left } as const] : []), ...freed]
   } else {
     if (!shapes.free) {
       fail('wrong_type', `Block ${block.id} has type ${block.type}, which sits inside a frame. Move it with { parent, at }.`)
@@ -431,6 +453,18 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     draft.insert(page.id, at, block.id)
     draft.putBlock(moved)
     if (left) return [...back, { op: 'update', id: block.id, set: left }]
+  }
+  return back
+}
+
+/** Take the links to block `id`, and the ink on it, off it. Returns the operations that give them back. */
+function letGoOf(draft: Draft, id: Id): Op[] {
+  const { ink, links } = draft.belonging(id)
+  const back = unlink(draft, id, links)
+  for (const each of ink) {
+    const { on, ...rest } = needBlock(draft, each) as InkBlock
+    draft.putBlock(rest)
+    back.push({ op: 'update', id: each, set: { on } })
   }
   return back
 }
@@ -632,8 +666,8 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
   const old = draft.asset(op.hash)
   if (op.meta === null) {
     if (!old) missing('asset', op.hash)
-    const user = draft.doc.block.list().find((b) => b.type === 'image' && b.asset === op.hash)
-    if (user) fail('in_use', `Image ${user.id} still uses asset ${op.hash}. Remove that image or give it another asset first.`)
+    const user = draft.doc.block.list().find((b) => assetOf(b) === op.hash)
+    if (user) fail('in_use', `${user.type === 'image' ? 'Image' : 'Card'} ${user.id} still uses asset ${op.hash}. Remove it, or give it another asset, first.`)
     const video = draft.doc.media?.find((m) => m.kind === 'file' && m.asset === op.hash)
     if (video) fail('in_use', `Video ${video.id} still uses asset ${op.hash}. Remove that video from the note first.`)
     if (draft.doc.block.list().some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === op.hash))) fail('in_use', `A line written beside a program keeps asset ${op.hash} as its picture. Take the places off that line first.`)
@@ -649,12 +683,14 @@ function asset(draft: Draft, op: OpOf<'asset'>): Op[] {
 
 /**
  * The rules of a board and of a long page, on what a transaction changed, as it finally stands: a node and an area sit
- * on an endless page; a link names a node of the same page; ink written on a node names one of its page; a page break
- * sits on a long page, and room above a block is kept in a frame on one. (A node pointing to itself or to another twice
+ * on an endless page; a node on a flowchart, and a card of a canvas on a canvas; a link names a step, or on a canvas a
+ * card or a group, of the same page; ink written on a step or a card names one of its page; a page break
+ * sits on a long page, and room above a block is kept in a frame on one. (A block pointing to itself or to another twice
  * is refused by its shape.) A page made the note's long page is its only page, with no text on it running on into
  * another (`next`); a long page made a page again keeps no page break and no room above a block.
  */
 function checkBoard(draft: Draft): void {
+  const canvas = draft.doc.canvas === true
   for (const id of draft.changed) {
     const page = draft.page(id)
     if (page && !isEndless(page) && isLong(page) !== isLong(has(draft.base.page, id) ? draft.base.page[id] : undefined)) checkLong(draft, page)
@@ -665,15 +701,19 @@ function checkBoard(draft: Draft): void {
     } else if (block?.type === 'node') {
       const page = draft.page(block.page)
       if (!page || !isEndless(page)) fail('wrong_type', `Node ${id}: a node sits on a board's endless page, and page ${block.page} has a size. In a note of pages, a flowchart is a diagram.`)
-      for (const link of block.to ?? []) needNodeOn(draft, link.node, block.page, `Node ${id} points to ${link.node}`, 'A link joins two nodes of the board: use a node id.')
+      if (canvas) fail('wrong_type', `Node ${id}: this board is a canvas, which holds cards, not steps: a text box (a frame) with its words in it is one.`)
     } else if (block?.type === 'ink' && block.on !== undefined) {
-      needNodeOn(draft, block.on, block.page, `Ink ${id} is on ${block.on}`, 'Ink belongs to a node of its own page, or to none: set on to a node id, or to null.')
+      const target = needOn(draft, block.on, block.page, `Ink ${id} is on ${block.on}`, canvas ? "Ink belongs to a card of its own page, or to nothing: set on to a card's id, or to null." : INK_ON)
+      if (!holdsInk(target, canvas)) fail('bad_ref', `Ink ${id} is on ${block.on}, which has type ${target.type}${canvas ? ": ink belongs to a card, never to a group. Set on to a card's id, or to null." : `, not node. ${INK_ON}`}`, { got: block.on })
+    } else if (block?.type === 'embed' && !canvas) {
+      fail('wrong_type', `Card ${id}: a card that shows a note or a file sits on a canvas. In another note, a picture is an image, and a note is named by its title.`)
     } else if (block?.type === 'break') {
       if (!isLong(draft.page(block.page))) fail('wrong_type', `Break ${id}: a page break sits on a note's long page, where it starts a new page; page ${block.page} is a page already. Add a page instead.`)
     } else if (block && 'parent' in block && block.above !== undefined) {
       const frame = draft.block(block.parent)
       if (frame?.type !== 'frame' || !isLong(draft.page(frame.page))) fail('wrong_type', `Block ${id}: room above a block (above) is kept in a frame on a note's long page, where its pages are worked out. Take it off, or leave a blank line.`)
     }
+    if (block && 'page' in block) checkLinks(draft, block, canvas)
   }
 }
 
@@ -735,12 +775,36 @@ function checkLong(draft: Draft, page: SizedPage): void {
   }
 }
 
-/** The node `id` on `page`, or a refusal that starts with what named it. */
-function needNodeOn(draft: Draft, id: Id, page: Id, what: string, fix: string): void {
+const INK_ON = 'Ink belongs to a node of its own page, or to none: set on to a node id, or to null.'
+
+/** What a block has only on a canvas, and the links that leave it. */
+function checkLinks(draft: Draft, block: FreeBlock, canvas: boolean): void {
+  if (!canvas && isLinked(block, true)) {
+    const field = ['color', 'to', 'least'].find((name) => has(block, name))
+    if (field !== undefined) fail('bad_field', `Block ${block.id} (${block.type}): ${field} is for the cards and groups of a canvas. On a flowchart, links join steps (nodes); on a page, a text's colour is in its style.`, { got: field })
+  }
+  for (const link of linksOf(block)) {
+    const what = `${canvas ? 'Block' : 'Node'} ${block.id} points to ${link.node}`
+    const fix = canvas ? 'An arrow joins two cards or groups of the canvas: use the id of one.' : 'A link joins two nodes of the board: use a node id.'
+    const target = needOn(draft, link.node, block.page, what, fix)
+    if (!isLinked(target, canvas)) fail('bad_ref', `${what}, which has type ${target.type}${canvas ? '' : ', not node'}. ${fix}`, { got: link.node })
+    if (!canvas && (link.from ?? link.at ?? link.both ?? link.color) !== undefined) fail('bad_field', `Node ${block.id}: the sides a link joins (from, at), an arrow at both its ends (both) and its colour (color) are for a canvas. On a flowchart a link finds its own way.`)
+  }
+}
+
+/** A picture's or a card's kept file, which the note must have. */
+function checkAssetThere(draft: Draft, block: Block): void {
+  const hash = assetOf(block)
+  if (hash !== undefined && !draft.asset(hash)) fail('bad_ref', `${block.type === 'image' ? 'Image' : 'Card'} ${block.id}: asset ${hash} does not exist. Add it with an asset operation first.`)
+}
+
+/** The block `id` on `page`, or a refusal that starts with what named it. */
+function needOn(draft: Draft, id: Id, page: Id, what: string, fix: string): FreeBlock {
   const target = draft.block(id)
   if (!target) fail('unknown_id', `${what}, which does not exist. ${fix}`, { got: id })
-  if (target.type !== 'node') fail('bad_ref', `${what}, which has type ${target.type}, not node. ${fix}`, { got: id })
+  if (!('page' in target)) fail('bad_ref', `${what}, which has type ${target.type}${draft.doc.canvas ? '' : ', not node'}, and sits in a frame. ${fix}`, { got: id })
   if (target.page !== page) fail('bad_ref', `${what}, which is on another page. ${fix}`, { got: id })
+  return target
 }
 
 /** The note's videos and their marks: ids unique and new to the document, a file's asset there, a mark on a video and a page that exist. */

@@ -105,6 +105,7 @@ const Envelope = z.strictObject({
   page: z.record(Id, z.unknown()),
   block: z.record(Id, z.unknown()),
   asset: z.record(Hash, z.unknown()),
+  canvas: z.literal(true).optional(),
   ...DocFields.shape,
 })
 

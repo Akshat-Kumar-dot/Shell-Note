@@ -3,7 +3,8 @@
 // images as files beside the .md. Coloured words lose their colour: plain
 // Markdown has none.
 // Ink becomes an image in phase 6; until then only its transcription is kept.
-// A board's flowchart is a fenced mermaid block too, written from its nodes: Markdown readers draw it.
+// A board's flowchart is a fenced mermaid block too, written from its nodes: Markdown readers draw it. A canvas is its
+// cards in reading order, each group's name a heading over what it holds.
 import { exportMarkdown, serializeInline } from '../markdown/inline.js'
 import { pipeTable } from '../markdown/table.js'
 import { flowOf } from '../board/layout.js'
@@ -28,6 +29,7 @@ const EXTENSION: Record<string, string> = {
   'image/gif': 'gif',
   'image/webp': 'webp',
   'image/svg+xml': 'svg',
+  'application/pdf': 'pdf',
 }
 
 export function toMarkdown(doc: Doc, options: MarkdownOptions = {}): MarkdownExport {
@@ -65,6 +67,20 @@ export function toMarkdown(doc: Doc, options: MarkdownOptions = {}): MarkdownExp
           chunks.push({ text: `*Handwriting:* ${serializeInline([{ t: 'text', v: block.text.trim() }])}`, run })
         }
         break
+      case 'area':
+        if (doc.canvas && block.name.trim() !== '') chunks.push({ text: heading(2, escapeLineStart(serializeInline([{ t: 'text', v: block.name }]))), run: 0 })
+        break
+      case 'embed': {
+        const name = serializeInline([{ t: 'text', v: block.name.trim() }])
+        if (block.asset === undefined) {
+          if (name !== '') chunks.push({ text: `*Note:* ${name}`, run })
+          break
+        }
+        const path = `assets/${block.asset}.${EXTENSION[doc.asset[block.asset]?.mime ?? ''] ?? 'bin'}`
+        files[path] = block.asset
+        chunks.push({ text: `[${escapeAlt(block.name.trim() || 'file')}](${path})`, run })
+        break
+      }
       case 'node': {
         const chart = chartAt(block.id)
         if (chart) chunks.push({ text: fenced('mermaid', writeFlowchart(chart, flowOf(chart))), run })

@@ -4,7 +4,7 @@
 // control reaches them, as an op line does now. Adding a video file, recording
 // the note and cropping stay the person's: a file picked, a screen chosen, a
 // box dragged.
-import { idTaken, newId, type Clip, type Media, type Op } from '@shellnote/core'
+import { assetOf, idTaken, newId, type Clip, type Media, type Op } from '@shellnote/core'
 import { putInside, setFull, setInside, setSideOpen, workspace as layout } from '../layout/state.js'
 import { showSideTab, videoTab } from '../layout/sideTab.js'
 import { dock, float, type PanelId, type Rect } from '../layout/tree.js'
@@ -196,7 +196,7 @@ export function defineVideo(commands: Commands): void {
     if (store.doc.clips) set.clips = store.doc.clips.filter((c) => c.media !== item.id)
     const ops: Op[] = [{ op: 'update', id: store.doc.id, set }]
     if (item.kind === 'file') {
-      const stillUsed = left.some((m) => m.kind === 'file' && m.asset === item.asset) || store.doc.block.list().some((b) => b.type === 'image' && b.asset === item.asset)
+      const stillUsed = left.some((m) => m.kind === 'file' && m.asset === item.asset) || store.doc.block.list().some((b) => assetOf(b) === item.asset)
       if (!stillUsed) ops.push({ op: 'asset', hash: item.asset, meta: null })
     }
     store.apply(ops, { origin: origin(by) })

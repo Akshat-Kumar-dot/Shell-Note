@@ -7,7 +7,7 @@
 import type { Blocks } from './blocks.js'
 import { Squares } from './board/squares.js'
 import { overlaps, type Box } from './ink/geometry.js'
-import { tieOf, type Asset, type Block, type Clip, type Doc, type Hash, type Id, type Media, type NoteKind, type NoteView, type Page, type PenOverrides, type ProgramSource } from './schema/doc.js'
+import { linksOf, tieOf, type Asset, type Block, type Clip, type Doc, type Hash, type Id, type Media, type NoteKind, type NoteView, type Page, type PenOverrides, type ProgramSource } from './schema/doc.js'
 import { has } from './util.js'
 import type { ContentField } from './validate/content.js'
 import { ValidationError } from './validate/errors.js'
@@ -32,9 +32,9 @@ export function inkOn(blocks: Blocks, node: Id): Id[] {
   return [...(pointersOf(blocks).ink.get(node) ?? [])]
 }
 
-/** The nodes that link to node `node`, through what points to what. In no particular order. */
+/** The blocks that link to block `node`, through what points to what. In no particular order. */
 export function linkingTo(blocks: Blocks, node: Id): Id[] {
-  if (blocks.changing) return blocks.filter((block) => block.type === 'node' && (block.to ?? []).some((link) => link.node === node)).map((block) => block.id)
+  if (blocks.changing) return blocks.filter((block) => linksOf(block).some((link) => link.node === node)).map((block) => block.id)
   return [...(pointersOf(blocks).links.get(node) ?? [])]
 }
 
@@ -370,9 +370,9 @@ function moved(map: Map<Id, Set<Id>>, id: Id, was: Id | undefined, is: Id | unde
   if (is !== undefined) entry(map, is).add(id)
 }
 
-/** The nodes a block links to: a node's links, and none for any other block. */
+/** The blocks a block links to. */
 function linked(block: Block | undefined): readonly Id[] {
-  return block?.type === 'node' && block.to ? block.to.map((link) => link.node) : []
+  return linksOf(block).map((link) => link.node)
 }
 
 function entry(map: Map<Id, Set<Id>>, key: Id): Set<Id> {

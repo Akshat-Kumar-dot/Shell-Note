@@ -3,7 +3,7 @@
 // one operation at a time; this checks a document read from outside (a file,
 // another program) and backs the property tests.
 import { Blocks } from '../blocks.js'
-import { isEndless, isLong, tieOf, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
+import { assetOf, holdsInk, isEndless, isLinked, isLong, linksOf, tieOf, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
 import { tieProblem } from '../tie/check.js'
 import { has } from '../util.js'
 
@@ -79,27 +79,37 @@ export function structureProblems(note: Doc | PlainDoc): string[] {
       const n = listedKid.get(block.id) ?? 0
       if (n !== 1) problem(`block ${block.id} is listed ${n} times in its frame's kids`)
     }
-    if (block.type === 'image' && !has(doc.asset, block.asset)) {
-      problem(`image ${block.id} uses asset ${block.asset}, which does not exist`)
-    }
+    const asset = assetOf(block)
+    if (asset !== undefined && !has(doc.asset, asset)) problem(`${block.type} ${block.id} uses asset ${asset}, which does not exist`)
   }
 
-  // A board (version 6) is one endless page, and only a board has one. Its nodes sit on it; a link joins two nodes of
-  // the page; ink written on a node names one of its page.
+  // A board (version 6) is one endless page, and only a board has one. A flowchart's nodes sit on it; a link joins two
+  // nodes of the page; ink written on a node names one of its page. A canvas (version 11) is a board of cards and
+  // groups, with no nodes: they are what its links join, and a card is what ink is written on.
   const endless = doc.pages.filter((id) => has(doc.page, id) && isEndless(doc.page[id]!))
   if (doc.kind === 'board' && (doc.pages.length !== 1 || endless.length !== 1)) problem('a board has one page, and it is endless')
   if (doc.kind !== 'board' && endless.length > 0) problem(`page ${endless[0]} is endless, and the note is not a board`)
-  const nodeOn = (id: string, page: string): boolean => {
+  const canvas = doc.canvas === true
+  if (canvas && doc.kind !== 'board') problem('the note says it is a canvas, and it is not a board')
+  const on = (id: string, page: string): Block | undefined => {
     const target = doc.block.has(id) ? doc.block.get(id) : undefined
-    return target?.type === 'node' && target.page === page
+    return target && 'page' in target && target.page === page ? target : undefined
   }
+  const [step, card] = canvas ? ['a card or a group', 'a card'] : ['a node', 'a node']
   for (const block of doc.block.list()) {
+    if (!('page' in block)) continue
     if (block.type === 'node') {
       const page = has(doc.page, block.page) ? doc.page[block.page] : undefined
       if (page && !isEndless(page)) problem(`node ${block.id} is on page ${block.page}, which is not a board's endless page`)
-      for (const link of block.to ?? []) if (!nodeOn(link.node, block.page)) problem(`node ${block.id} points to ${link.node}, which is not a node of its page`)
-    } else if (block.type === 'ink' && block.on !== undefined && !nodeOn(block.on, block.page)) {
-      problem(`ink ${block.id} is on ${block.on}, which is not a node of its page`)
+      if (canvas) problem(`node ${block.id} is on a canvas, which holds cards`)
+    } else if (!canvas && (block.type === 'embed' || (isLinked(block, true) && ['color', 'to', 'least'].some((field) => has(block, field))))) {
+      problem(`${block.type} ${block.id} is a canvas's card, and the note is not a canvas`)
+    } else if (block.type === 'ink' && block.on !== undefined && !holdsInk(on(block.on, block.page), canvas)) {
+      problem(`ink ${block.id} is on ${block.on}, which is not ${card} of its page`)
+    }
+    for (const link of linksOf(block)) {
+      if (!isLinked(on(link.node, block.page), canvas)) problem(`${block.type} ${block.id} points to ${link.node}, which is not ${step} of its page`)
+      if (!canvas && (link.from ?? link.at ?? link.both ?? link.color) !== undefined) problem(`${block.type} ${block.id} has a link drawn as a canvas's, and the note is not a canvas`)
     }
   }
 

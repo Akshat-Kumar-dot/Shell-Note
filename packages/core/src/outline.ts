@@ -50,30 +50,33 @@ export function outline(doc: Doc, options: OutlineOptions = {}): string {
       lines.push(`${'  '.repeat(item.level - 1)}${frame.id} frame, from page ${doc.pages.indexOf(frame.page) + 1}`)
     }
     const span = block.type === 'frame' ? pagesSpan(doc, block) : undefined
-    lines.push(`${line(item, words)}${span ? `, runs on to page ${span[1]}` : ''}`)
+    lines.push(`${line(item, words, doc.canvas)}${span ? `, runs on to page ${span[1]}` : ''}`)
   }
   return lines.join('\n')
 }
 
 /** One outline line for a block. */
-export function line(item: Item, words = 12): string {
+export function line(item: Item, words = 12, canvas?: true): string {
   const tied = tieSaid(item.block)
-  return `${'  '.repeat(item.level)}${item.block.id} ${describe(item.block, words)}${tied === undefined ? '' : ` ${tied}`}`
+  return `${'  '.repeat(item.level)}${item.block.id} ${describe(item.block, words, canvas)}${tied === undefined ? '' : ` ${tied}`}`
 }
 
-function describe(block: Block, words: number): string {
+function describe(block: Block, words: number, canvas?: true): string {
   switch (block.type) {
-    // What prints as one page, and how big it is: 120 × 80 mm.
+    // What prints as one page, and how big it is: 120 × 80 mm. On a canvas, a group of cards.
     case 'area':
-      return `area "${preview(block.name, words)}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm`
+      return canvas ? `group "${preview(block.name, words)}"${waysOut(block)}` : `area "${preview(block.name, words)}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm`
+    // A card that shows a note, or a file kept with this one.
+    case 'embed':
+      return `${block.note === undefined ? 'file' : 'note'} "${preview(block.name, words)}"${waysOut(block)}`
     // A new page starts here: on other paper, its size and style.
     case 'break':
       return `page break${block.paper ? ` ${Math.round(block.paper.w / 100)} × ${Math.round(block.paper.h / 100)} mm` : ''}${block.bg ? ` ${block.bg}` : ''}`
     case 'frame': {
-      const parts = ['frame']
+      const parts = [canvas ? 'card' : 'frame']
       if (block.kids.length === 0) parts.push('(empty)')
       if (block.next !== undefined) parts.push(`continues in ${block.next}`)
-      return parts.join(' ')
+      return `${parts.join(' ')}${waysOut(block)}`
     }
     case 'text': {
       const role = block.indent > 0 ? `${block.role}+${block.indent}` : block.role
@@ -81,11 +84,11 @@ function describe(block: Block, words: number): string {
       return `${role}${tick} ${preview(plainText(parseInline(block.md)), words) || '(empty)'}`
     }
     case 'math':
-      return `math ${preview(block.tex, words) || '(empty)'}${block.value === undefined ? '' : ` = ${block.value}`}`
+      return `math ${preview(block.tex, words) || '(empty)'}${block.value === undefined ? '' : ` = ${block.value}`}${waysOut(block)}`
     case 'image':
-      return `image ${preview(block.alt ?? '', words) || '(no description)'}`
+      return `image ${preview(block.alt ?? '', words) || '(no description)'}${waysOut(block)}`
     case 'diagram':
-      return `diagram ${preview(block.src, words) || '(empty)'}`
+      return `diagram ${preview(block.src, words) || '(empty)'}${waysOut(block)}`
     case 'ink': {
       const n = block.strokes.length
       return `ink ${block.text === undefined ? `(${n} stroke${n === 1 ? '' : 's'})` : `"${preview(block.text, words)}"`}${block.on === undefined ? '' : ` on ${block.on}`}`

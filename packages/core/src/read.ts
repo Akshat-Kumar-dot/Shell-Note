@@ -29,16 +29,18 @@ export function blockContent(block: Block): string {
       return block.text ?? ''
     case 'node':
       return block.md
-    // A frame, an area and a page break hold no words of their own: an area's name is said on its line.
+    // A frame, an area, a card of a note or a file, and a page break hold no words of their own: a name is said on its line.
     case 'frame':
     case 'area':
+    case 'embed':
     case 'break':
       return ''
   }
 }
 
 /** What a block is, on one line after its id: its kind, and what its content does not say. */
-function about(block: Block): string {
+function about(block: Block, canvas?: true): string {
+  const color = 'color' in block && block.color !== undefined ? ` color=${block.color}` : ''
   switch (block.type) {
     case 'text': {
       const role = block.indent > 0 ? `${block.role}+${block.indent}` : block.role
@@ -47,23 +49,25 @@ function about(block: Block): string {
       return `${role}${tick}${style.join('')}`
     }
     case 'math':
-      return `math${block.value === undefined ? '' : ` = ${block.value}`}`
+      return `math${block.value === undefined ? '' : ` = ${block.value}`}${color}${waysOut(block)}`
     case 'diagram':
-      return 'diagram'
+      return `diagram${color}${waysOut(block)}`
     case 'table':
       return `table ${block.rows.length}x${block.rows[0]?.length ?? 0}${block.caption === undefined ? '' : ` caption: ${block.caption}`}`
     case 'image':
-      return `image${block.alt === undefined ? ' (no description)' : ''}${block.caption === undefined ? '' : ` caption: ${block.caption}`}`
+      return `image${block.alt === undefined ? ' (no description)' : ''}${block.caption === undefined ? '' : ` caption: ${block.caption}`}${color}${waysOut(block)}`
     case 'ink': {
       const n = block.strokes.length
       return `ink ${n} stroke${n === 1 ? '' : 's'}${block.text === undefined ? ' (not read)' : ''}${block.on === undefined ? '' : ` on ${block.on}`}`
     }
     case 'node':
-      return `${block.shape}${block.color === undefined ? '' : ` color=${block.color}`}${waysOut(block)}`
+      return `${block.shape}${color}${waysOut(block)}`
     case 'frame':
-      return `frame${block.kids.length === 0 ? ' (empty)' : ` holding ${block.kids.join(', ')}`}${block.next === undefined ? '' : `, continues in ${block.next}`}`
+      return `${canvas ? 'card' : 'frame'}${color}${block.kids.length === 0 ? ' (empty)' : ` holding ${block.kids.join(', ')}`}${block.next === undefined ? '' : `, continues in ${block.next}`}${waysOut(block)}`
+    case 'embed':
+      return `${block.note === undefined ? 'file' : 'note'} "${block.name}"${color}${waysOut(block)}`
     case 'area':
-      return `area "${block.name}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm, printing as one page`
+      return canvas ? `group "${block.name}"${color}${waysOut(block)}` : `area "${block.name}" ${Math.round(block.w / 100)} × ${Math.round(block.h / 100)} mm, printing as one page`
     case 'break':
       return `page break, a new page from here${block.paper ? ` on ${Math.round(block.paper.w / 100)} × ${Math.round(block.paper.h / 100)} mm paper` : ''}${block.bg ? `, ${block.bg}` : ''}`
   }
@@ -88,7 +92,7 @@ export function readBlocks(doc: Doc, ids: readonly Id[]): string {
       const content = blockContent(block)
       const tied = tieSaid(block, true)
       const span = block.type === 'frame' ? pagesSpan(doc, block) : undefined
-      const first = `${block.id} ${about(block)}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${tied === undefined ? '' : `, ${tied}`}`
+      const first = `${block.id} ${about(block, doc.canvas)}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${tied === undefined ? '' : `, ${tied}`}`
       return content === '' ? first : `${first}\n${content}`
     })
     .join('\n\n')

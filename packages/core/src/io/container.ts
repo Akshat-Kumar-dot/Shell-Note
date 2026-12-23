@@ -10,7 +10,7 @@
 // rewrites the pages that changed. Files are written in a fixed key order, so
 // the same document always gives the same bytes.
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
-import { Asset, Id, MAX_BLOCKS, Page, PenOverrides, writtenVersion, type Block, type Doc } from '../schema/doc.js'
+import { assetOf, Asset, Id, MAX_BLOCKS, Page, PenOverrides, writtenVersion, type Block, type Doc } from '../schema/doc.js'
 import { has, isRecord } from '../util.js'
 import { parseDoc } from '../validate/doc.js'
 import { lineageText, readLineage, type Lineage } from '../sync/lineage.js'
@@ -30,6 +30,7 @@ export function toFiles(doc: Doc): Record<string, string> {
     `"title": ${JSON.stringify(doc.title)}`,
     // A note's kind, view and cover (version 5), only when it has them, so an older note's bytes do not change.
     ...(doc.kind ? [`"kind": ${JSON.stringify(doc.kind)}`] : []),
+    ...(doc.canvas ? ['"canvas": true'] : []),
     ...(doc.view ? [`"view": ${JSON.stringify(doc.view)}`] : []),
     ...(doc.cover ? [`"cover": ${JSON.stringify(doc.cover)}`] : []),
     `"rev": ${doc.rev}`,
@@ -105,7 +106,7 @@ export function pack(doc: Doc, assets: Readonly<Record<string, Uint8Array>> = {}
     const bytes = has(assets, hash) ? assets[hash] : undefined
     // Images and videos are compressed already, so they are stored as they are.
     if (bytes) zip[`assets/${hash}`] = [bytes, { level: 0 }]
-    else if (doc.block.list().some((b) => b.type === 'image' && b.asset === hash) || doc.media?.some((m) => m.kind === 'file' && m.asset === hash) || doc.block.list().some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === hash))) {
+    else if (doc.block.list().some((b) => assetOf(b) === hash) || doc.media?.some((m) => m.kind === 'file' && m.asset === hash) || doc.block.list().some((b) => b.type === 'ink' && b.strokes.some((stroke) => stroke.pm?.pic === hash))) {
       throw new ValidationError('bad_doc', `Asset ${hash} has no bytes to save. Load it before saving.`)
     }
   }

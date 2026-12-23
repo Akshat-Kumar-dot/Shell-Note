@@ -1,7 +1,7 @@
 // The words of a note, for the library's search of the words inside notes: its title and what its blocks say, in
 // lower case, at most 200,000 characters. Kept on the device beside the library, and made again as a note is saved.
 // And its first words, as the library's list shows them under its name.
-import { parseInline, plainText, readingOrder, type Block, type Doc } from '@shellnote/core'
+import { linksOf, parseInline, plainText, readingOrder, type Block, type Doc } from '@shellnote/core'
 
 /** The most of a note's words kept for the search. */
 export const MOST_WORDS = 200_000
@@ -16,7 +16,7 @@ export function noteSnip(doc: Doc): string {
   let snip = ''
   // Read only as far as the first words go: a big board's every flowchart is not put in order for 140 letters.
   for (const { block } of readingOrder(doc)) {
-    const said = block.type === 'text' || block.type === 'node' ? words(block.md) : block.type === 'ink' ? (block.text ?? '') : block.type === 'table' ? block.rows.flat().map(words).join(' ') : ''
+    const said = block.type === 'text' || block.type === 'node' ? words(block.md) : block.type === 'ink' ? (block.text ?? '') : block.type === 'table' ? block.rows.flat().map(words).join(' ') : block.type === 'embed' ? block.name : ''
     if (said.trim() === '') continue
     snip = `${snip} ${said}`.replace(/\s+/gu, ' ').trim()
     if (snip.length >= SNIP_LENGTH) break
@@ -31,18 +31,24 @@ export function noteSnip(doc: Doc): string {
  */
 const kept = (text: string): string => text.toLowerCase().replace(/[ \t]+/gu, ' ')
 
-/** The pieces a block gives the search: none, or one or more. */
+/** The pieces a block gives the search: none, or one or more; and the words on its links (yes, no). */
 function piecesOf(block: Block): string[] {
+  const said = linksOf(block).flatMap((link) => (link.label === undefined ? [] : [link.label]))
+  if (said.length === 0) return wordsIn(block)
+  // A step's are on its own line, a card's on theirs: a card's words are its paragraphs'.
+  return block.type === 'node' ? [[words(block.md), ...said].join(' ')] : [...wordsIn(block), said.join(' ')]
+}
+
+function wordsIn(block: Block): string[] {
   if (block.type === 'text') return [words(block.md)]
   if (block.type === 'table') return [...block.rows.map((row) => row.map(words).join(' ')), ...(block.caption ? [words(block.caption)] : [])]
   if (block.type === 'image') return [...(block.alt ? [block.alt] : []), ...(block.caption ? [words(block.caption)] : [])]
   if (block.type === 'ink') return block.text ? [block.text] : []
   if (block.type === 'math') return [block.tex]
   if (block.type === 'diagram') return [block.src]
-  // A board's step: its words, and the words on its links (yes, no).
-  if (block.type === 'node') return [[words(block.md), ...(block.to ?? []).flatMap((link) => (link.label === undefined ? [] : [link.label]))].join(' ')]
-  // A board's area: its name ("Week 1").
-  if (block.type === 'area') return [block.name]
+  if (block.type === 'node') return [words(block.md)]
+  // A board's area ("Week 1"), a canvas's group, and a card that shows a note or a file: the name.
+  if (block.type === 'area' || block.type === 'embed') return [block.name]
   return []
 }
 

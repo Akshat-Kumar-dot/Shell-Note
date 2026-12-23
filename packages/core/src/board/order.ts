@@ -5,7 +5,8 @@
 // second. A way back, which closes a loop, is not counted, so a loop never stops the reading. Ink written on a node is
 // read right after the node. The flowcharts and the loose things on the board (boxes of text, pictures, ink on no
 // node) come top to bottom, then left to right, each flowchart where its highest node is.
-import { isEndless, type Block, type Doc, type FreeBlock, type Id, type NodeBlock, type Page } from '../schema/doc.js'
+import { isEndless, linksOf, type Block, type Doc, type FreeBlock, type Id, type LinkedBlock, type NodeBlock, type Page } from '../schema/doc.js'
+import { canvasOrder } from './canvas.js'
 
 /** One thing read as a whole: a flowchart, its nodes in order; or one loose block. */
 type Unit = { chart: NodeBlock[] } | { loose: FreeBlock }
@@ -14,7 +15,7 @@ type Unit = { chart: NodeBlock[] } | { loose: FreeBlock }
 export const byPlace = (stack: { get(id: Id): number | undefined }) => (a: FreeBlock, b: FreeBlock): number => a.y - b.y || a.x - b.x || (stack.get(a.id) ?? 0) - (stack.get(b.id) ?? 0)
 
 /** The flowcharts of a page: its nodes joined by links, either way, directly or not; each in the order of `byPlace`. */
-export function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: FreeBlock) => number): NodeBlock[][] {
+export function chartsOf<T extends LinkedBlock>(nodes: readonly T[], order: (a: FreeBlock, b: FreeBlock) => number): T[][] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const root = new Map(nodes.map((node) => [node.id, node.id]))
   const find = (id: Id): Id => {
@@ -28,8 +29,8 @@ export function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: F
     }
     return at
   }
-  for (const node of nodes) for (const link of node.to ?? []) if (byId.has(link.node)) root.set(find(link.node), find(node.id))
-  const charts = new Map<Id, NodeBlock[]>()
+  for (const node of nodes) for (const link of linksOf(node)) if (byId.has(link.node)) root.set(find(link.node), find(node.id))
+  const charts = new Map<Id, T[]>()
   for (const node of [...nodes].sort(order)) {
     const key = find(node.id)
     const chart = charts.get(key)
@@ -40,9 +41,9 @@ export function chartsOf(nodes: readonly NodeBlock[], order: (a: FreeBlock, b: F
 }
 
 /** One flowchart's nodes in the order it runs. `nodes` are in the order of `byPlace`, which decides between equals. */
-export function alongLinks(nodes: readonly NodeBlock[]): NodeBlock[] {
+export function alongLinks<T extends LinkedBlock>(nodes: readonly T[]): T[] {
   const at = new Map(nodes.map((node, i) => [node.id, i]))
-  const next = nodes.map((node) => (node.to ?? []).flatMap((link) => (at.has(link.node) ? [at.get(link.node)!] : [])))
+  const next = nodes.map((node) => linksOf(node).flatMap((link) => (at.has(link.node) ? [at.get(link.node)!] : [])))
   const incoming = new Array<number>(nodes.length).fill(0)
   for (const ways of next) for (const to of ways) incoming[to]!++
 
@@ -75,7 +76,7 @@ export function alongLinks(nodes: readonly NodeBlock[]): NodeBlock[] {
   for (const ways of forward) for (const to of ways) waiting[to]!++
   const ready: number[] = []
   for (let i = nodes.length - 1; i >= 0; i--) if (waiting[i] === 0) ready.push(i)
-  const out: NodeBlock[] = []
+  const out: T[] = []
   while (ready.length > 0) {
     const node = ready.pop()!
     out.push(nodes[node]!)
@@ -101,8 +102,9 @@ function unitsOf(doc: Doc, page: Page): Unit[] {
   return units.sort((a, b) => order(a.first, b.first)).map(({ unit }) => unit)
 }
 
-/** The blocks lying on a board's page, in reading order: each flowchart along its links, ink after its node. */
+/** The blocks lying on a board's page, in reading order: each flowchart along its links, ink after its node; a canvas as canvas.ts reads it. */
 export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
+  if (doc.canvas) return canvasOrder(doc, page)
   const inkOn = new Map<Id, FreeBlock[]>()
   for (const id of page.free) {
     const block: Block | undefined = doc.block.get(id)
@@ -121,6 +123,10 @@ export function boardOrder(doc: Doc, page: Page): FreeBlock[] {
  * the blocks highest first, each that starts something not yet read starts the next of them.
  */
 export function* boardReading(doc: Doc, page: Page): Generator<FreeBlock> {
+  if (doc.canvas) {
+    yield* canvasOrder(doc, page)
+    return
+  }
   let stack: Map<Id, number> | undefined
   const order = byPlace({ get: (id) => (stack ??= new Map(page.free.map((one, i) => [one, i]))).get(id) })
   const blocks = page.free.map((id) => doc.block.get(id)).filter((block): block is FreeBlock => block !== undefined && 'page' in block)

@@ -1,0 +1,28 @@
+{
+  "v": 11,
+  "id": "plan",
+  "title": "Trip plan",
+  "kind": "board",
+  "canvas": true,
+  "rev": 9,
+  "pages": ["p1"],
+  "page": {
+    "p1": { "id": "p1", "endless": true, "bg": "dots", "free": ["g1", "f1", "f2", "i1", "e1", "e2", "m1", "k1", "k2"] }
+  },
+  "block": {
+    "g1": { "id": "g1", "r": 1, "type": "area", "page": "p1", "x": -500, "y": -1500, "w": 16000, "h": 9000, "name": "Before we go", "color": "green", "to": [{ "node": "f2", "from": "right", "at": "left" }] },
+    "f1": { "id": "f1", "r": 2, "type": "frame", "page": "p1", "x": 0, "y": 0, "w": 6500, "h": 2400, "kids": ["t1", "t2"], "least": 2000, "color": "red", "to": [{ "node": "i1", "label": "looks like", "from": "right", "at": "left" }, { "node": "e1", "path": "straight", "line": "dotted", "both": true, "color": "#3a7be0" }] },
+    "t1": { "id": "t1", "r": 2, "type": "text", "parent": "f1", "role": "h2", "indent": 0, "md": "Pack" },
+    "t2": { "id": "t2", "r": 2, "type": "text", "parent": "f1", "role": "todo", "indent": 0, "md": "Passport and *tickets*", "done": true },
+    "f2": { "id": "f2", "r": 3, "type": "frame", "page": "p1", "x": 24000, "y": 0, "w": 6500, "h": 2000, "kids": ["t3"], "least": 2000 },
+    "t3": { "id": "t3", "r": 3, "type": "text", "parent": "f2", "role": "p", "indent": 0, "md": "Leave at six" },
+    "i1": { "id": "i1", "r": 4, "type": "image", "page": "p1", "x": 9000, "y": 0, "w": 5000, "h": 4000, "asset": "aa11", "alt": "A mountain lake" },
+    "e1": { "id": "e1", "r": 5, "type": "embed", "page": "p1", "x": 0, "y": 5000, "w": 6500, "h": 2300, "note": "ph1", "name": "Hotel notes" },
+    "e2": { "id": "e2", "r": 6, "type": "embed", "page": "p1", "x": 24000, "y": 5000, "w": 9000, "h": 12000, "asset": "bb22", "name": "tickets.pdf", "color": "orange", "to": [{ "node": "f2", "head": "none" }] },
+    "m1": { "id": "m1", "r": 7, "type": "math", "page": "p1", "x": 24000, "y": 20000, "w": 5000, "h": 1500, "tex": "2 \\times 48 = 96", "color": "purple" },
+    "k1": { "id": "k1", "r": 8, "type": "ink", "page": "p1", "x": 24500, "y": 300, "w": 1500, "h": 800, "on": "f2", "strokes": [{ "pts": [0, 0, 128, 1500, 800, 140], "color": "red", "width": "m" }] },
+    "k2": { "id": "k2", "r": 9, "type": "ink", "page": "p1", "x": 40000, "y": 300, "w": 1500, "h": 800, "strokes": [{ "pts": [0, 0, 128, 1500, 800, 140], "color": "ink", "width": "m" }], "text": "do not forget" }
+  },
+  "asset": { "aa11": { "mime": "image/png", "w": 800, "h": 640, "bytes": 51200 }, "bb22": { "mime": "application/pdf", "bytes": 20480 } },
+  "rules": []
+}

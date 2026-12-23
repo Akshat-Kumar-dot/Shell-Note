@@ -8,8 +8,8 @@
 //   beside:  out of the side that faces the other, into the side that faces back
 // In right angles unless the link says straight (port to port) or curved (a curve between the same two ports).
 import type { Box } from '../ink/geometry.js'
-import type { NodeShape } from '../schema/doc.js'
-import { portOf, type Side } from './geometry.js'
+import type { NodeShape, Side } from '../schema/doc.js'
+import { portOf } from './geometry.js'
 import type { Flow } from './mermaid.js'
 
 export interface Point {
@@ -75,6 +75,17 @@ export function alongOf(flow: Flow): (box: Box) => [number, number] {
     const [start, size] = upright ? [box.y, box.h] : [box.x, box.w]
     return sign === 1 ? [start, start + size] : [-(start + size), -start]
   }
+}
+
+/** One curve between two points of two sides, leaving each at a right angle to its side. */
+export function curveBetween(start: Point, out: Side, end: Point, into: Side): Route {
+  const reach = Math.max(600, (Math.abs(end.x - start.x) + Math.abs(end.y - start.y)) / 2)
+  const pull = (point: Point, side: Side): Point =>
+    round(side === 'top' ? { x: point.x, y: point.y - reach } : side === 'bottom' ? { x: point.x, y: point.y + reach } : side === 'left' ? { x: point.x - reach, y: point.y } : { x: point.x + reach, y: point.y })
+  const [c1, c2] = [pull(start, out), pull(end, into)]
+  // The curve's own middle (at half its way).
+  const label = round({ x: (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8, y: (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8 })
+  return { kind: 'curved', points: [start, c1, c2, end], from: out, to: into, label }
 }
 
 /**
@@ -145,15 +156,6 @@ export function routeLink(from: { shape: NodeShape; box: Box }, to: { shape: Nod
   const [start, end] = [corners[0]!, corners.at(-1)!]
 
   if (path === 'straight') return { kind: 'straight', points: [start, end], from: out, to: into, label: halfway([start, end]) }
-  if (path === 'curved') {
-    // One curve between the same two ports, leaving each at a right angle to its side.
-    const reach = Math.max(600, (Math.abs(end.x - start.x) + Math.abs(end.y - start.y)) / 2)
-    const pull = (point: Point, side: Side): Point =>
-      round(side === 'top' ? { x: point.x, y: point.y - reach } : side === 'bottom' ? { x: point.x, y: point.y + reach } : side === 'left' ? { x: point.x - reach, y: point.y } : { x: point.x + reach, y: point.y })
-    const [c1, c2] = [pull(start, out), pull(end, into)]
-    // The curve's own middle (at half its way).
-    const label = round({ x: (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8, y: (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8 })
-    return { kind: 'curved', points: [start, c1, c2, end], from: out, to: into, label }
-  }
+  if (path === 'curved') return curveBetween(start, out, end, into)
   return { kind: 'angled', points: corners, from: out, to: into, label: halfway(corners) }
 }

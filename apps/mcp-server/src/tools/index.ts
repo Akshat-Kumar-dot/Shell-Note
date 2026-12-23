@@ -139,7 +139,7 @@ const editNote = define({
     const lines = [
       `rev ${kept.doc.rev}`,
       ...(changed.length > 0 ? [`changed: ${changed.join(', ')}`] : []),
-      ...added.map((id) => `added: ${id} ${oneLine(blockLine(now.block.get(id)!, 80), 100)}`),
+      ...added.map((id) => `added: ${id} ${oneLine(blockLine(now.block.get(id)!, 80, now.canvas), 100)}`),
       ...(removed.length > 0 ? [`removed: ${removed.join(', ')}`] : []),
     ]
     return { text: lines.join('\n'), data: { rev: kept.doc.rev, changed, added, removed } }

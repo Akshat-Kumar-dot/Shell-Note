@@ -1,7 +1,7 @@
 // Plain-text export: the same walk as Markdown, text only.
 // Inline math keeps its $ signs and math blocks are written as LaTeX.
 // A board's flowchart is its steps, a line each in the order it runs, each with where it leads when that is not
-// simply the next line.
+// simply the next line. A canvas is its cards in reading order, each group's name over what it holds.
 import { parseInline, plainText } from '../markdown/inline.js'
 import type { Doc, NodeBlock, TextBlock } from '../schema/doc.js'
 import { blocksInOrder, captionBlock, chartsOnce, joinChunks, titleToShow, type Chunk } from './common.js'
@@ -33,6 +33,12 @@ export function toText(doc: Doc, options: { title?: boolean } = {}): string {
         break
       case 'ink':
         if (block.text !== undefined && block.text.trim() !== '') chunks.push({ text: `[handwriting: ${block.text.trim()}]`, run })
+        break
+      case 'area':
+        if (doc.canvas && block.name.trim() !== '') chunks.push({ text: block.name.trim(), run })
+        break
+      case 'embed':
+        chunks.push({ text: `[${block.note === undefined ? 'file' : 'note'}: ${block.name.trim()}]`, run })
         break
       case 'node': {
         const chart = chartAt(block.id)

@@ -203,62 +203,13 @@ const pictureInText = { width: z.int().min(MIN_PICTURE).max(1000).optional(), wr
 const pictureOnPage = { behind: z.literal(true).optional(), fixed: z.literal(true).optional() }
 const diagramContent = { lang: z.literal('mermaid'), src: Str }
 
-const frame = z.strictObject({
-  ...base,
-  type: z.literal('frame'),
-  ...free,
-  kids: z.array(Id),
-  next: Id.optional(),
-  ...fastened,
-})
-const text = z
-  .strictObject({
-    ...base,
-    type: z.literal('text'),
-    ...child,
-    role: Role,
-    indent: z.int().min(0).max(8),
-    md: Str,
-    style: Style.optional(),
-    /** A ticked to-do item. */
-    done: z.literal(true).optional(),
-  })
-  .refine((block) => block.done === undefined || block.role === 'todo', {
-    error: 'done is only for to-do items (role todo).',
-  })
-const mathFree = z.strictObject({ ...base, type: z.literal('math'), ...free, ...mathContent, ...fastened })
-const mathChild = z.strictObject({ ...base, type: z.literal('math'), ...child, ...mathContent })
-const imageFree = z
-  .strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent, ...pictureOnPage, ...fastened })
-  .refine((block) => block.fixed === undefined || block.tie === undefined, { error: 'A picture that stays in its place (fixed) is fastened to no words: leave out tie.' })
-const imageChild = z.strictObject({ ...base, type: z.literal('image'), ...child, ...imageContent, ...pictureInText })
-const diagramFree = z.strictObject({ ...base, type: z.literal('diagram'), ...free, ...diagramContent, ...fastened })
-const diagramChild = z.strictObject({ ...base, type: z.literal('diagram'), ...child, ...diagramContent })
-const ink = z.strictObject({
-  ...base,
-  type: z.literal('ink'),
-  ...free,
-  strokes: z.array(Stroke),
-  text: Str.optional(),
-  /** The node of a board this ink was written on (version 6): it moves with the node, and goes when the node does. */
-  on: Id.optional(),
-  ...fastened,
-})
-
-/**
- * The shapes a board's node may have (version 6): the fourteen a Mermaid flowchart writes with a pair of brackets
- * (board/shape.ts has each one's brackets), so a flowchart written in Mermaid is kept as it was written.
- */
-export const NodeShape = z.enum(['box', 'round', 'pill', 'subroutine', 'cylinder', 'circle', 'double-circle', 'flag', 'diamond', 'hexagon', 'slant', 'slant-back', 'trapezoid', 'trapezoid-down'])
-export type NodeShape = z.infer<typeof NodeShape>
-
-/** A step's name in the code of its flowchart: A, step-1, 開始. Letters, digits and _, joined by a hyphen or a dot. */
-export const MAX_STEP_NAME = 64
-export const StepName = Str.max(MAX_STEP_NAME).regex(/^[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*$/u, { error: "A step's name in the code is letters, digits and _, which a hyphen or a dot may join: A, step-1." })
-
 /** The most nodes one node points to, and the most characters a link's words hold. */
 export const MAX_LINKS = 64
 export const MAX_LABEL = 200
+
+/** A side of a card. */
+export const Side = z.enum(['top', 'right', 'bottom', 'left'])
+export type Side = z.infer<typeof Side>
 
 /**
  * A link, kept on the node it leaves (version 6): the node it points to, and its words if it has any. Its path is
@@ -274,8 +225,92 @@ export const Link = z.strictObject({
   path: z.enum(['straight', 'curved']).optional(),
   line: z.enum(['dotted', 'thick']).optional(),
   head: z.literal('none').optional(),
-})
+  /** On a canvas (version 11): the side of the card it leaves, the side it comes to, and where they are the nearest ones, neither. */
+  from: Side.optional(),
+  at: Side.optional(),
+  /** An arrow at both its ends, and its own colour: on a canvas. */
+  both: z.literal(true).optional(),
+  color: AnyColor.optional(),
+}).refine((link) => link.both === undefined || link.head === undefined, { error: 'An arrow at both ends (both) is not one without an arrow (head: none).' })
 export type Link = z.infer<typeof Link>
+
+const NO_WAY_OUT = 'What points nowhere has no "to": leave it out.'
+const TO_ITSELF = { error: 'A block does not point to itself.' }
+const TWICE = { error: 'A block points to another once: one link for each pair.' }
+interface Pointing {
+  id: string
+  to?: Link[] | undefined
+}
+const notItself = (block: Pointing): boolean => !Array.isArray(block.to) || block.to.every((link) => link?.node !== block.id)
+const oncePerPair = (block: Pointing): boolean => !Array.isArray(block.to) || new Set(block.to.map((link) => link?.node)).size === block.to.length
+const Links = z.array(Link).min(1, { error: NO_WAY_OUT }).max(MAX_LINKS)
+
+/**
+ * What everything placed on a canvas has besides (version 11), but ink: its colour, and the arrows that leave it, kept
+ * on it as a step's are.
+ */
+const onCanvas = { color: AnyColor.optional(), to: Links.optional() }
+
+const frame = z
+  .strictObject({
+    ...base,
+    type: z.literal('frame'),
+    ...free,
+    kids: z.array(Id),
+    next: Id.optional(),
+    /** A card of a canvas (version 11): how tall it is at least, however few its words. */
+    least: Len.optional(),
+    ...fastened,
+    ...onCanvas,
+  })
+  .refine(notItself, TO_ITSELF)
+  .refine(oncePerPair, TWICE)
+const text = z
+  .strictObject({
+    ...base,
+    type: z.literal('text'),
+    ...child,
+    role: Role,
+    indent: z.int().min(0).max(8),
+    md: Str,
+    style: Style.optional(),
+    /** A ticked to-do item. */
+    done: z.literal(true).optional(),
+  })
+  .refine((block) => block.done === undefined || block.role === 'todo', {
+    error: 'done is only for to-do items (role todo).',
+  })
+const mathFree = z.strictObject({ ...base, type: z.literal('math'), ...free, ...mathContent, ...fastened, ...onCanvas }).refine(notItself, TO_ITSELF).refine(oncePerPair, TWICE)
+const mathChild = z.strictObject({ ...base, type: z.literal('math'), ...child, ...mathContent })
+const imageFree = z
+  .strictObject({ ...base, type: z.literal('image'), ...free, ...imageContent, ...pictureOnPage, ...fastened, ...onCanvas })
+  .refine(notItself, TO_ITSELF)
+  .refine(oncePerPair, TWICE)
+  .refine((block) => block.fixed === undefined || block.tie === undefined, { error: 'A picture that stays in its place (fixed) is fastened to no words: leave out tie.' })
+const imageChild = z.strictObject({ ...base, type: z.literal('image'), ...child, ...imageContent, ...pictureInText })
+const diagramFree = z.strictObject({ ...base, type: z.literal('diagram'), ...free, ...diagramContent, ...fastened, ...onCanvas }).refine(notItself, TO_ITSELF).refine(oncePerPair, TWICE)
+const diagramChild = z.strictObject({ ...base, type: z.literal('diagram'), ...child, ...diagramContent })
+const ink = z.strictObject({
+  ...base,
+  type: z.literal('ink'),
+  ...free,
+  strokes: z.array(Stroke),
+  text: Str.optional(),
+  /** The node of a board this ink was written on (version 6), or the card of a canvas (version 11): it moves with it, and goes when it does. */
+  on: Id.optional(),
+  ...fastened,
+})
+
+/**
+ * The shapes a board's node may have (version 6): the fourteen a Mermaid flowchart writes with a pair of brackets
+ * (board/shape.ts has each one's brackets), so a flowchart written in Mermaid is kept as it was written.
+ */
+export const NodeShape = z.enum(['box', 'round', 'pill', 'subroutine', 'cylinder', 'circle', 'double-circle', 'flag', 'diamond', 'hexagon', 'slant', 'slant-back', 'trapezoid', 'trapezoid-down'])
+export type NodeShape = z.infer<typeof NodeShape>
+
+/** A step's name in the code of its flowchart: A, step-1, 開始. Letters, digits and _, joined by a hyphen or a dot. */
+export const MAX_STEP_NAME = 64
+export const StepName = Str.max(MAX_STEP_NAME).regex(/^[\p{L}\p{M}\p{N}_]+(?:[-.][\p{L}\p{M}\p{N}_]+)*$/u, { error: "A step's name in the code is letters, digits and _, which a hyphen or a dot may join: A, step-1." })
 
 /**
  * A node of a board (version 6): a shape with words in it, placed on the board's page, and the nodes it points to.
@@ -291,17 +326,18 @@ const node = z
     color: AnyColor.optional(),
     /** Its name in the flowchart's code (version 11), so that A is still A there tomorrow. Missing: it is given one there, s1, s2… */
     name: StepName.optional(),
-    to: z.array(Link).min(1, { error: 'A node that points nowhere has no "to": leave it out.' }).max(MAX_LINKS).optional(),
+    to: Links.optional(),
   })
-  .refine((block) => !Array.isArray(block.to) || block.to.every((link) => link?.node !== block.id), { error: 'A node does not point to itself.' })
-  .refine((block) => !Array.isArray(block.to) || new Set(block.to.map((link) => link?.node)).size === block.to.length, { error: 'A node points to another once: one link for each pair.' })
+  .refine(notItself, TO_ITSELF)
+  .refine(oncePerPair, TWICE)
 
 /** The most characters an area's name holds. */
 export const MAX_AREA_NAME = 80
 
 /**
  * An area of a board (version 7): a rectangle on the board's page, named, that prints as one page. It holds nothing
- * and joins nothing: what lies inside it is what it prints, and moving it never moves that.
+ * and joins nothing: what lies inside it is what it prints, and moving it never moves that. On a canvas (version 11) it
+ * is a group: a named box round the cards in it, with a colour and arrows as a card has.
  */
 const area = z
   .strictObject({
@@ -309,8 +345,33 @@ const area = z
     type: z.literal('area'),
     ...free,
     name: Str.max(MAX_AREA_NAME).refine((name) => !/[\r\n]/u.test(name), { error: "An area's name is one line." }),
+    ...onCanvas,
   })
+  .refine(notItself, TO_ITSELF)
+  .refine(oncePerPair, TWICE)
   .refine((block) => block.w > 0 && block.h > 0, { error: 'An area has a width and a height: it prints what lies inside it.' })
+
+/** The most characters the name of a card's note or file holds. */
+export const MAX_EMBED_NAME = 200
+
+/**
+ * A card of a canvas (version 11) that shows something kept elsewhere: a note of the library, by its id, as it is now
+ * and never a copy of it; or a file kept with the note, as a picture's bytes are. `name` is the note's title when it was
+ * put there, said when the note is not to be found, or the file's own name.
+ */
+const embed = z
+  .strictObject({
+    ...base,
+    type: z.literal('embed'),
+    ...free,
+    note: Id.optional(),
+    asset: Hash.optional(),
+    name: Str.max(MAX_EMBED_NAME).refine((name) => !/[\r\n]/u.test(name), { error: "A card's name is one line." }),
+    ...onCanvas,
+  })
+  .refine((block) => (block.note === undefined) !== (block.asset === undefined), { error: 'A card shows a note (note) or a file (asset): one of them.' })
+  .refine(notItself, TO_ITSELF)
+  .refine(oncePerPair, TWICE)
 
 /**
  * A page break on a note's long page (version 8): a new page starts at its height, on paper of this size and style
@@ -391,6 +452,7 @@ export const Block = z.union([
   table,
   node,
   area,
+  embed,
   pageBreak,
 ])
 export type Block = z.infer<typeof Block>
@@ -403,13 +465,39 @@ export type TableBlock = z.infer<typeof table>
 export type InkBlock = z.infer<typeof ink>
 export type NodeBlock = z.infer<typeof node>
 export type AreaBlock = z.infer<typeof area>
+export type EmbedBlock = z.infer<typeof embed>
 export type BreakBlock = z.infer<typeof pageBreak>
+/** What a link may leave and come to: a step of a flowchart; on a canvas, everything placed on it but ink. */
+export type LinkedBlock = Extract<FreeBlock, { to?: Link[] | undefined }>
+/** What has a colour and arrows on a canvas: its cards and its groups. */
+export type CanvasBlock = Exclude<LinkedBlock, NodeBlock>
 /** The blocks that may be fastened to a text's words: what a person writes, draws or puts on a page. */
 export type FastenedBlock = Extract<FreeBlock, { tie?: Tie | undefined }>
 
 /** What a block is fastened to; none for one that is not, or never is (a board's node, a page break). */
 export function tieOf(block: Block | undefined): Tie | undefined {
   return block !== undefined && 'tie' in block ? block.tie : undefined
+}
+
+/** The links that leave a block: a step's, or those of a canvas's cards and groups. */
+export function linksOf(block: Block | undefined): readonly Link[] {
+  return (block !== undefined && 'to' in block ? block.to : undefined) ?? []
+}
+
+const JOINED: ReadonlySet<BlockType> = new Set(['frame', 'math', 'image', 'diagram', 'area', 'embed'])
+/** Whether links join a block, on a canvas or on a flowchart: a card or a group there, a step here. */
+export function isLinked(block: Block | undefined, canvas: boolean): block is LinkedBlock {
+  return block !== undefined && 'page' in block && (canvas ? JOINED.has(block.type) : block.type === 'node')
+}
+
+/** Whether ink written on a block belongs to it: a step's or a card's does, a group's does not. */
+export function holdsInk(block: Block | undefined, canvas: boolean): block is LinkedBlock {
+  return isLinked(block, canvas) && block.type !== 'area'
+}
+
+/** The kept file a block shows, by its hash: a picture's, or a card's. */
+export function assetOf(block: Block): string | undefined {
+  return block.type === 'image' || block.type === 'embed' ? block.asset : undefined
 }
 
 /** The schema for each block type, by placement. A missing entry means "not allowed". */
@@ -423,6 +511,7 @@ export const BLOCK_SHAPES: Record<BlockType, { free?: z.ZodType; child?: z.ZodTy
   table: { child: table },
   node: { free: node },
   area: { free: area },
+  embed: { free: embed },
   break: { free: pageBreak },
 }
 
@@ -631,6 +720,8 @@ export const Doc = z.strictObject({
   title: Str,
   /** What the note is for (version 5). Missing: mixed, as every note before. */
   kind: NoteKind.optional(),
+  /** A board made as a canvas (version 11): cards, groups and arrows, where a flowchart has steps and links. It stays one. */
+  canvas: z.literal(true).optional(),
   /** How its pages are shown (version 5). Missing: pages, as every note before. */
   view: NoteView.optional(),
   /** Its cover picture (version 5): one of its own assets, shown in the library. */
@@ -684,12 +775,12 @@ function needsTen(block: Block): boolean {
  * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
  * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
  * still opens it; version 9 adds only what is fastened to words, and version 10 only a table's row heights and room at its
- * left, and how a picture lies in its text or under it; and version 11 only the names of a board's steps. Read again, it is brought up to the current version as any older note is.
+ * left, and how a picture lies in its text or under it; and version 11 only canvases, and the names of a board's steps. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
   const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
-  if (blocks.some((block) => block.type === 'node' && block.name !== undefined)) return 11
+  if (doc.canvas || blocks.some((block) => block.type === 'node' && block.name !== undefined)) return 11
   if (blocks.some(needsTen)) return 10
   if (blocks.some((block) => tieOf(block) !== undefined)) return 9
   if (doc.pages.some((id) => isLong(doc.page[id]))) return 8

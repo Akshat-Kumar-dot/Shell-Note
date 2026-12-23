@@ -19,7 +19,7 @@ const ROLE: Record<string, string> = { p: 'paragraph', h1: 'heading', h2: 'headi
 export const FIRST_WORDS = 8
 
 /** A block's kind in words: what "the second paragraph" counts. */
-export function kindOf(block: Block): string {
+export function kindOf(block: Block, canvas?: true): string {
   switch (block.type) {
     case 'text':
       return ROLE[block.role] ?? block.role
@@ -36,9 +36,11 @@ export function kindOf(block: Block): string {
     case 'node':
       return 'step'
     case 'frame':
-      return 'text frame'
+      return canvas ? 'card' : 'text frame'
     case 'area':
-      return 'area'
+      return canvas ? 'group' : 'area'
+    case 'embed':
+      return block.note === undefined ? 'file' : 'note'
     case 'break':
       return 'page break'
   }
@@ -153,7 +155,7 @@ export function pageFacts(doc: Doc, page: number, drawn?: ReadonlyMap<string, Dr
   const blocks: Placed[] = []
   const counts = new Map<string, number>()
   const add = (block: Block, frame: string | undefined, where: string): void => {
-    const kind = kindOf(block)
+    const kind = kindOf(block, doc.canvas)
     const nth = (counts.get(kind) ?? 0) + 1
     counts.set(kind, nth)
     const words = wordsOf(block)

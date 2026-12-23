@@ -251,7 +251,7 @@ function contentKind(doc: Doc, op: AiOp): ContentKind | undefined {
   switch (op.op) {
     case 'rewrite': {
       const block = doc.block.get(op.id)
-      if (!block || block.type === 'frame' || block.type === 'area' || block.type === 'break') return undefined
+      if (!block || block.type === 'frame' || block.type === 'area' || block.type === 'embed' || block.type === 'break') return undefined
       return block.type === 'image' ? 'alt' : block.type === 'ink' || block.type === 'node' ? 'text' : block.type
     }
     case 'insert':

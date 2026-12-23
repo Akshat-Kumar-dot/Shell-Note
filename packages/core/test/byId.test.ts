@@ -3,7 +3,7 @@
 // and is given.
 import { describe, expect, it } from 'vitest'
 import { apply, BLOCK_SHAPES, blockContent, editById, joinPages, MAX_EDIT_OPS, outline, readBlocks, ValidationError, type Block, type Doc, type Frame, type TextBlock } from '../src/index.js'
-import { BOARD, EMPTY, MIXED, PHYSICS } from './fixtures/index.js'
+import { BOARD, CANVAS, EMPTY, MIXED, PHYSICS } from './fixtures/index.js'
 
 const edit = (doc: Doc, ops: unknown, baseRev = doc.rev) => editById({ doc, ops, baseRev })
 /** The error an edit is refused with. */
@@ -186,7 +186,8 @@ describe('every kind of block', () => {
   const AREA = apply(BOARD, [{ op: 'add', block: { id: 'ar9', r: 0, type: 'area', page: BOARD.pages[0]!, x: -1000, y: -1000, w: 30000, h: 20000, name: 'Week 1' }, at: 0 }]).doc
   // A page break sits only on a note that is one long page: its sample is the note above, its pages joined.
   const LONG = joinPages(ALL)
-  const noteOf = (type: string): Doc => (type === 'node' ? BOARD : type === 'area' ? AREA : type === 'break' ? LONG : ALL)
+  // A card that shows a note or a file sits only on a canvas.
+  const noteOf = (type: string): Doc => (type === 'node' ? BOARD : type === 'embed' ? CANVAS : type === 'area' ? AREA : type === 'break' ? LONG : ALL)
   const sample = (type: string): Block => noteOf(type).block.list().find((block) => block.type === type)!
 
   it('is in the sample notes, in the outline, and reads in full', () => {

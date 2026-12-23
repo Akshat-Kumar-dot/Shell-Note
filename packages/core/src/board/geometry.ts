@@ -2,9 +2,9 @@
 // link meets it. It is here, with no browser, so that the screen, the print and the library's small picture draw the
 // same shape, and a link ends on the outline whatever draws it. Units are 0.01 mm, whole numbers.
 import type { Box } from '../ink/geometry.js'
-import type { NodeShape } from '../schema/doc.js'
+import type { NodeShape, Side } from '../schema/doc.js'
 
-export type Side = 'top' | 'right' | 'bottom' | 'left'
+export type { Side }
 
 /** How far a shape's slanted sides lean in from its box, for the shapes that have them; 0 for the others. */
 export function leanOf(shape: NodeShape, w: number, h: number): number {

@@ -1,0 +1,293 @@
+// A canvas: a board of cards, groups and arrows (version 11), where a flowchart has steps and links. Everything placed
+// on it is a card (a text, a picture, a formula, a diagram, a note, a file), but ink; a group is a named box, an area.
+//
+// An arrow leaves the side of its card it was drawn from and comes to the side it was let go at; where it does not say,
+// the sides that lie nearest each other. It is one curve, or a straight line when it says so, and its words sit at its
+// middle. What a group holds is never kept: it is what lies wholly inside it when it is asked. Units are 0.01 mm.
+import { placedNear } from '../draft.js'
+import type { Box } from '../ink/geometry.js'
+import { holdsInk, isLinked, linksOf, MAX_LINKS, Side, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
+import type { Op } from '../schema/ops.js'
+import type { DrawnLink } from './drawing.js'
+import { portOf } from './geometry.js'
+import { labelSize } from './labels.js'
+import { alongLinks, byPlace, chartsOf } from './order.js'
+import { curveBetween, type Point, type Route } from './route.js'
+
+/** Where an arrow meets a side of a card: its middle. */
+export const sidePoint = (box: Box, side: Side): Point => portOf('box', box, side)
+
+/** The sides an arrow joins where it does not say: of all the pairs, the two whose middles lie nearest each other. */
+export function sidesBetween(from: Box, to: Box, out?: Side, into?: Side): { from: Side; at: Side } {
+  let best: { from: Side; at: Side } | undefined
+  let least = Infinity
+  for (const a of out ? [out] : Side.options)
+    for (const b of into ? [into] : Side.options) {
+      const [p, q] = [sidePoint(from, a), sidePoint(to, b)]
+      const far = Math.hypot(p.x - q.x, p.y - q.y)
+      if (far < least) [best, least] = [{ from: a, at: b }, far]
+    }
+  return best!
+}
+
+/** The path of an arrow between two cards. */
+export function arrowRoute(from: Box, to: Box, link: Pick<Link, 'from' | 'at' | 'path'>): Route {
+  const sides = sidesBetween(from, to, link.from, link.at)
+  const [start, end] = [sidePoint(from, sides.from), sidePoint(to, sides.at)]
+  if (link.path === 'straight') return { kind: 'straight', points: [start, end], from: sides.from, to: sides.at, label: { x: Math.round((start.x + end.x) / 2), y: Math.round((start.y + end.y) / 2) } }
+  return curveBetween(start, sides.from, end, sides.at)
+}
+
+/** An arrow as it is drawn, its words on a patch at its middle. */
+function arrow(from: LinkedBlock, index: number, link: Link, to: FreeBlock): DrawnLink {
+  const route = arrowRoute(from, to, link)
+  const words = link.label ?? ''
+  const size = labelSize(words)
+  return {
+    from: from.id,
+    index,
+    to: to.id,
+    link,
+    route,
+    flow: 'down',
+    ...(words === '' ? {} : { label: { x: Math.round(route.label.x - size.w / 2), y: Math.round(route.label.y - size.h / 2), ...size } }),
+  }
+}
+
+const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+const keyOf = (from: Id, to: Id): string => `${from}>${to}`
+
+/** An arrow with what it was made from. */
+interface Kept {
+  drawn: DrawnLink
+  from: FreeBlock
+  to: FreeBlock
+  place: number
+}
+
+/**
+ * Every arrow of a canvas's page drawn, kept from one version of the note to the next, as `BoardLinks` keeps a
+ * flowchart's: an arrow neither of whose cards changed is given out as it was.
+ */
+export class CanvasLinks {
+  #doc: Doc | undefined
+  #page: Id | undefined
+  #kept = new Map<string, Kept>()
+  #drawn: DrawnLink[] = []
+  #changed: Set<string> | undefined
+  #blocks: Map<Id, { was?: FreeBlock | undefined; now?: FreeBlock | undefined }> | undefined
+  /** The page's blocks as they were last looked at. */
+  #seen = new Map<Id, FreeBlock>()
+
+  /** The keys of the arrows given out anew by the last update, and of those gone; undefined when every one was. */
+  get changed(): ReadonlySet<string> | undefined {
+    return this.#changed
+  }
+
+  /** The blocks of the page that changed, came or went in the last update; undefined when every one is to be looked at. */
+  get blocksChanged(): ReadonlyMap<Id, { readonly was?: FreeBlock | undefined; readonly now?: FreeBlock | undefined }> | undefined {
+    return this.#blocks
+  }
+
+  link(key: string): DrawnLink | undefined {
+    return this.#kept.get(key)?.drawn
+  }
+
+  /** An arrow's place among those last given out. */
+  at(key: string): number | undefined {
+    return this.#kept.get(key)?.place
+  }
+
+  update(doc: Doc, pageId: Id): DrawnLink[] {
+    if (doc === this.#doc && pageId === this.#page) {
+      this.#changed = new Set()
+      this.#blocks = new Map()
+      return this.#drawn
+    }
+    const first = this.#doc === undefined || this.#page !== pageId
+    if (first) {
+      this.#kept = new Map()
+      this.#seen = new Map()
+    }
+    this.#doc = doc
+    this.#page = pageId
+    const seen = new Map<Id, FreeBlock>()
+    const blocks = new Map<Id, { was?: FreeBlock | undefined; now?: FreeBlock | undefined }>()
+    for (const id of doc.page[pageId]?.free ?? []) {
+      const now = doc.block.get(id)
+      if (!now || !('page' in now)) continue
+      seen.set(id, now)
+      const was = this.#seen.get(id)
+      if (was !== now) blocks.set(id, { was, now })
+    }
+    for (const [id, was] of this.#seen) if (!seen.has(id)) blocks.set(id, { was })
+    this.#seen = seen
+    this.#blocks = first ? undefined : blocks
+
+    const kept = new Map<string, Kept>()
+    const changed = new Set<string>()
+    const drawn: DrawnLink[] = []
+    for (const from of seen.values()) {
+      linksOf(from).forEach((link, index) => {
+        const to = seen.get(link.node)
+        if (!to) return
+        const key = keyOf(from.id, to.id)
+        const had = this.#kept.get(key)
+        const same = had !== undefined && had.drawn.link === link && had.drawn.index === index && sameBox(had.from, from) && sameBox(had.to, to)
+        const one = same ? had.drawn : arrow(from as LinkedBlock, index, link, to)
+        if (!same) changed.add(key)
+        kept.set(key, { drawn: one, from, to, place: drawn.length })
+        drawn.push(one)
+      })
+    }
+    for (const key of this.#kept.keys()) if (!kept.has(key)) changed.add(key)
+    this.#kept = kept
+    this.#changed = first ? undefined : changed
+    this.#drawn = drawn
+    return drawn
+  }
+}
+
+// ----- groups ---------------------------------------------------------------------------
+
+/** Whether a block lies wholly inside a group, by their boxes. */
+export const liesIn = (group: Box, block: Box): boolean => block.x >= group.x && block.y >= group.y && block.x + block.w <= group.x + group.w && block.y + block.h <= group.y + group.h
+
+/** What lies wholly inside a group as it is now, other groups too: what goes with it when it is moved. */
+export function heldBy(doc: Doc, group: AreaBlock): Id[] {
+  return placedNear(doc.block, group.page, group).filter((id) => {
+    const block = doc.block.get(id)
+    return id !== group.id && block !== undefined && 'page' in block && liesIn(group, block)
+  })
+}
+
+/** Past this many groups, a canvas is read as it lies, not group by group: a file made to be slow stays quick. */
+const MOST_GROUPS = 2000
+
+/**
+ * What lies on a canvas in the order it is read: top to bottom, cards joined by arrows along them as a flowchart is
+ * read, and a group with what lies inside it right after it. Ink written on a card comes right after the card.
+ */
+export function canvasOrder(doc: Doc, page: Page): FreeBlock[] {
+  const stack = new Map(page.free.map((id, i) => [id, i]))
+  const order = byPlace(stack)
+  const blocks = page.free.map((id): Block | undefined => doc.block.get(id)).filter((block): block is FreeBlock => block !== undefined && 'page' in block)
+  const inkOn = new Map<Id, FreeBlock[]>()
+  const placed: FreeBlock[] = []
+  for (const block of blocks) {
+    if (block.type !== 'ink' || block.on === undefined || !holdsInk(doc.block.get(block.on), true)) placed.push(block)
+    else inkOn.set(block.on, [...(inkOn.get(block.on) ?? []), block])
+  }
+  // The groups, the largest first: a block belongs to the smallest that holds it, and of two of one size and place, the
+  // one behind holds the other.
+  const every = placed.filter((block): block is AreaBlock => block.type === 'area')
+  const groups = every.length > MOST_GROUPS ? [] : every.sort((a, b) => b.w * b.h - a.w * a.h || stack.get(a.id)! - stack.get(b.id)!)
+  const rank = new Map(groups.map((group, i) => [group.id, i]))
+  const inside = new Map<Id | undefined, FreeBlock[]>()
+  for (const block of placed) {
+    let holder: Id | undefined
+    for (let i = (rank.get(block.id) ?? groups.length) - 1; i >= 0 && holder === undefined; i--) if (liesIn(groups[i]!, block)) holder = groups[i]!.id
+    const list = inside.get(holder)
+    if (list) list.push(block)
+    else inside.set(holder, [block])
+  }
+  const read = (holder: Id | undefined): FreeBlock[] => {
+    const mine = inside.get(holder) ?? []
+    const joined = mine.filter((block): block is LinkedBlock => isLinked(block, true))
+    const units = [
+      ...chartsOf(joined, order).map((chart) => ({ first: chart[0]!, blocks: alongLinks(chart) as FreeBlock[] })),
+      ...mine.filter((block) => !isLinked(block, true)).map((block) => ({ first: block, blocks: [block] })),
+    ]
+    return units
+      .sort((a, b) => order(a.first, b.first))
+      .flatMap((unit) => unit.blocks)
+      .flatMap((block) => [block, ...(inkOn.get(block.id) ?? []), ...(rank.has(block.id) ? read(block.id) : [])])
+  }
+  return read(undefined)
+}
+
+// ----- made by hand -------------------------------------------------------------------------
+
+/** A card as it is made: 65 mm across, and 20 mm tall until its words need more. */
+export const CARD = { w: 6500, h: 2000 }
+/** The smallest a card is made by its corners. */
+export const LEAST_CARD = { w: 1500, h: 1000 }
+
+/** A text card with no words yet: its text (`words`) one empty paragraph, for the caret. */
+export function newCardOps(page: Id, box: Box, id: Id, words: Id): Op[] {
+  const at = { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }
+  return [
+    { op: 'add', block: { id, r: 0, type: 'frame', page, ...at, kids: [], least: at.h } },
+    { op: 'add', block: { id: words, r: 0, type: 'text', parent: id, role: 'p', indent: 0, md: '' } },
+  ]
+}
+
+/** The box of a card with the middle of one side at a point: where an arrow let go on the bare canvas makes one. */
+export function cardAt(point: Point, side: Side, size: { w: number; h: number } = CARD): Box {
+  const x = side === 'left' ? point.x : side === 'right' ? point.x - size.w : point.x - size.w / 2
+  const y = side === 'top' ? point.y : side === 'bottom' ? point.y - size.h : point.y - size.h / 2
+  return { x: Math.round(x), y: Math.round(y), w: size.w, h: size.h }
+}
+
+const FACING: Readonly<Record<Side, Side>> = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' }
+
+/** The side of a new card that faces back along an arrow drawn from a side of another and let go at a point. */
+export function facing(from: Box, side: Side, point: Point): Side {
+  const start = sidePoint(from, side)
+  const [dx, dy] = [point.x - start.x, point.y - start.y]
+  if (dx === 0 && dy === 0) return FACING[side]
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'left' : 'right') : dy > 0 ? 'top' : 'bottom'
+}
+
+/** The side of a card nearest a point: where an arrow let go on it joins. */
+export function sideNear(box: Box, point: Point): Side {
+  let best: Side = 'left'
+  let least = Infinity
+  for (const side of Side.options) {
+    // Measured to the whole edge, not its middle: near the left end of a wide card's top is its top still.
+    const far = side === 'top' ? Math.abs(point.y - box.y) : side === 'bottom' ? Math.abs(point.y - box.y - box.h) : side === 'left' ? Math.abs(point.x - box.x) : Math.abs(point.x - box.x - box.w)
+    if (far < least) [best, least] = [side, far]
+  }
+  return best
+}
+
+const twoOf = (doc: Doc, from: Id, to: Id): [LinkedBlock, LinkedBlock] | undefined => {
+  const [a, b] = [doc.block.get(from), doc.block.get(to)]
+  return isLinked(a, true) && isLinked(b, true) && from !== to && a.page === b.page ? [a, b] : undefined
+}
+
+/**
+ * The change that joins two cards or groups by an arrow from one side to another. Joined that way already, the arrow
+ * there takes the two sides; none when the first has as many arrows as one can, or nothing would change.
+ */
+export function drawArrowOps(doc: Doc, from: Id, out: Side, to: Id, into: Side): Op[] {
+  const two = twoOf(doc, from, to)
+  if (!two) return []
+  const list = linksOf(two[0])
+  const had = list.find((link) => link.node === to)
+  if (had ? had.from === out && had.at === into : list.length >= MAX_LINKS) return []
+  return [{ op: 'update', id: from, set: { to: had ? list.map((link) => (link === had ? { ...link, from: out, at: into } : link)) : [...list, { node: to, from: out, at: into }] } }]
+}
+
+/** A chosen arrow's end taken to a side of a card: of the one it joins already, or of another, its words and look kept. */
+export function moveArrowOps(doc: Doc, from: Id, to: Id, end: 'from' | 'to', onto: Id, side: Side): Op[] {
+  const two = twoOf(doc, from, to)
+  const link = linksOf(two?.[0]).find((one) => one.node === to)
+  if (!two || !link) return []
+  const list = linksOf(two[0])
+  const placed: Link = { ...link, ...(end === 'from' ? { from: side } : { at: side }) }
+  if (onto === (end === 'from' ? from : to)) return (end === 'from' ? link.from : link.at) === side ? [] : [{ op: 'update', id: from, set: { to: list.map((one) => (one === link ? placed : one)) } }]
+  if (end === 'to') {
+    if (!twoOf(doc, from, onto) || list.some((one) => one.node === onto)) return []
+    return [{ op: 'update', id: from, set: { to: list.map((one) => (one === link ? { ...placed, node: onto } : one)) } }]
+  }
+  const next = twoOf(doc, onto, to)
+  if (!next) return []
+  const theirs = linksOf(next[0])
+  if (theirs.some((one) => one.node === to) || theirs.length >= MAX_LINKS) return []
+  const kept = list.filter((one) => one !== link)
+  return [
+    { op: 'update', id: from, set: { to: kept.length > 0 ? kept : null } },
+    { op: 'update', id: onto, set: { to: [...theirs, placed] } },
+  ]
+}

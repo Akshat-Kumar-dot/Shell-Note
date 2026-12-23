@@ -10,6 +10,8 @@ export interface NewDoc {
   bg?: Page['bg']
   /** A board: one endless page, with nothing on it yet. Its paper is dots unless given; a size is not taken. */
   board?: boolean
+  /** A board that is a canvas: cards, groups and arrows, where a flowchart has steps and links. */
+  canvas?: boolean
 }
 
 /** A new document: one page holding one empty text frame, as wide as the margins. */
@@ -21,12 +23,13 @@ export function createDoc(options: NewDoc = {}): Doc {
     return value
   }
   const [docId, pageId, frameId] = [id(), id(), id()]
-  if (options.board) {
+  if (options.board || options.canvas) {
     return {
       v: SCHEMA_VERSION,
       id: docId,
       title: options.title ?? 'Untitled',
       kind: 'board',
+      ...(options.canvas ? { canvas: true as const } : {}),
       rev: 0,
       pages: [pageId],
       page: { [pageId]: { id: pageId, endless: true, bg: options.bg ?? 'dots', free: [] } },

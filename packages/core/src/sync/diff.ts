@@ -4,7 +4,7 @@
 // on each device by its own apply(), so two notes are the same when everything
 // else in them is.
 import { apply, type Applied } from '../apply.js'
-import { isEndless, isLong, tieOf, type Block, type Doc, type Id, type Page } from '../schema/doc.js'
+import { isEndless, isLinked, isLong, tieOf, type Block, type Doc, type Id, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { has } from '../util.js'
 import { ValidationError } from '../validate/errors.js'
@@ -51,7 +51,7 @@ const DOC_FIELDS = ['title', 'kind', 'view', 'cover', 'rules', 'pen', 'media', '
 /** True when two notes are the same but for `rev` and each block's `r`. */
 export function sameContent(a: Doc, b: Doc): boolean {
   if (a === b) return true
-  if (a.v !== b.v || a.id !== b.id || !same(a.pages, b.pages) || !same(a.page, b.page) || !same(a.asset, b.asset)) return false
+  if (a.v !== b.v || a.id !== b.id || a.canvas !== b.canvas || !same(a.pages, b.pages) || !same(a.page, b.page) || !same(a.asset, b.asset)) return false
   for (const field of DOC_FIELDS) if (!same(a[field], b[field])) return false
   const ids = a.block.ids()
   if (ids.length !== b.block.size) return false
@@ -69,15 +69,16 @@ export function bare(block: Block): Block {
 
 /** What `update` may set on each kind of block, a frame's `next` apart (it is linked last). */
 const FIELDS: Record<Block['type'], readonly string[]> = {
-  frame: [],
+  frame: ['least'],
   text: ['role', 'indent', 'md', 'style', 'done'],
   math: ['tex', 'value'],
   image: ['asset', 'alt', 'caption'],
   diagram: ['src'],
   ink: ['text', 'on'],
   table: ['rows', 'head', 'alt', 'caption', 'cols', 'width', 'look', 'heights', 'left'],
-  node: ['shape', 'md', 'color', 'name', 'to'],
+  node: ['shape', 'md', 'name'],
   area: ['name'],
+  embed: ['note', 'asset', 'name'],
   break: ['paper', 'bg'],
 }
 
@@ -163,14 +164,14 @@ export function difference(from: Doc, to: Doc): Op[] {
     const list = listOf(block)
     list.splice(list.indexOf(block.id), 1)
   }
-  /** The ink that belongs to a node, as the operations so far leave it: a node taken out takes it along. */
+  /** The ink that belongs to a step or a card, as the operations so far leave it: one taken out takes it along. */
   const onNode = new Map<Id, Id>()
   const drop = (id: Id): void => {
     const block = here.get(id)
     if (!block) return
     take(block)
     for (const kid of kids.get(id) ?? []) here.delete(kid)
-    if (block.type === 'node') {
+    if (isLinked(block, block.type !== 'node')) {
       for (const [ink, node] of onNode) {
         const held = node === id ? here.get(ink) : undefined
         if (!held) continue
@@ -213,7 +214,7 @@ export function difference(from: Doc, to: Doc): Op[] {
     const after = to.block.get(block.id)
     if (!after || after.type !== 'frame' || after.next !== block.next) ops.push({ op: 'update', id: block.id, set: { next: null } })
   }
-  // Ink that leaves its node, or goes to another, is let go of now and given its node last: a node taken out takes
+  // Ink that leaves its step or card, or goes to another, is let go of now and given its own last: one taken out takes
   // the ink still on it, and this ink stays.
   for (const block of from.block.list()) {
     if (block.type !== 'ink' || block.on === undefined) continue
@@ -307,7 +308,7 @@ export function difference(from: Doc, to: Doc): Op[] {
     const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
     // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8). A picture has fields of its own in each (version 10).
-    const placed = 'page' in after ? (sized.has(after.id) ? ['tie'] : ['w', 'h', 'tie']) : ['above']
+    const placed = 'page' in after ? (sized.has(after.id) ? ['tie', 'color', 'to'] : ['w', 'h', 'tie', 'color', 'to']) : ['above']
     const picture = after.type !== 'image' ? [] : 'page' in after ? ['behind', 'fixed'] : ['width', 'wrap']
     const set = fieldsToSet(before, after, [...FIELDS[after.type], ...picture, ...placed])
     // A move takes a fastened thing further from its words: what it is fastened to, and how far, is said after it.

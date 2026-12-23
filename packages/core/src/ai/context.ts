@@ -175,7 +175,7 @@ export function userPrompt(input: CallInput): string {
     if (board && block.type === 'node') return stepLine(block, aliases.alias, max)
     // What a picture or handwriting is fastened to, on an endless sheet: a circle, and the word in it.
     const tied = tieSaid(block)?.replace(/ it$/u, ' the text above it')
-    return `${blockLine(block, max)}${tied === undefined ? '' : `, ${tied}`}`
+    return `${blockLine(block, max, doc.canvas)}${tied === undefined ? '' : `, ${tied}`}`
   }
 
   if (aliases.selected.length > 0) {
@@ -196,7 +196,7 @@ export function userPrompt(input: CallInput): string {
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(board ? `${near.alias} ${line(near.id, 80)}` : `${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80)}`)
+    for (const near of aliases.near) lines.push(board ? `${near.alias} ${line(near.id, 80)}` : `${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80, doc.canvas)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   if (input.recent && input.recent.length > 0 && refersBack(input.instruction)) lines.push('EARLIER', ...input.recent.slice(-2))
@@ -211,7 +211,7 @@ export function refersBack(instruction: string): boolean {
 }
 
 /** One line describing a block: its kind, then its content cut to `max` characters. */
-export function blockLine(block: Block, max: number): string {
+export function blockLine(block: Block, max: number, canvas?: true): string {
   const cut = (text: string): string => {
     const one = text.replace(/\s*\n\s*/gu, ' / ').trim()
     return one.length > max ? `${one.slice(0, max)}…` : one
@@ -223,11 +223,11 @@ export function blockLine(block: Block, max: number): string {
       return `${role}${tick} ${cut(block.md) || '(empty)'}`
     }
     case 'math':
-      return `math ${cut(block.tex) || '(empty)'}${block.value === undefined ? '' : ` = ${block.value}`}`
+      return `math ${cut(block.tex) || '(empty)'}${block.value === undefined ? '' : ` = ${block.value}`}${waysOut(block)}`
     case 'image':
-      return `image ${cut(block.alt ?? '') || '(no description)'}`
+      return `image ${cut(block.alt ?? '') || '(no description)'}${waysOut(block)}`
     case 'diagram':
-      return `diagram ${cut(block.src) || '(empty)'}`
+      return `diagram ${cut(block.src) || '(empty)'}${waysOut(block)}`
     case 'ink':
       return block.text === undefined ? `ink (${block.strokes.length} strokes)` : `ink "${cut(block.text)}"`
     case 'table':
@@ -235,9 +235,11 @@ export function blockLine(block: Block, max: number): string {
     case 'node':
       return `${block.shape} ${cut(block.md) || '(empty)'}${waysOut(block)}`
     case 'frame':
-      return 'frame'
+      return `${canvas ? 'card' : 'frame'}${waysOut(block)}`
     case 'area':
-      return `area "${cut(block.name)}"`
+      return `${canvas ? 'group' : 'area'} "${cut(block.name)}"${waysOut(block)}`
+    case 'embed':
+      return `${block.note === undefined ? 'file' : 'note'} "${cut(block.name)}"${waysOut(block)}`
     case 'break':
       return 'page break'
   }

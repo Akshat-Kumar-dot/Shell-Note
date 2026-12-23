@@ -247,7 +247,9 @@ function rewrite(op: AiOpOf<'rewrite'>, input: CompileInput): Op[] {
     case 'frame':
       throw teach('wrong_type', `${op.id} is a frame, which holds blocks but has no words of its own.`)
     case 'area':
-      throw teach('wrong_type', `${op.id} is an area of the board, which prints what lies inside it: it has no words of its own to rewrite.`)
+      throw teach('wrong_type', input.doc.canvas ? `${op.id} is a group, a box round cards: it has no words of its own to rewrite.` : `${op.id} is an area of the board, which prints what lies inside it: it has no words of its own to rewrite.`)
+    case 'embed':
+      throw teach('wrong_type', `${op.id} is a card that shows a ${block.note === undefined ? 'file' : 'note'}: it has no words of its own to rewrite.`)
     case 'break':
       throw teach('wrong_type', `${op.id} is a page break, where a new page starts: it has no words of its own to rewrite.`)
   }

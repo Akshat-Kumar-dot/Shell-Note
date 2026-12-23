@@ -3,7 +3,7 @@
 // the document as it is at that moment. Ids are counted, not random, so a
 // failing case replays and shrinks the same way every time.
 import fc from 'fast-check'
-import { apply, idTaken, isEndless, isLong, type Block, type Doc, type Op } from '../src/index.js'
+import { apply, assetOf, idTaken, isEndless, isLinked, isLong, type Block, type Doc, type Op } from '../src/index.js'
 import { has, splitsCharacter } from '../src/util.js'
 
 export interface Seed {
@@ -95,12 +95,21 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
   const board = pages.find(isEndless)
   // A note of one long page (version 8): it takes page breaks and room above a block, and no second page or `next`.
   const long = pages.find(isLong)
-  const nodes = blocks.filter((b) => b.type === 'node')
+  // What links join there: a flowchart's nodes, or a canvas's cards and groups (version 11).
+  const canvas = doc.canvas === true
+  const nodes = blocks.filter((b) => isLinked(b, canvas))
+  const SIDES = ['top', 'right', 'bottom', 'left'] as const
+  const holders = nodes.filter((b) => b.type !== 'area')
   /** Links from a seed to up to three other nodes, each once; a label, a path and a line on some. */
   const linksFrom = (self: string | undefined): Record<string, unknown>[] => {
     const others = nodes.filter((n) => n.id !== self)
     const chosen = [...new Set([s.a, s.b, s.c].slice(0, s.d % 4).map((n) => pick(others, n)?.id))].filter((id): id is string => id !== undefined)
-    return chosen.map((id, i) => ({ node: id, ...(s.flag && i === 0 && s.text.trim() !== '' ? { label: s.text.replace(/[\r\n]/gu, ' ') } : {}), ...(i === 1 ? { path: s.c % 2 === 0 ? 'curved' : 'straight' } : {}), ...(i === 2 ? { line: 'dotted', head: 'none' } : {}) }))
+    return chosen.map((id, i) => ({ node: id, ...(s.flag && i === 0 && s.text.trim() !== '' ? { label: s.text.replace(/[\r\n]/gu, ' ') } : {}), ...(i === 1 ? { path: s.c % 2 === 0 ? 'curved' : 'straight' } : {}), ...(i === 2 ? { line: 'dotted', head: 'none' } : {}), ...(canvas ? { from: pick(SIDES, s.a + i), ...(s.flag ? { at: pick(SIDES, s.b + i) } : {}), ...(i === 1 ? { both: true, color: pick(COLORS, s.c) } : {}) } : {}) }))
+  }
+  /** A canvas's card or group: a colour and arrows, on some. */
+  const asCard = (): Record<string, unknown> => {
+    const to = canvas ? linksFrom(undefined) : []
+    return { ...(canvas && s.c % 3 === 0 ? { color: s.flag ? '#12ab9f' : pick(COLORS, s.d)! } : {}), ...(to.length > 0 ? { to } : {}) }
   }
 
   switch (s.kind % 19) {
@@ -132,10 +141,10 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
         const block = { id: namer.id(doc), r: 0, type, parent: frame.id, ...content, ...(type === 'image' ? inTextFrom(s) : {}) } as Block
         return { op: 'add', block, at: s.c % (frame.kids.length + 1) }
       }
-      return { op: 'add', block: { id: namer.id(doc), r: 0, type, ...freePlace(), ...content, ...(type === 'image' ? onPageFrom(s) : {}) } as Block }
+      return { op: 'add', block: { id: namer.id(doc), r: 0, type, ...freePlace(), ...content, ...(type === 'image' ? onPageFrom(s) : {}), ...(type === 'table' ? {} : asCard()) } as Block }
     }
     case 2:
-      return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'frame', ...freePlace(), kids: [] } as Block }
+      return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'frame', ...freePlace(), kids: [], ...(canvas && s.flag ? { least: len(s.c) } : {}), ...asCard() } as Block }
     case 3: {
       const strokes = s.flag ? [strokeFrom(s)] : []
       return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'ink', ...freePlace(), strokes } as Block }
@@ -147,7 +156,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
     case 5: {
       const block = pick(blocks, s.a)
       if (!block) return undefined
-      const set = pick(fieldsFor(block, s, assets, long !== undefined), s.b)
+      const set = pick([...fieldsFor(block, s, assets, long !== undefined), ...(canvas && isLinked(block, true) ? [{ color: s.flag ? null : pick(COLORS, s.d) }, ...(block.type === 'frame' ? [{ least: s.flag ? null : len(s.c) }] : [])] : [])], s.b)
       return set && { op: 'update', id: block.id, set }
     }
     case 6: {
@@ -160,7 +169,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       return { op: 'update', id: doc.id, set: s.flag ? { title: s.text } : { rules: s.text ? [s.text] : [] } }
     case 8: {
       const block = pick(
-        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node' && b.type !== 'area' && b.type !== 'break'),
+        blocks.filter((b) => b.type !== 'frame' && b.type !== 'ink' && b.type !== 'node' && b.type !== 'area' && b.type !== 'embed' && b.type !== 'break'),
         s.a,
       )
       const frame = pick(frames, s.b)
@@ -228,7 +237,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       }
     }
     case 13: {
-      const unused = assets.filter((hash) => !blocks.some((b) => b.type === 'image' && b.asset === hash))
+      const unused = assets.filter((hash) => !blocks.some((b) => assetOf(b) === hash))
       if (s.flag && unused.length > 0) return { op: 'asset', hash: pick(unused, s.a)!, meta: null }
       return { op: 'asset', hash: namer.hash(doc), meta: { mime: 'image/png', w: 1 + len(s.c), h: 1 + len(s.d), bytes: s.a } }
     }
@@ -236,6 +245,11 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       // A node, added with its links: to nodes there already.
       if (!board) return undefined
       const to = linksFrom(undefined)
+      if (canvas) {
+        // A card that shows a note, or a file kept with this one.
+        const shows = s.flag || assets.length === 0 ? { note: `note${s.a % 9}` } : { asset: pick(assets, s.a)! }
+        return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'embed', ...freePlace(), ...shows, name: s.text.replace(/[\r\n]/gu, ' '), ...asCard() } as Block }
+      }
       const block = { id: namer.id(doc), r: 0, type: 'node', page: board.id, x: pos(s.b), y: pos(s.c), w: len(s.d), h: len(s.d + s.a), shape: pick(SHAPES, s.a)!, md: s.text, ...(s.c % 3 === 0 ? { color: pick(COLORS, s.d)! } : {}), ...(s.c % 4 === 0 ? { name: `S-${s.d % 5}` } : {}), ...(to.length > 0 ? { to } : {}) } as Block
       return { op: 'add', block }
     }
@@ -252,7 +266,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
         blocks.filter((b) => b.type === 'ink' && board !== undefined && b.page === board.id),
         s.a,
       )
-      const node = pick(nodes, s.b)
+      const node = pick(holders, s.b)
       if (!ink) return undefined
       return { op: 'update', id: ink.id, set: { on: node && !s.flag ? node.id : null } }
     }
@@ -261,7 +275,7 @@ export function planOp(namer: Namer, doc: Doc, s: Seed): Op | undefined {
       if (!board) return undefined
       const area = pick(blocks.filter((b) => b.type === 'area'), s.a)
       if (area && s.flag) return { op: 'update', id: area.id, set: { name: `Area ${s.c}` } }
-      return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'area', page: board.id, x: pos(s.b), y: pos(s.c), w: 1 + len(s.d), h: 1 + len(s.a), name: s.flag ? '' : `Area ${s.d}` } as Block, at: 0 }
+      return { op: 'add', block: { id: namer.id(doc), r: 0, type: 'area', page: board.id, x: pos(s.b), y: pos(s.c), w: 1 + len(s.d), h: 1 + len(s.a), name: s.flag ? '' : `Area ${s.d}`, ...asCard() } as Block, at: 0 }
     }
     default: {
       if (long) {
@@ -330,6 +344,8 @@ function fieldsFor(block: Block, s: Seed, assets: string[], long: boolean): Reco
     // An area is never sized to nothing.
     case 'area':
       return [{ w: 1 + len(s.c) }, { h: 1 + len(s.d) }, { name: `Area ${s.c}` }]
+    case 'embed':
+      return [...size, { name: s.text.replace(/[\r\n]/gu, ' ') }, block.note === undefined ? { asset: pick(assets, s.c) } : { note: `note${s.c % 9}` }]
     // A page break has no height; the paper from it on, its size and style.
     case 'break':
       return [{ w: len(s.c) }, { bg: s.flag ? null : pick(BGS, s.c) }, { paper: s.flag ? null : { w: 1 + len(s.c), h: 1 + len(s.d) } }]

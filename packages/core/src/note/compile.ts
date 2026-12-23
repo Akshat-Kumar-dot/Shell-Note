@@ -159,7 +159,7 @@ function blockOfType<T extends BlockType>(doc: Doc, written: string | undefined,
   const found = referTo(doc, written, context)
   if (!found.ok) throw new Error(found.why)
   const block = doc.block.get(found.id)!
-  if (block.type !== type) throw new Error(`${found.id} is ${/^[aeiou]/iu.test(kindOf(block)) ? 'an' : 'a'} ${kindOf(block)}, not a ${what}.`)
+  if (block.type !== type) throw new Error(`${found.id} is ${/^[aeiou]/iu.test(kindOf(block, doc.canvas)) ? 'an' : 'a'} ${kindOf(block, doc.canvas)}, not a ${what}.`)
   return block as Extract<Block, { type: T }>
 }
 

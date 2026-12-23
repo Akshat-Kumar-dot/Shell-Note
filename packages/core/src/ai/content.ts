@@ -88,9 +88,9 @@ export function contentTask(input: {
       }
       // On a board (v1.2), the steps around are many and links, not neighbours in the text: only the step next to it.
       const board = doc.kind === 'board'
-      const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
+      const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200, doc.canvas)}`)
       const ref = op.ref !== undefined ? doc.block.get(aliases.id(op.ref)) : anchor ? doc.block.get(anchor.id) : undefined
-      const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? blockLine(ref, 300) : undefined
+      const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? blockLine(ref, 300, doc.canvas) : undefined
       const context = [...(next === undefined ? [] : [`NEXT TO: ${next}`]), ...around].join('\n')
       // A board's new steps are written one to a line, steps in a row; a flowchart is Mermaid that the board reads (v1.2).
       if (op.kind === 'step') return { kind: 'items', prompt: { system: STEPS, user: `${context ? `${context}\n` : ''}${ask}` } }
@@ -99,7 +99,7 @@ export function contentTask(input: {
       return { kind, prompt: { system: topic(kind), user: `${context ? `${context}\n` : ''}${ask}` } }
     }
     case 'convert': {
-      const text = op.ids.map((alias) => blockLine(doc.block.get(aliases.id(alias))!, 2000)).join('\n')
+      const text = op.ids.map((alias) => blockLine(doc.block.get(aliases.id(alias))!, 2000, doc.canvas)).join('\n')
       const into = op.into
       const kind: ContentKind = into === 'list' || into === 'steps' ? 'items' : into === 'paragraph' ? 'text' : into
       return { kind, prompt: { system: kind === 'items' ? ITEMS : topic(kind), user: `BLOCKS\n${text}\n${ask}` } }

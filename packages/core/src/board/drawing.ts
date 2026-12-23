@@ -14,6 +14,7 @@
 import type { Box } from '../ink/geometry.js'
 import { isEndless, type Block, type Doc, type FreeBlock, type Id, type Link, type NodeBlock, type Page } from '../schema/doc.js'
 import { Along } from './along.js'
+import { CanvasLinks } from './canvas.js'
 import { Words } from './labels.js'
 import { flowOf } from './layout.js'
 import type { Flow } from './mermaid.js'
@@ -521,8 +522,9 @@ export class BoardLinks {
 
 /**
  * Every link of a board's page, in the order its charts read, with its path and its words' place. The words keep clear
- * of every step and every other block on the board.
+ * of every step and every other block on the board. A canvas's arrows are canvas.ts's.
  */
 export function boardLinks(doc: Doc, pageId: Id): DrawnLink[] {
+  if (doc.canvas) return new CanvasLinks().update(doc, pageId)
   return new BoardLinks().update(doc, pageId)
 }

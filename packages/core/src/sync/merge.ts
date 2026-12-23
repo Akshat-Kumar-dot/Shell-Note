@@ -15,7 +15,7 @@
 //   from the side named `first`.
 // Which side is `first` must be the same on every device, so the same two
 // versions merge into the same note wherever it is done.
-import { isEndless, isLong, MAX_LINKS, tieOf, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage, type Tie } from '../schema/doc.js'
+import { assetOf, holdsInk, isEndless, isLinked, isLong, linksOf, MAX_LINKS, tieOf, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage, type Tie } from '../schema/doc.js'
 import { carried } from '../tie/carry.js'
 import { tieProblem } from '../tie/check.js'
 import { MARGIN } from '../units.js'
@@ -62,6 +62,9 @@ function fitPlace(block: Fields): void {
   } else {
     delete block.behind
     delete block.fixed
+    // A canvas's card put into another's words is a card no more: its colour and its arrows go.
+    delete block.color
+    delete block.to
   }
 }
 
@@ -237,7 +240,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
 
     for (const key of new Set([...Object.keys(fw), ...Object.keys(fl)])) {
       if (SKIPPED.has(key)) continue
-      if (key === 'to' && out.type === 'node') {
+      if (key === 'to') {
         const links = mergeLinks(fw.to as Link[] | undefined, fl.to as Link[] | undefined, b?.to as Link[] | undefined, b !== undefined)
         if (links.length > 0) out.to = links
         else delete out.to
@@ -332,20 +335,23 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     else delete block[kept.id]
   }
 
-  // A board's links and ink: a link joins two nodes that are there, on one page; ink whose node went, and which
-  // stays because its own side changed it, belongs to no node.
-  const nodeOn = (id: Id, page: Id): boolean => {
+  // A board's links and ink: a link joins two steps, or two cards or groups of a canvas, that are there, on one page;
+  // ink whose step or card went, and which stays because its own side changed it, belongs to nothing.
+  const canvas = W.canvas === true
+  const on = (id: Id, page: Id): Block | undefined => {
     const target = has(block, id) ? block[id] : undefined
-    return target?.type === 'node' && target.page === page
+    return target && 'page' in target && target.page === page ? target : undefined
   }
   for (const kept of Object.values(block)) {
-    if (kept.type === 'node' && kept.to !== undefined) {
-      const links = kept.to.filter((link) => link.node !== kept.id && nodeOn(link.node, kept.page))
-      if (links.length === kept.to.length) continue
+    if (!('page' in kept)) continue
+    const to = linksOf(kept)
+    if (to.length > 0) {
+      const links = to.filter((link) => link.node !== kept.id && isLinked(on(link.node, kept.page), canvas))
+      if (links.length === to.length) continue
       const node: Fields = { ...kept, to: links }
       if (links.length === 0) delete node.to
       block[kept.id] = node as Block
-    } else if (kept.type === 'ink' && kept.on !== undefined && !nodeOn(kept.on, kept.page)) {
+    } else if (kept.type === 'ink' && kept.on !== undefined && !holdsInk(on(kept.on, kept.page), canvas)) {
       const ink: Fields = { ...kept }
       delete ink.on
       block[kept.id] = ink as Block
@@ -485,7 +491,8 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   // Pictures are named by what they hold, so the same name is the same picture: every one still shown stays.
   const shown = new Set<string>()
   for (const kept of Object.values(block)) {
-    if (kept.type === 'image') shown.add(kept.asset)
+    const file = assetOf(kept)
+    if (file !== undefined) shown.add(file)
     if (kept.type === 'ink') for (const stroke of kept.strokes) if (stroke.pm?.pic !== undefined) shown.add(stroke.pm.pic)
   }
   for (const item of media) if (item.kind === 'file') shown.add(item.asset)
@@ -505,6 +512,8 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     id: mine.id,
     title,
     ...(kind !== undefined ? { kind } : {}),
+    // A board is made a canvas and stays one, on every device.
+    ...(canvas ? { canvas } : {}),
     ...(view !== undefined ? { view } : {}),
     ...(cover !== undefined ? { cover } : {}),
     rev: mine.rev,

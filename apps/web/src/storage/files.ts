@@ -3,7 +3,7 @@
 // File System Access API (Chrome, Edge), Save asks once where to put the file
 // and then writes to the same file again; elsewhere Save downloads a copy and
 // Open uses the browser's file input.
-import { pack, unpack, type Doc, type Opened } from '@shellnote/core'
+import { assetOf, pack, unpack, type Doc, type Opened } from '@shellnote/core'
 import type { AssetStore } from '@shellnote/editor'
 import { EXTENSION, fileName } from '@shellnote/library'
 
@@ -21,9 +21,9 @@ interface Permitted {
   requestPermission?: (options: { mode: 'readwrite' }) => Promise<Permission>
 }
 
-/** The note as file bytes, with the pictures its image blocks show. Pictures it no longer shows are left out. */
+/** The note as file bytes, with the pictures and files its blocks show. Those it no longer shows are left out. */
 export async function noteBytes(doc: Doc, assets: AssetStore): Promise<Uint8Array> {
-  const shown = new Set(doc.block.list().flatMap((block) => (block.type === 'image' ? [block.asset] : [])))
+  const shown = new Set(doc.block.list().flatMap((block) => assetOf(block) ?? []))
   const bytes: Record<string, Uint8Array> = {}
   for (const hash of shown) {
     const blob = assets.blob(hash)

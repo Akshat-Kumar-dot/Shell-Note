@@ -46,6 +46,7 @@ Anything else inside a zip is skipped and never read.
 | `id` | The document's id. Ids are unique across the document, its pages and its blocks. |
 | `title` | The title. |
 | `kind` | From version 5, and only when set: what the note is for, `text`, `sketch` or `mixed`. It chooses the tools shown first, the paper of new pages and the note's picture in the library; it never changes what the note holds. Missing: `mixed`. From version 6 also `board`, which is made as a board and stays one (see Boards). |
+| `canvas` | From version 11, and only on a board made as a canvas: `true` (see Canvases). |
 | `view` | From version 5, and only when set: how the pages are shown, `pages` (one below another, with a gap) or `seamless` (one sheet with no breaks, the margins between two pages folded away). The pages are the same either way. Missing: `pages`. |
 | `cover` | From version 5, and only when set: the hash of the note's cover picture, one of its own assets. |
 | `rev` | Goes up by one with each change. Edits from an AI or MCP name the `rev` they were based on. |
@@ -141,7 +142,7 @@ An empty caption is removed rather than stored as `""`.
 | 8 | 6 December 2026 | A note's one endless sheet: a long page (`long`, and `wide` for one that grows every way), `break` blocks where a new page starts, and `above` on a block in a frame (see Endless sheets). Nothing in version 7 changes meaning. |
 | 9 | 23 December 2026 | A thing on an endless sheet may be fastened to a text's words, and goes where they go (`tie`, see Endless sheets). Nothing in version 8 changes meaning. |
 | 10 | 23 December 2026 | A table may hold its rows' heights and room at its left (`heights`, `left`, see Tables); a picture in a text its width and the side it stands on (`width`, `wrap`), and one on a page whether it lies under the words or stays in its place (`behind`, `fixed`, see Pictures). Nothing in version 9 changes meaning. |
-| 11 | 23 December 2026 | A board's step may hold the name it has in its flowchart's code (`name`, see Boards). Nothing in version 10 changes meaning. |
+| 11 | 23 December 2026 | Canvases: a board of cards, groups and arrows (`"canvas": true`, see Canvases), with `embed` blocks for its notes and files. And a flowchart's step may hold the name it has in the flowchart's code (`name`, see Boards). Nothing in version 10 changes meaning. |
 | 2 | 10 October 2026 | Words may be underlined, `[words]{.underline}`; written small below or above the line, `H[2]{.sub}O`, `x[2]{.sup}`; or given a size or font of their own, `[words]{size=l}`, `[words]{font=lora}` (Pandoc's span form). A table may hold its column widths, its width and its look (`cols`, `width`, `look`). |
 
 Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for one with something fastened to words, 10 only for one with the table and picture fields of version 10, 11 only for a board whose steps have names of their own; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
@@ -228,6 +229,32 @@ From version 7, a board may hold areas, each a named rectangle that prints as on
 ```
 
 An area holds nothing and joins nothing: what lies inside it is what it prints, and moving it never moves that. Its `name` is one line of at most 80 characters, and it has a width and a height.
+
+## Canvases
+
+From version 11, a board may be made a canvas: `"canvas": true` in `doc.json`, beside `"kind": "board"`. A canvas stays one. It holds cards, groups and arrows, where any other board holds steps and links; it has no `node` blocks.
+
+A card is any block placed on the page but ink: a `frame` with its words, an `image`, a `math` or `diagram` block, or an `embed`. A group is an `area`: a named box round cards, which prints as no page of its own. What a group holds is never written down: it is what lies wholly inside it, and moving it by its name takes that along.
+
+```json
+"f1": {"id":"f1","r":2,"type":"frame","page":"p1","x":0,"y":0,"w":6500,"h":2400,"kids":["t1"],"least":2000,"color":"red","to":[{"node":"i1","label":"looks like","from":"right","at":"left"}]},
+"g1": {"id":"g1","r":1,"type":"area","page":"p1","x":-500,"y":-1500,"w":16000,"h":9000,"name":"Before we go","color":"green"},
+"e1": {"id":"e1","r":5,"type":"embed","page":"p1","x":0,"y":5000,"w":6500,"h":2300,"note":"ph1","name":"Hotel notes"},
+"e2": {"id":"e2","r":6,"type":"embed","page":"p1","x":24000,"y":5000,"w":9000,"h":12000,"asset":"9f2c…","name":"tickets.pdf"}
+```
+
+| Field | On | Meaning |
+|---|---|---|
+| `color` | cards and groups | Only when set: a named colour or a colour code. |
+| `to` | cards and groups | Only when an arrow leaves it: its arrows, as a node's links are kept. Each names a card or a group of the same page, never itself, and each one once. |
+| `least` | a `frame` | Only when set: how tall the card is at least. `h` is that, or as tall as its words when they need more. |
+| `note` | an `embed` | The id of the note it shows, as it is now: never a copy of it. |
+| `asset` | an `embed` | The file it shows, one of the note's assets, a PDF or any other. An `embed` has a `note` or an `asset`, never both. |
+| `name` | an `embed` | The note's title when it was put there, or the file's name: one line, at most 200 characters. |
+
+An arrow is a link, and may say four things more: `from` and `at`, the sides it leaves and comes to (`top`, `right`, `bottom`, `left`; missing: the sides nearest each other); `both`, `true` for an arrow at both its ends; and `color`. It is a curve unless `path` is `straight`. These, and `color`, `to` and `least` above, are only for a canvas.
+
+Ink written on a card holds the card's id in `on`, as ink on a step does. Removing a card or a group takes the arrows to it and the ink on it; what lies inside a group stays. A picture moved into a card's words leaves its colour and its arrows behind.
 
 ## Endless sheets
 

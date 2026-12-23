@@ -1,0 +1,14 @@
+Trip plan
+board p1
+g1 group "Before we go" → f2
+f1 card → i1 looks like, e1
+  t1 h2 Pack
+  t2 todo [x] Passport and tickets
+i1 image A mountain lake
+e1 note "Hotel notes"
+e2 file "tickets.pdf" → f2
+f2 card
+  t3 p Leave at six
+k1 ink (1 stroke) on f2
+k2 ink "do not forget"
+m1 math 2 \times 48 = 96
