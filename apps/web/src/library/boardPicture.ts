@@ -2,8 +2,10 @@
 // canvas the shape of a card's picture: its steps as their shapes, its links as their lines, its ink, its text boxes and
 // its pictures, on white paper. Words too small to read at that size are thin grey bars, as far out on the screen. An
 // area, which only says what prints, is not drawn. A step too small to see is a dot, and past a few thousand links each
-// is a straight line from step to step: at that size that is all the picture shows, and it is drawn in a moment.
-import { boardLinks, isEndless, parseInline, plainText, shapePath, wordLines, wordsArea, type Color, type Doc, type FreeBlock, type NodeBlock, type Route } from '@shellnote/core'
+// is a straight line from step to step: at that size that is all the picture shows, and it is drawn in a moment. A
+// canvas's groups are drawn behind its cards, each card a rounded box in its colour with its words from its top, or the
+// name of the note or the file it shows.
+import { boardLinks, holdsInk, isEndless, linksOf, parseInline, plainText, shapePath, wordLines, wordsArea, type Color, type Doc, type FreeBlock, type NodeBlock, type Route } from '@shellnote/core'
 import { NAMED_HEX } from '@shellnote/editor'
 
 /** The picture's size in pixels: a card's picture's shape. */
@@ -19,6 +21,9 @@ const LINE = LETTER * 1.45
 const ROUTED = 3000
 const GRAY = NAMED_HEX.gray
 const INK = NAMED_HEX.ink
+/** A card's edge with no colour of its own, and the room between its edge and its words, in the note's units. */
+const CARD_EDGE = '#b9bcc4'
+const CARD_ROOM = 360
 /** How strongly a step too small to see is drawn: half its colour over what is under it. */
 const DOT = 0.5
 
@@ -59,12 +64,13 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, canvas.width, canvas.height)
 
-  // What it holds, and the box round it: an area only says what prints.
+  // What it holds, and the box round it: an area only says what prints, but a canvas's groups are part of it.
+  const onCanvas = doc.canvas === true
   const blocks: FreeBlock[] = []
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const id of page.free) {
     const block = doc.block.get(id)
-    if (!block || !('page' in block) || block.type === 'area') continue
+    if (!block || !('page' in block) || (block.type === 'area' && !onCanvas)) continue
     blocks.push(block)
     left = Math.min(left, block.x)
     top = Math.min(top, block.y)
@@ -87,9 +93,23 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
       for (let y = y0; y < canvas.height; y += dot) for (let x = x0; x < canvas.width; x += dot) g.fillRect(x - 0.4, y - 0.4, 0.8, 0.8)
     }
 
-    // The links, under the steps.
+    /** A card's box, or a group's: a rounded edge in its colour, and that colour as a light tint inside. */
+    const card = (block: FreeBlock, tint: string): void => {
+      const named = 'color' in block ? block.color : undefined
+      const [x, y, w, h] = [X(block.x), Y(block.y), block.w * scale, block.h * scale]
+      g.beginPath()
+      g.roundRect(x, y, w, h, Math.min(200 * scale, w / 2, h / 2))
+      g.fillStyle = named === undefined ? tint : `${colour(named)}1a`
+      g.fill()
+      g.lineWidth = Math.max(0.6, 25 * scale)
+      g.strokeStyle = named === undefined ? CARD_EDGE : colour(named)
+      g.stroke()
+    }
+    for (const block of blocks) if (block.type === 'area') card(block, '#1d1d220a')
+
+    // The links, under the steps and the cards.
     const nodes = blocks.filter((block): block is NodeBlock => block.type === 'node')
-    const count = nodes.reduce((sum, node) => sum + (node.to?.length ?? 0), 0)
+    const count = blocks.reduce((sum, block) => sum + linksOf(block).length, 0)
     g.strokeStyle = GRAY
     g.fillStyle = GRAY
     g.lineWidth = Math.max(0.6, 55 * scale)
@@ -102,13 +122,28 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
         else for (const point of rest) g.lineTo(X(point.x), Y(point.y))
       }
       const links = boardLinks(doc, pageId)
-      g.beginPath()
-      for (const link of links) along(link.route)
-      g.stroke()
+      // All of one colour in one go: there are few colours, and there may be thousands of links.
+      const byColour = new Map<string, typeof links[number][]>()
+      for (const link of links) {
+        const tone = link.link.color === undefined ? GRAY : colour(link.link.color)
+        const those = byColour.get(tone)
+        if (those) those.push(link)
+        else byColour.set(tone, [link])
+      }
+      for (const [tone, those] of byColour) {
+        g.strokeStyle = tone
+        g.beginPath()
+        for (const link of those) along(link.route)
+        g.stroke()
+      }
       // An arrow's head, where it can be seen; a link's words on their patch, or a grey bar where they are too small.
       for (const link of links) {
-        const [a, b] = link.route.points.slice(-2)
-        if (link.link.head !== 'none' && a && b && 200 * scale >= 2) {
+        g.fillStyle = link.link.color === undefined ? GRAY : colour(link.link.color)
+        const ends: (readonly [Route['points'][number] | undefined, Route['points'][number] | undefined])[] = []
+        if (link.link.head !== 'none') ends.push([link.route.points.at(-2), link.route.points.at(-1)])
+        if (link.link.both) ends.push([link.route.points[1], link.route.points[0]])
+        for (const [a, b] of ends) {
+          if (!a || !b || 200 * scale < 2) continue
           const angle = Math.atan2(b.y - a.y, b.x - a.x)
           const size = 200 * scale
           g.beginPath()
@@ -135,10 +170,10 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
     } else {
       // Many links: a straight line from the middle of a step to the middle of the step it leads to.
       g.beginPath()
-      for (const node of nodes)
-        for (const link of node.to ?? []) {
+      for (const node of blocks)
+        for (const link of linksOf(node)) {
           const to = doc.block.get(link.node)
-          if (to?.type !== 'node') continue
+          if (!to || !('page' in to)) continue
           g.moveTo(X(node.x + node.w / 2), Y(node.y + node.h / 2))
           g.lineTo(X(to.x + to.w / 2), Y(to.y + to.h / 2))
         }
@@ -168,6 +203,32 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
       const step = LINE * scale
       const first = box.y + box.h / 2 - ((laid.length - 1) * step) / 2
       laid.forEach((line, i) => g.fillText(line, box.x + box.w / 2, first + i * step, box.w))
+    }
+    /** A card's words, from its top-left corner: as words where they can be read, else a thin grey bar for each line that fits. */
+    const cardWords = (texts: readonly string[], box: { x: number; y: number; w: number; h: number }, wide: number): void => {
+      const [size, step, room] = [LETTER * scale, LINE * scale, CARD_ROOM * scale]
+      let y = box.y + room + step / 2
+      const foot = box.y + box.h - room / 2
+      g.textAlign = 'left'
+      g.textBaseline = 'middle'
+      g.font = `${size}px system-ui, sans-serif`
+      for (const text of texts) {
+        if (size < FAR_PX) {
+          g.fillStyle = `${INK}66`
+          for (const width of wordLines(text, wide)) {
+            if (y + step / 2 > foot) return
+            g.fillRect(box.x + room, y - size * 0.27, Math.min(width * scale, box.w - 2 * room), Math.max(0.5, size * 0.55))
+            y += step
+          }
+          continue
+        }
+        g.fillStyle = INK
+        for (const line of wrapped(g, text, box.w - 2 * room)) {
+          if (y + step / 2 > foot) return
+          g.fillText(line, box.x + room, y, box.w - 2 * room)
+          y += step
+        }
+      }
     }
 
     // The steps too small to see: a dot each, in its colour at half strength, so that thousands of them are a grey
@@ -218,6 +279,7 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
     }
 
     for (const block of blocks) {
+      if (onCanvas && holdsInk(block, true)) card(block, '#fafafb')
       if (block.type === 'ink') {
         // Handwriting, as its strokes.
         for (const stroke of block.strokes) {
@@ -232,13 +294,17 @@ export async function drawBoardPicture(doc: Doc, blob: (hash: string) => Blob | 
           g.stroke()
         }
       } else if (block.type === 'frame') {
-        // A text box: its words, as words or grey bars.
-        const text = block.kids
-          .map((id) => doc.block.get(id))
-          .flatMap((kid) => (kid?.type === 'text' ? [plainText(parseInline(kid.md))] : []))
-          .join(' ')
+        // A text box: its words, as words or grey bars. A card's, a paragraph a line or more.
+        const texts = block.kids.map((id) => doc.block.get(id)).flatMap((kid) => (kid?.type === 'text' ? [plainText(parseInline(kid.md))] : []))
+        if (onCanvas) {
+          cardWords(texts, { x: X(block.x), y: Y(block.y), w: block.w * scale, h: block.h * scale }, block.w - 2 * CARD_ROOM)
+          continue
+        }
+        const text = texts.join(' ')
         const box = { x: X(block.x), y: Y(block.y), w: block.w * scale, h: Math.max(block.h, 900) * scale }
         words(text, box, () => wordLines(text.replace(/\*/gu, ''), block.w), INK)
+      } else if (block.type === 'embed') {
+        cardWords([block.name], { x: X(block.x), y: Y(block.y), w: block.w * scale, h: block.h * scale }, block.w - 2 * CARD_ROOM)
       } else if (block.type === 'image') {
         const bytes = blob(block.asset)
         const [x, y, w, h] = [X(block.x), Y(block.y), block.w * scale, block.h * scale]
