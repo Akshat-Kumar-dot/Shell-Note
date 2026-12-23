@@ -15,8 +15,9 @@ const byId = (pages: readonly PageFacts[]): Map<string, Placed> => new Map(pages
 const pairs = (pages: readonly PageFacts[]): Set<string> => new Set(pages.flatMap((page) => page.overlaps.map(([a, b]) => `${a} overlaps ${b}`)))
 const mm = (units: number): string => String(Math.round(units / 100))
 
-/** What changed from one note to the other, in a line; none when nothing the person would see did. */
+/** What changed in a note, in a line; none when nothing the person would see did, or when another note is open now, which is no change of the first. */
 export function changeReport(before: Doc, after: Doc, drawnBefore?: ReadonlyMap<string, Drawn>, drawnAfter?: ReadonlyMap<string, Drawn>): string | undefined {
+  if (before.id !== after.id) return undefined
   // A board has no pages to read top to bottom: its steps and blocks, by id.
   if (after.kind === 'board') return boardReport(before, after)
   const old = everyPage(before, drawnBefore)

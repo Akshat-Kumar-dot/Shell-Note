@@ -2,12 +2,18 @@
 // the model sees what its lines did, rather than predicting it.
 import { describe, expect, it } from 'vitest'
 import { apply } from '../../src/apply.js'
+import { createDoc } from '../../src/create.js'
 import { changeReport } from '../../src/note/report.js'
 import { MIXED } from '../fixtures/index.js'
 
 describe('the change report', () => {
   it('says nothing when nothing changed', () => {
     expect(changeReport(MIXED, MIXED)).toBeUndefined()
+  })
+
+  it('says nothing of another note opened since, whatever kind either is', () => {
+    const board = createDoc({ board: true })
+    expect([changeReport(MIXED, createDoc({})), changeReport(board, MIXED), changeReport(MIXED, board)]).toEqual([undefined, undefined, undefined])
   })
 
   it('names a new block by what it is, its first words and where it went, and a removed one', () => {
