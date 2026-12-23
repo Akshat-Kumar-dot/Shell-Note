@@ -256,8 +256,10 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     // parts one new card from the next, each joined to the card they follow.
     const each = ops.flatMap((op, i) => {
       const content = (op as { content?: string }).content ?? contents[i]
-      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content, op.ref === undefined ? undefined : doc.block.get(aliases.id(op.ref)), instruction, [...aliases.selected, ...aliases.near].map((each) => doc.block.get(each.id))) : op.kind === 'card' ? cardsIn(content, instruction) : [content]
-      return pieces.map((piece) => ({ op, content: piece, link: href ?? links[i] }))
+      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content, op.ref === undefined ? undefined : doc.block.get(aliases.id(op.ref)), instruction, [...aliases.selected, ...aliases.near].map((each) => doc.block.get(each.id))) : op.kind === 'card' ? cardsIn(content, instruction, op.ref === undefined ? [] : linesOf(doc, aliases.id(op.ref))) : [content]
+      // A step asked for as a question or a decision is one, whatever shape the model gave it.
+      const decides = board && op.op === 'insert' && op.kind === 'step' && A_DECISION.test(instruction)
+      return pieces.map((piece, at) => ({ op: decides && at === 0 ? { ...op, shape: 'diamond' as const } : op, content: piece, link: href ?? links[i] }))
     })
     each.forEach(({ op, content, link }, i) => {
       const step = compile(op, { doc: scratch, aliases, selection, newId, places, chain, ...(content === undefined ? {} : { content }), ...(link === undefined ? {} : { href: link }), ...(near ? { near } : {}) })
@@ -600,6 +602,7 @@ function stepsIn(content: string, beside: Block | undefined, instruction: string
   const lines = content
     .split('\n')
     .map((line) => line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim())
+    .map((line) => (/\bask\b/iu.test(instruction) ? line : line.replace(/^ASK:\s+/u, '')))
     .filter((line) => line !== '')
   if (lines.length > MAX_CHART_NODES) throw new ValidationError('content', `At most ${MAX_CHART_NODES} steps go in a row. Make a flowchart of the rest.`)
   // What a small model writes back of its prompt is no new step: the step they go next to, and the prompt's headings.
@@ -640,9 +643,31 @@ function againIn(content: string, before: string, instruction: string): string {
 const ONE_CARD = /\b(?:a|an|one|another)\s+(?:new\s+)?card\b/giu
 const MORE_CARDS = /\b(?:cards|each|every|both|few|some|several|ones?\s+(?:for|about|on|with)|(?:two|three|four|five|six|\d+)\s+(?:\S+\s+)?cards)\b/iu
 
-/** The words of a canvas's new cards, a line of dashes between two; one card holds them all when one was asked for. No words at all make one empty card, to type in. */
-function cardsIn(content: string, instruction: string): string[] {
+/** "add a question after it", "put a yes or no decision here": the new step is a decision. */
+const A_DECISION = /^(?:(?:please|then|now|and)\s+)*(?:add|put|insert|make|create|draw)\s+(?:in\s+)?(?:an?|another|one)\s+(?:(?:new|last|final|yes\s*(?:or|\/|-)\s*no)\s+)*(?:question|decision|choice)\b(?!\s+mark\b)(?!.*\b(?:box|rectangle|square|circle|oval|pill)\b)/iu
+/** A request that may want a card's own words on a new one: its parts, or a copy. */
+const FROM_ITSELF = /\b(?:split|part|parts|divide|break|separate|halves|cop(?:y|ies)|duplicate|repeat|same|again|move)\b/iu
+
+/** The lines of a card's words, or none. */
+const linesOf = (doc: Doc, id: Id): string[] => {
+  const card = doc.block.get(id)
+  return (card?.type === 'frame' ? card.kids : []).flatMap((kid) => {
+    const text = doc.block.get(kid)
+    return text?.type === 'text' ? [plain(plainText(parseInline(text.md)))] : []
+  })
+}
+
+/**
+ * The words of a canvas's new cards, a line of dashes between two; one card holds them all when one was asked for. No
+ * words at all make one empty card, to type in. `beside` is what the card they go next to says: a small model may write
+ * that card first, and it is no new one.
+ */
+function cardsIn(content: string, instruction: string, beside: readonly string[]): string[] {
   let cards = partCards(content)
+  if (cards.length > 1 && !MORE_CARDS.test(instruction) && !FROM_ITSELF.test(instruction)) {
+    const lines = cards[0]!.split('\n').map((line) => plain(plainText(parseInline(line.replace(/^\s*(?:#{1,6}|[-*+•]|\d{1,3}[.)])\s+/u, ''))))).filter((line) => line !== '')
+    if (lines.length > 0 && lines.every((line) => beside.some((said) => said === line || said.startsWith(`${line} `)))) cards = cards.slice(1)
+  }
   if (cards.length > 1 && instruction.match(ONE_CARD)?.length === 1 && !MORE_CARDS.test(instruction)) cards = [cards.join('\n\n')]
   if (cards.length > MOST_CARDS) throw new ValidationError('content', `At most ${MOST_CARDS} cards at once. Put more on each card.`)
   return cards.length > 0 ? cards : ['']

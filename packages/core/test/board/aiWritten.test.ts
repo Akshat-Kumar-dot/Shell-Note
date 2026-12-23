@@ -108,6 +108,29 @@ describe('what a model leaves out or writes too much of', () => {
     for (const said of ['add two cards about trains', 'add a card for each train', 'a card for the fast train and a card for the slow one', 'add a card for the fast train and one for the slow', 'trains?']) expect(await made(said), said).toBe(2)
   })
 
+  it('a new card has none of the words of the one it goes next to, written first', async () => {
+    const said = (doc: Doc, id: string): string => ((doc.block.get(id) as { kids: string[] }).kids ?? []).map((kid) => (doc.block.get(kid) as { md: string }).md).join('\n')
+    const made = async (instruction: string, reply: string): Promise<string[]> => {
+      const { out } = await modelled(CANVAS, instruction, ['{"ops":[{"op":"insert","at":"after","ref":"a","kind":"card"}]}', reply], { blocks: ['f2'] })
+      return out.doc.block.list().filter((block) => block.type === 'frame' && !CANVAS.block.has(block.id)).map((block) => said(out.doc, block.id))
+    }
+    const own = said(CANVAS, 'f2')
+    expect(await made('put one after it saying Paint the fence', `# ${own}\n\n---\n\n# Paint the fence`)).toEqual(['Paint the fence'])
+    expect(await made('put one after it saying Paint the fence', `${own}\n---\nPaint the fence\n---\nIn green`)).toEqual(['Paint the fence', 'In green'])
+    // Its own words are wanted, or are all there is.
+    for (const instruction of ['split this into its parts', 'two cards like this', 'a copy of this and one on fences']) expect(await made(instruction, `${own}\n---\nPaint the fence`), instruction).toEqual([own, 'Paint the fence'])
+    expect(await made('put one after it that says it too', own)).toEqual([own])
+  })
+
+  it('a step asked for as a question or a decision is one', async () => {
+    const made = async (instruction: string, shape = '', reply = 'Is it paid?'): Promise<[string, string]> => {
+      const [one] = fresh(POST, (await modelled(POST, instruction, [`{"ops":[{"op":"insert","at":"after","ref":"a","kind":"step"${shape}}]}`, reply], pick(POST, 'Test'))).out.doc)
+      return [one!.md, one!.shape]
+    }
+    for (const said of ['add a question after it asking whether they pay', 'then add another yes or no question on paying', 'put a decision here on whether it is paid']) expect(await made(said, ',"shape":"box"', 'ASK: Is it paid?'), said).toEqual(['Is it paid?', 'diamond'])
+    for (const said of ['add a step after it with a question about paying', 'add a question in a box about paying', 'add a question mark step on paying']) expect((await made(said, ',"shape":"box"'))[1], said).toBe('box')
+  })
+
   it('steps and cards listed once for each are written once, all together', async () => {
     const card = (at: string, role: string): string => `{"op":"insert","at":"${at}","ref":"a","kind":"card","role":"${role}"}`
     const { out, asked } = await modelled(CANVAS, 'three cards of things to see there', [`{"ops":[${card('here', 'h3')},${card('after', 'li')},${card('after', 'p')}]}`, 'Kyoto\n---\nNara\n---\nUji'], { blocks: ['f2'] })
