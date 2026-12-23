@@ -2,8 +2,9 @@
 // hand makes on it.
 import { describe, expect, it } from 'vitest'
 import {
-  apply, arrowRoute, become, canvasOrder, CanvasLinks, cardAt, createDoc, drawArrowOps, facing, fromFiles, heldBy, linksOf, merge, moveArrowOps, newCardOps, outline, parseDoc, plainOf, readBlocks,
-  sameContent, sideNear, sidesBetween, structureProblems, toFiles, writtenVersion, type AreaBlock, type Block, type Doc, type Op,
+  alongWith, apply, arrowRoute, become, besideCard, canvasOrder, CanvasLinks, CARD, cardAt, colourOps, createDoc, drawArrowOps, facing, fromFiles, heldBy, linksOf, merge, moveArrowOps, moveCardOps,
+  newCardOps, outline, parseDoc, plainOf, readBlocks, roomNear, roundCards,
+  sameContent, sideNear, sidesBetween, structureProblems, toFiles, writtenVersion, type AreaBlock, type Block, type Box, type Doc, type Frame, type Op,
 } from '../../src/index.js'
 import { BOARD, CANVAS, MIXED } from '../fixtures/index.js'
 import { asJson, expectError, step } from '../helpers.js'
@@ -192,6 +193,46 @@ describe('groups', () => {
     const from = performance.now()
     expect(canvasOrder(many, many.page[PAGE]!)).toHaveLength(6000)
     expect(performance.now() - from).toBeLessThan(2000)
+  })
+})
+
+describe('cards moved, placed and coloured', () => {
+  const places = (doc: Doc, ids: string[]) => ids.map((id) => { const block = doc.block.get(id) as Frame; return [block.x, block.y] })
+
+  it('a group goes with all it holds, a card with the ink on it, each once', () => {
+    expect([...alongWith(CANVAS, ['g1', 'f1'])].sort()).toEqual(['e1', 'f1', 'g1', 'i1'])
+    const { doc } = step(CANVAS, moveCardOps(CANVAS, ['g1', 'f1'], 100, -50))
+    expect(places(doc, ['g1', 'f1', 'i1', 'e1', 'f2'])).toEqual([[-400, -1550], [100, -50], [9100, -50], [100, 4950], [24_000, 0]])
+    const one = step(CANVAS, moveCardOps(CANVAS, ['f2'], 100, 0)).doc
+    expect(places(one, ['f2', 'k1', 'k2'])).toEqual([[24_100, 0], [24_600, 300], [40_000, 300]])
+    expect(moveCardOps(CANVAS, ['f2'], 0, 0)).toEqual([])
+    expect(moveCardOps(CANVAS, ['nothing'], 1, 1)).toEqual([])
+  })
+
+  it('a new card takes the nearest room, never on a card', () => {
+    const lies = (box: Box): boolean => CANVAS.block.list().some((block) => 'page' in block && block.type !== 'area' && block.type !== 'ink' && block.x < box.x + box.w && box.x < block.x + block.w && block.y < box.y + box.h && box.y < block.y + block.h)
+    expect(roomNear(CANVAS, 'p1', CARD, { x: 60_000, y: 0 })).toEqual({ x: 56_750, y: -1000, w: 6500, h: 2000 })
+    for (let x = -5000; x < 40_000; x += 1700) for (let y = -4000; y < 24_000; y += 1300) expect(lies(roomNear(CANVAS, 'p1', CARD, { x, y })), `${x}, ${y}`).toBe(false)
+    // One card so big that no place near has room: right of everything.
+    const wide = createDoc({ canvas: true })
+    const page = wide.pages[0]!
+    const full = step(wide, newCardOps(page, { x: -200_000, y: -200_000, w: 400_000, h: 400_000 }, 'a1', 'a2')).doc
+    expect(roomNear(full, page, CARD, { x: 0, y: 0 })).toMatchObject({ x: 202_000, y: -1000 })
+  })
+
+  it('goes beside another, or under the ones beside it already', () => {
+    const f2 = CANVAS.block.get('f2') as Frame
+    expect(besideCard(CANVAS, f2, 'after')).toEqual({ x: 32_500, y: 0, w: 6500, h: 2000 })
+    expect(besideCard(CANVAS, f2, 'before')).toEqual({ x: 15_500, y: 0, w: 6500, h: 2000 })
+    const { doc } = step(CANVAS, newCardOps('p1', besideCard(CANVAS, f2, 'after'), 'a1', 'a2'))
+    expect(besideCard(doc, f2, 'after')).toMatchObject({ x: 32_500, y: 2500 })
+  })
+
+  it('a group goes round cards and their ink with room, and a colour only where it changes one', () => {
+    expect(roundCards(CANVAS, ['f1', 'i1'])).toEqual({ x: -1000, y: -1000, w: 16_000, h: 6000 })
+    expect(roundCards(CANVAS, [])).toBeUndefined()
+    expect(colourOps(CANVAS, ['f1', 'f2', 'f1', 'k1', 'none'], 'red')).toEqual([{ op: 'update', id: 'f2', set: { color: 'red' } }])
+    expect(colourOps(CANVAS, ['f1', 'f2'], null)).toEqual([{ op: 'update', id: 'f1', set: { color: null } }])
   })
 })
 

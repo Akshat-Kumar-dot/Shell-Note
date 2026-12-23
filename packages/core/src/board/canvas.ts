@@ -4,9 +4,9 @@
 // An arrow leaves the side of its card it was drawn from and comes to the side it was let go at; where it does not say,
 // the sides that lie nearest each other. It is one curve, or a straight line when it says so, and its words sit at its
 // middle. What a group holds is never kept: it is what lies wholly inside it when it is asked. Units are 0.01 mm.
-import { placedNear } from '../draft.js'
+import { inkOn, placedNear } from '../draft.js'
 import type { Box } from '../ink/geometry.js'
-import { holdsInk, isLinked, linksOf, MAX_LINKS, Side, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
+import { holdsInk, isLinked, linksOf, MAX_LINKS, Side, type AnyColor, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { DrawnLink } from './drawing.js'
 import { portOf } from './geometry.js'
@@ -161,6 +161,37 @@ export function heldBy(doc: Doc, group: AreaBlock): Id[] {
   })
 }
 
+/**
+ * The moves that take some of a canvas's blocks `dx`, `dy` along, in the note's order: a group with what lies wholly
+ * inside it, a card with the ink written on it.
+ */
+export function moveCardOps(doc: Doc, ids: Iterable<Id>, dx: number, dy: number): Op[] {
+  if (dx === 0 && dy === 0) return []
+  const moving = alongWith(doc, ids)
+  return [...moving]
+    .sort((a, b) => doc.block.rank(a)! - doc.block.rank(b)!)
+    .flatMap((id): Op[] => {
+      const block = doc.block.get(id)!
+      return 'page' in block ? [{ op: 'move', id, to: { page: block.page, x: block.x + dx, y: block.y + dy } }] : []
+    })
+}
+
+/** Some of a canvas's blocks with what goes along when they are moved: what a group holds, the ink on a card. */
+export function alongWith(doc: Doc, ids: Iterable<Id>): Set<Id> {
+  const all = new Set<Id>()
+  const take = (id: Id): void => {
+    if (!doc.block.has(id)) return
+    all.add(id)
+    for (const ink of inkOn(doc.block, id)) all.add(ink)
+  }
+  for (const id of ids) {
+    take(id)
+    const block = doc.block.get(id)
+    if (block?.type === 'area') for (const held of heldBy(doc, block)) take(held)
+  }
+  return all
+}
+
 /** Past this many groups, a canvas is read as it lies, not group by group: a file made to be slow stays quick. */
 const MOST_GROUPS = 2000
 
@@ -249,6 +280,80 @@ export function sideNear(box: Box, point: Point): Side {
     if (far < least) [best, least] = [side, far]
   }
   return best
+}
+
+/** The room kept between a card and the next one made beside it, and between two where there is room for a new one. */
+const APART = { beside: 2000, clear: 500 }
+/** The room a group drawn round some cards keeps on every side of them. */
+export const GROUP_ROOM = 1000
+
+/** Whether a box would lie on a card, or nearer to one than `APART.clear`. Groups and ink leave room. */
+function onCard(doc: Doc, page: Id, box: Box): boolean {
+  const { clear } = APART
+  return placedNear(doc.block, page, { x: box.x - clear, y: box.y - clear, w: box.w + 2 * clear, h: box.h + 2 * clear }).some((id) => {
+    const block = doc.block.get(id)
+    if (!block || !('page' in block) || block.type === 'area' || block.type === 'ink') return false
+    return block.x < box.x + box.w + clear && box.x - clear < block.x + block.w && block.y < box.y + box.h + clear && box.y - clear < block.y + block.h
+  })
+}
+
+/** How many rings of places round a point are looked at for room, before anywhere right of all the cards does. */
+const RINGS = 12
+
+/** The place nearest a point where a card has room: its middle there, or as few cards' widths away as there is room. */
+export function roomNear(doc: Doc, page: Id, size: { w: number; h: number }, near: Point): Box {
+  const step = { x: size.w + APART.clear, y: size.h + APART.clear }
+  const at = (across: number, down: number): Box => ({ x: Math.round(near.x - size.w / 2) + across * step.x, y: Math.round(near.y - size.h / 2) + down * step.y, w: size.w, h: size.h })
+  for (let ring = 0; ring <= RINGS; ring++) {
+    const places: Box[] = []
+    for (let across = -ring; across <= ring; across++) for (let down = -ring; down <= ring; down++) if (Math.max(Math.abs(across), Math.abs(down)) === ring) places.push(at(across, down))
+    const far = (box: Box): number => Math.hypot(box.x + box.w / 2 - near.x, box.y + box.h / 2 - near.y)
+    const free = places.sort((a, b) => far(a) - far(b) || a.y - b.y || a.x - b.x).find((box) => !onCard(doc, page, box))
+    if (free) return free
+  }
+  let right = near.x
+  for (const id of doc.page[page]?.free ?? []) {
+    const block = doc.block.get(id)
+    if (block && 'page' in block) right = Math.max(right, block.x + block.w)
+  }
+  return { x: right + APART.beside, y: Math.round(near.y - size.h / 2), ...size }
+}
+
+/**
+ * Where a card goes beside another and is joined to it: level with it and to the right (`after`) or the left
+ * (`before`), or under the ones there already.
+ */
+export function besideCard(doc: Doc, card: FreeBlock, side: 'after' | 'before', size: { w: number; h: number } = CARD): Box {
+  const x = side === 'after' ? card.x + card.w + APART.beside : card.x - APART.beside - size.w
+  const level = Math.round(card.y + card.h / 2 - size.h / 2)
+  for (let n = 0; n < 200; n++) {
+    const box = { x, y: level + n * (size.h + APART.clear), ...size }
+    if (!onCard(doc, card.page, box)) return box
+  }
+  return roomNear(doc, card.page, size, { x: x + size.w / 2, y: level })
+}
+
+/** The box a group drawn round some blocks takes: what they and their ink cover, with room on every side; none for none. */
+export function roundCards(doc: Doc, ids: Iterable<Id>): Box | undefined {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const id of alongWith(doc, ids)) {
+    const block = doc.block.get(id)
+    if (!block || !('page' in block)) continue
+    left = Math.min(left, block.x)
+    top = Math.min(top, block.y)
+    right = Math.max(right, block.x + block.w)
+    bottom = Math.max(bottom, block.y + block.h)
+  }
+  if (left === Infinity) return undefined
+  return { x: left - GROUP_ROOM, y: top - GROUP_ROOM, w: right - left + 2 * GROUP_ROOM, h: bottom - top + 2 * GROUP_ROOM }
+}
+
+/** A colour given to some cards and groups, or taken from them (null): only those it changes. */
+export function colourOps(doc: Doc, ids: Iterable<Id>, color: AnyColor | null): Op[] {
+  return [...new Set(ids)].flatMap((id): Op[] => {
+    const block = doc.block.get(id)
+    return isLinked(block, true) && (block.color ?? null) !== color ? [{ op: 'update', id, set: { color } }] : []
+  })
 }
 
 const twoOf = (doc: Doc, from: Id, to: Id): [LinkedBlock, LinkedBlock] | undefined => {

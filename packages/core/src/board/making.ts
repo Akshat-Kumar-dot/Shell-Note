@@ -38,14 +38,15 @@ export function drawnBox(shape: NodeShape, from: Point, to?: Point, free = false
 /** The smallest area drawn by hand: 20 mm a side, so that what it prints is more than a speck. */
 export const LEAST_AREA = 2000
 
-/** The first "Area 1", "Area 2"… that no area of the page is called. */
+/** The first "Area 1", "Area 2"… that no area of the page is called; on a canvas, "Group 1". */
 export function nextAreaName(doc: Doc, page: Id): string {
   const names = new Set<string>()
   for (const id of doc.page[page]?.free ?? []) {
     const block = doc.block.get(id)
     if (block?.type === 'area') names.add(block.name)
   }
-  for (let n = 1; ; n++) if (!names.has(`Area ${n}`)) return `Area ${n}`
+  const word = doc.canvas ? 'Group' : 'Area'
+  for (let n = 1; ; n++) if (!names.has(`${word} ${n}`)) return `${word} ${n}`
 }
 
 /**
