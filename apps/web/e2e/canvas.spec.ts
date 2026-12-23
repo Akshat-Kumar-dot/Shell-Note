@@ -400,3 +400,31 @@ test("the pen on a canvas: a line from card to card is an arrow, writing on a ca
   await drag(page, { x: a.x + 60, y: a.y + a.height - 24 }, { x: a.x + 120, y: a.y + a.height - 16 }, 12)
   await expect.poll(() => page.evaluate(() => window.__shellnote!.doc.block.list().flatMap((block) => (block.type === 'ink' ? [(block as { on?: string }).on ?? null] : [])))).toEqual([left])
 })
+
+test("the pen's tap on a card's words puts the caret there; beside them it writes", async ({ page }) => {
+  const { board } = await canvas(page, 'board.add words="Some words to tap"')
+  const words = (await board.locator('.nw-frame .nw-text').first().boundingBox())!
+  const tap = (x: number, y: number): Promise<void> =>
+    page.evaluate(
+      async (at) => {
+        const under = document.elementFromPoint(at.x, at.y)!
+        const fire = (type: string, buttons: number, pressure: number): boolean => under.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: at.x, clientY: at.y, button: 0, buttons, pressure }))
+        fire('pointerdown', 1, 0.4)
+        await new Promise((done) => setTimeout(done, 30))
+        fire('pointerup', 0, 0)
+      },
+      { x, y },
+    )
+  const drawn = (): Promise<number> => page.evaluate(() => window.__shellnote!.doc.block.list().filter((block) => block.type === 'ink').length)
+  await page.evaluate(() => window.__shellnote!.store.setTool('pen'))
+  await expect(board).toHaveAttribute('data-tool', 'pen')
+  await tap(words.x + 20, words.y + words.height / 2)
+  await expect(board.locator('.ProseMirror-focused')).toHaveCount(1)
+  expect(await drawn()).toBe(0)
+  await page.keyboard.type('Z')
+  await expect(board.locator('.nw-frame')).toContainText(/^Som?e?Z/u)
+
+  await page.evaluate(() => window.__shellnote!.store.setTool('pen'))
+  await tap(words.x - 60, words.y - 60)
+  await expect.poll(drawn).toBe(1)
+})

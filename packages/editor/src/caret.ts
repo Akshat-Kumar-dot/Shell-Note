@@ -9,7 +9,7 @@ import type { Editor } from '@tiptap/core'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
-import { frameEditors } from './frame/active.js'
+import { editorOf, frameEditors } from './frame/active.js'
 import { sheetAt, textsDrawnOn } from './running.js'
 import type { EditorStore } from './store.js'
 
@@ -65,11 +65,18 @@ export function caretNear(doc: Doc, pageId: Id, sheet: Element, x: number, y: nu
   return true
 }
 
+const said = (text: Element | null): boolean => text !== null && (text.textContent ?? '').trim() !== ''
+
 /** Whether typed words lie under a point of the screen: a line of text, or a table's cell, with words in it. */
 export const onWords = (x: number, y: number): boolean =>
   document.elementsFromPoint(x, y).some((el) => {
-    const text = el.closest('.ProseMirror .nw-text, .ProseMirror td, .ProseMirror th')
-    return text !== null && (text.textContent ?? '').trim() !== ''
+    if (said(el.closest('.ProseMirror .nw-text, .ProseMirror td, .ProseMirror th'))) return true
+    // On a board only the box takes a press, never its words, so they are looked for by where they lie.
+    if (!el.matches('div.nw-board .nw-frame')) return false
+    return [...el.querySelectorAll('.nw-text, td, th')].some((text) => {
+      const { left, right, top, bottom } = text.getBoundingClientRect()
+      return x >= left && x <= right && y >= top && y <= bottom && said(text)
+    })
   })
 
 /**
@@ -79,8 +86,10 @@ export const onWords = (x: number, y: number): boolean =>
 export function caretAt(store: EditorStore, x: number, y: number): boolean {
   const under = document.elementsFromPoint(x, y)
   const frame = under.map((el) => el.closest<HTMLElement>('.nw-frame[data-id]')).find((el) => el !== null)
-  const editor = frame?.dataset.id === undefined ? undefined : frameEditors.get(frame.dataset.id)
+  const editor = frame?.dataset.id === undefined ? undefined : editorOf(store, frame.dataset.id)
   if (editor && !editor.isDestroyed) {
+    // The words of a box on a board can be pointed at only once it has the caret.
+    if (store.doc.kind === 'board') editor.view.focus()
     const found = editor.view.posAtCoords({ left: x, top: y })
     if (found) {
       const { state } = editor
