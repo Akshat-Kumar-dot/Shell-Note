@@ -794,7 +794,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
         {start('text', FileText, 'Text note', 'Writing, no page breaks')}
         {start('sketch', PenLine, 'Sketch', 'A sheet for the pen')}
         {start('mixed', Layers, 'Mixed', 'Pages with both')}
-        {start('board', Workflow, 'Board', 'Steps joined by arrows')}
+        {start('board', Workflow, 'Board', 'A flowchart or a canvas')}
       </div>
       {parts.goOn.length > 0 ? (
         <section aria-label="Go on with">
@@ -954,7 +954,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                         }}
                       >
                         <Workflow size={16} aria-hidden />
-                        Board<em>steps joined by arrows</em>
+                        Board<em>a flowchart or a canvas</em>
                       </MenuItem>
                       <hr />
                       <MenuItem
@@ -1009,7 +1009,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                 {start('text', FileText, 'Text note', 'Writing, no page breaks')}
                 {start('sketch', PenLine, 'Sketch', 'A sheet for the pen')}
                 {start('mixed', Layers, 'Mixed', 'Pages with both')}
-                {start('board', Workflow, 'Board', 'Steps joined by arrows')}
+                {start('board', Workflow, 'Board', 'A flowchart or a canvas')}
               </div>
             </div>
           ) : bin && items.length === 0 ? (
