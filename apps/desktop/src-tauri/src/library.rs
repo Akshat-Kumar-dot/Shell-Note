@@ -479,6 +479,7 @@ fn remove_empty(folder: &Path) -> std::io::Result<()> {
 
 /// A note removed, or one of the library's own files, or a small file other programs leave; or a folder, once it
 /// holds no file. Never another file, never a folder with what it holds, never the library's hidden folder itself.
+#[cfg(test)]
 fn remove_at(root: Root, folder: &Path, path: &str) -> Result<(), String> {
     remove_with(root, folder, path, false)
 }
