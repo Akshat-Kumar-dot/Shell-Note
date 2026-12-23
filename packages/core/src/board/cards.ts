@@ -21,6 +21,23 @@ const HEADINGS = { h1: { larger: 1.82, line: 850, round: 465 }, h2: { larger: 1.
 const WIDE = 10_000
 const LONG = 700
 
+/** A block of words on a card `width` wide: about how tall it is, and each of its lines, where it begins, how far down its middle is, how long it is and how tall its letters' line. */
+export function linesOnCard(block: Pick<TextBlock, 'role' | 'indent' | 'md'>, width: number): { h: number; lines: { x: number; y: number; w: number; line: number }[] } {
+  const heading = block.role === 'h1' || block.role === 'h2' || block.role === 'h3' ? HEADINGS[block.role] : undefined
+  const item = heading === undefined && block.role !== 'p'
+  const x = item ? 600 * (block.indent + 1) : 0
+  const larger = heading?.larger ?? 1
+  const line = heading?.line ?? LINE
+  // A narrow card, or an item far in: a little room all the same.
+  const room = Math.max(600, width - 2 * PAD.x - x)
+  const long = block.md.split('\n').flatMap((one) => wordLines(one, Math.max(600, room / larger)))
+  const above = heading ? heading.round / 2 : 0
+  return {
+    h: long.length * line + (heading?.round ?? (item ? UNDER.item : UNDER.p)),
+    lines: long.map((w, i) => ({ x, y: Math.round(above + (i + 0.5) * line), w: Math.round(Math.min(room, w * larger)), line })),
+  }
+}
+
 /** About the height some words need on a card of a width, before the screen measures them. */
 function heightOf(words: readonly CardWords[], width: number): number {
   let h = 2 * PAD.y
@@ -28,13 +45,7 @@ function heightOf(words: readonly CardWords[], width: number): number {
     if (block.type === 'table') h += block.rows.length * 950 + UNDER.other
     else if (block.type === 'math') h += 1000 + UNDER.other
     else if (block.type === 'diagram' || block.type === 'image') h += 6000 + UNDER.other
-    else if (block.type === 'text') {
-      const heading = block.role === 'h1' || block.role === 'h2' || block.role === 'h3' ? HEADINGS[block.role] : undefined
-      const item = heading === undefined && block.role !== 'p'
-      const across = (width - 2 * PAD.x - (item ? 600 * (block.indent + 1) : 0)) / (heading?.larger ?? 1)
-      const lines = block.md.split('\n').reduce((sum, line) => sum + wordLines(line, Math.max(600, across)).length, 0)
-      h += lines * (heading?.line ?? LINE) + (heading?.round ?? (item ? UNDER.item : UNDER.p))
-    }
+    else if (block.type === 'text') h += linesOnCard(block, width).h
   }
   return Math.ceil(h / 100) * 100
 }

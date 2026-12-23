@@ -77,7 +77,7 @@ export { distanceToRoute, insideShape, nodeAt, pathPoints, routeBox } from './bo
 export { LABEL_SIZE, labelSize, placeLabels, pointAlong } from './board/labels.js'
 export { BoardLinks, boardLinks, linkKey, type DrawnLink } from './board/drawing.js'
 export { alongWith, arrowRoute, besideCard, CanvasLinks, canvasOrder, CARD, cardAt, cardUnder, colourOps, drawArrowOps, embedOp, facing, FILE_CARD, heldBy, LEAST_CARD, liesIn, moveArrowOps, moveCardOps, newCardOps, NOTE_CARD, roomNear, roundCards, sideNear, sidePoint, sidesBetween } from './board/canvas.js'
-export { cardCalled, cardHolding, cardSize, joinBeside, mapOps, partCards, placeCard, rewriteCardOps, wordCardOps, type Beside } from './board/cards.js'
+export { cardCalled, cardHolding, cardSize, joinBeside, linesOnCard, mapOps, partCards, placeCard, rewriteCardOps, wordCardOps, type Beside } from './board/cards.js'
 export { cardMarkdown, cardTextOps, cardWords, cardWordsOps, type CardWords } from './board/cardText.js'
 export { Squares } from './board/squares.js'
 export { outsideScope, sameOutside } from './ai/scope.js'
