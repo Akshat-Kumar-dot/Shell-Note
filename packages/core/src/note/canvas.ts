@@ -95,10 +95,10 @@ function arrowWords(link: Link): string {
 }
 
 /** The card a new one goes after or before (`after`, `before`), when the line names one. */
-function besideWhich(doc: Doc, input: NoteInput): Beside | undefined {
+function besideWhich(doc: Doc, input: NoteInput, chosen?: Id): Beside | undefined {
   if (input.after !== undefined && input.before !== undefined) throw new Error('Give after=… or before=…, not both.')
-  const written = input.after ?? input.before
-  return written === undefined ? undefined : { ref: cardOf(doc, written, 'card'), side: input.after !== undefined ? 'after' : 'before' }
+  const written = input.after ?? input.before ?? chosen
+  return written === undefined ? undefined : { ref: cardOf(doc, written, 'card'), side: input.before !== undefined ? 'before' : 'after' }
 }
 
 /** What a new card is beside, for what a command says it did. */
@@ -115,7 +115,7 @@ function joined(beside: Beside | undefined, id: Id): Op[] {
 export function compileOnCanvas(doc: Doc, command: string, page: Id, input: NoteInput, context: NoteContext, fresh: () => Id): Compiled {
   switch (command) {
     case 'board.add': {
-      const beside = besideWhich(doc, input)
+      const beside = besideWhich(doc, input, context.after)
       if (input.shape !== undefined) throw new Error('A canvas has cards, all of one shape: leave shape= out. Shapes are a flowchart\'s steps (note.new type=board).')
       const id = fresh()
       const written = (input.words ?? '').trim()

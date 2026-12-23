@@ -64,8 +64,7 @@ export function defineContent(commands: Commands): void {
       // anything else new near the middle of the view.
       const board = doc.kind === 'board' ? boardScreen() : undefined
       const chosen = store.selectionKind === 'objects' && store.selection.blocks.length === 1 && doc.block.get(store.selection.blocks[0]!)?.type === 'node' ? store.selection.blocks[0] : chosenCard(store)
-      const afterChosen = spec.name === 'board.add' && input.after === undefined && input.before === undefined && chosen !== undefined ? { after: chosen } : {}
-      const compiled = compileNote(doc, spec.name, { ...(input as NoteInput), ...afterChosen, ...(after ? { after } : {}) }, {
+      const compiled = compileNote(doc, spec.name, { ...(input as NoteInput), ...(after ? { after } : {}) }, {
         page: request.page ?? inView(places),
         drawn: drawnBoxes(doc),
         lay: drawnLay(doc),
@@ -74,6 +73,7 @@ export function defineContent(commands: Commands): void {
         ...(pictures ? { pictures } : {}),
         ...(notes ? { notes } : {}),
         ...(board ? { near: board.middle() } : {}),
+        ...(spec.name === 'board.add' && chosen !== undefined ? { after: chosen } : {}),
         // An area goes round what is chosen, or round the view; a colour with nothing named, to what is chosen.
         ...(board && (spec.name === 'board.area' || spec.name === 'board.look') ? areaContext(board.view(), store.selectionKind === 'objects' ? store.selection.blocks : []) : {}),
       })

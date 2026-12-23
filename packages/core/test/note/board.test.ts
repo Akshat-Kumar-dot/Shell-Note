@@ -50,6 +50,16 @@ describe('board.add', () => {
     expect(node(before.doc, before.made[0]!).to).toEqual([{ node: 'n1' }])
   })
 
+  it('goes after the step chosen on the screen, by its id, even where another step’s words are that id; a place named comes first', () => {
+    const doc = apply(BOARD, [{ op: 'update', id: 'n1', set: { md: 'n2' } }]).doc
+    const added = (input: NoteInput): string => compileNote(doc, 'board.add', input, { ...context(doc), after: 'n2' }).said
+    expect(added({ words: 'Next' })).toMatch(/ after n2$/u)
+    expect(added({ words: 'Next', after: 'n3' })).toMatch(/ after n3$/u)
+    expect(added({ words: 'Next', before: 'n3' })).toMatch(/ before n3$/u)
+    // One gone since: where the board has room, as with nothing chosen.
+    expect(compileNote(doc, 'board.add', { words: 'Next' }, { ...context(doc), after: 'gone' }).said).toMatch(/on its own/u)
+  })
+
   it('alone, goes where the board has room near the middle of the view, with no words yet when none are given', () => {
     const { doc, made, said } = run('board.add', { colour: 'green' }, BOARD, { x: 30000, y: 30000 })
     const step = node(doc, made[0]!)

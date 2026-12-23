@@ -85,6 +85,8 @@ export interface NoteContext extends ReferContext {
   view?: { x: number; y: number; w: number; h: number }
   /** The blocks chosen on the screen, as objects: an area drawn goes round them. */
   chosen?: readonly string[]
+  /** The one step or card chosen on a board, by its id: a new one with no place named goes after it. */
+  after?: string
   /** Where the blocks of the note's texts lie in them, as drawn; estimated from their words when not given. */
   lay?: Lay
 }

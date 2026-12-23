@@ -181,9 +181,11 @@ export function compileOnBoard(doc: Doc, command: string, input: NoteInput, cont
       const shape = input.shape ?? 'box'
       const color = input.colour !== undefined && input.colour !== 'ink' ? input.colour : undefined
       const near = input.after ?? input.before
-      if (near !== undefined) {
-        const side = input.after !== undefined ? 'after' : 'before'
-        const ref = stepOf(doc, near, 'step')
+      // The step chosen on the screen is known by its id: no step's words are read to find it.
+      const chosen = near === undefined && context.after !== undefined ? doc.block.get(context.after) : undefined
+      if (near !== undefined || chosen?.type === 'node') {
+        const side = input.before !== undefined ? 'before' : 'after'
+        const ref = chosen?.type === 'node' ? chosen : stepOf(doc, near, 'step')
         const done = stepOps(doc, ref.id, side, { md, shape, ...(color === undefined ? {} : { color }) }, fresh)
         return { ops: done.ops, made: [done.id], said: `added the step ${shownStep(md)} (${done.id}) ${side} ${ref.id}` }
       }
