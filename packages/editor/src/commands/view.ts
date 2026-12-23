@@ -8,7 +8,7 @@ import { deskOf } from '../desks.js'
 import { setSmartPunctuation } from '../frame/punctuation.js'
 import { openFind } from '../find/finding.js'
 import { clampZoom, oneSheet, shownSize, stepZoom } from '../geometry.js'
-import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, type AppLook } from '../layout/custom.js'
+import { boardPoints, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, setCanvasDots, type AppLook } from '../layout/custom.js'
 import { dockPanel, workspace as layout, resetWorkspace, setBar, setSideOpen, type BarId } from '../layout/state.js'
 import { sheetAt } from '../running.js'
 import { BOARD_LOOK, PEN_LOOK, TYPING_LOOK } from '../typingButtons.js'
@@ -48,6 +48,7 @@ export function defineView(commands: Commands): void {
   // How flowcharts are looked at is the person's, kept on this device: every board's from then on.
   commands.define('screen.chart', ['note'], ({ chart, language }, { note }) => {
     if (note.store.doc.kind !== 'board') throw new Error('The open note is not a board: only a flowchart has code to show.')
+    if (note.store.doc.canvas) throw new Error('A canvas has no code: only a flowchart (note.new type=board) is shown as Mermaid or ShellNote code.')
     if (chart === undefined && language === undefined) throw new Error('Say how to show the flowchart: chart=chart, both or code, or language=mermaid or shellnote.')
     if (language !== undefined) setCodeLanguage(language === 'shellnote' ? 'own' : 'mermaid')
     if (chart !== undefined) setChartView(chart as ChartView)
@@ -112,7 +113,7 @@ export function defineView(commands: Commands): void {
     if (part === 'look') return 'the look as it starts: flat'
     if (part === 'tools') return 'the bar for typing as it starts'
     if (part === 'pen') return "the pen's row as it starts"
-    if (part === 'board') return "a board's row as it starts, the points where links join shown"
+    if (part === 'board') return "a board's row as it starts, the points where links join shown, a canvas's cards on its dots"
     return 'panels and bars where they start'
   })
   commands.define('bar.button', [], ({ button, on, position, tools }) => {
@@ -140,6 +141,10 @@ export function defineView(commands: Commands): void {
   commands.define('settings.points', [], ({ on }) => {
     setBoardPoints(on !== false)
     return boardPoints.value ? 'the points where links join show on a board' : 'no points show on a board: a link is still drawn with the Step tool, from a step to a step'
+  })
+  commands.define('settings.dots', [], ({ on }) => {
+    setCanvasDots(on !== false)
+    return on !== false ? "a canvas's cards go to the nearest dot as they are made, moved and sized" : "a canvas's cards stay where they are let go"
   })
   commands.define('layout.look', [], ({ shell }) => {
     const look = shell as AppLook

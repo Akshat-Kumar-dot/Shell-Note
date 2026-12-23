@@ -19,6 +19,9 @@ export function colourOf(value: string | null | undefined): AnyColor | null {
   return code === undefined ? null : (`#${code}` as AnyColor)
 }
 
+/** A colour for CSS: a colour code as it is, a named colour through the theme's token; a highlighter's own, lighter ones. */
+export const inkColour = (color: AnyColor, highlighter = false): string => (isColourCode(color) ? color : `var(--nw-${highlighter ? 'hl-' : ''}${color})`)
+
 /** The attributes that draw a colour: data-color, and for a code the colour itself. */
 export function colourAttributes(color: string | null | undefined): Record<string, string> {
   if (!color) return {}

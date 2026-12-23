@@ -804,13 +804,13 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
       </button>
       <span className="sh-grow" />
       <span className="sh-kind" title="Kind and pages">
-        {KIND_WORDS[doc.kind ?? 'mixed']}
+        {doc.canvas ? 'Canvas' : KIND_WORDS[doc.kind ?? 'mixed']}
         {long ? (long.wide ? ' · endless every way' : ' · endless down') : doc.view === 'seamless' ? (doc.kind === 'sketch' ? ' · growing sheet' : ' · no page breaks') : ''}
       </span>
       {doc.kind === 'sketch' ? <span title="Paper">{PAPER_WORDS[doc.page[doc.pages[0]!]?.bg ?? 'blank']}</span> : null}
       {doc.kind === 'board' ? (
         <span>
-          {steps} {steps === 1 ? 'step' : 'steps'}
+          {steps} {doc.canvas ? (steps === 1 ? 'card' : 'cards') : steps === 1 ? 'step' : 'steps'}
         </span>
       ) : long ? null : (
         // An endless sheet has no pages to count until it is printed.
@@ -829,7 +829,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
               ['out', 'Zoom out', 'Zoom out'],
               ['actual', 'Actual size', 'Actual size, 100%'],
               // A board: all of it in view. One sheet: as wide as the window, marked while it is so.
-              ...(doc.kind === 'board' ? ([['fit', 'The whole board', 'The whole board']] as const) : oneSheet(doc) ? ([['fit', 'Fit width', 'Fit width']] as const) : []),
+              ...(doc.kind === 'board' ? ([['fit', doc.canvas ? 'The whole canvas' : 'The whole board', doc.canvas ? 'The whole canvas' : 'The whole board']] as const) : oneSheet(doc) ? ([['fit', 'Fit width', 'Fit width']] as const) : []),
             ] as const
           ).map(([step, label, words]) => (
             <MenuItem

@@ -1,6 +1,7 @@
 // The board on the screen, for what acts on its view from outside it: a command showing the whole board, a step added
 // in the middle of the view, the row of tools showing what a chosen link can do. One board is drawn at a time.
-import type { Id } from '@shellnote/core'
+import { holdsInk, type Doc, type FreeBlock, type Id } from '@shellnote/core'
+import type { EditorStore } from '../store.js'
 import { Shared } from '../video/state.js'
 
 export interface BoardScreen {
@@ -36,3 +37,22 @@ export const typingStep = new Shared<Id | undefined>(undefined)
 
 /** Asked to type the chosen link's words (Enter, a double-click): the row's Words field takes the caret. */
 export const linkWordsAsked = new Shared(0)
+
+/** The block placed on the board that holds a chosen one: a text box for its paragraphs, else itself. */
+export function ownerOf(doc: Doc, id: Id): FreeBlock | undefined {
+  const block = doc.block.get(id)
+  if (!block) return undefined
+  if ('parent' in block) {
+    const frame = doc.block.get(block.parent)
+    return frame && 'page' in frame ? frame : undefined
+  }
+  return 'page' in block ? block : undefined
+}
+
+/** The one card chosen on a canvas, whole or by its paragraphs: none when several are, or a group, or nothing. */
+export function chosenCard(store: EditorStore): Id | undefined {
+  if (!store.doc.canvas || store.selectionKind !== 'objects') return undefined
+  const cards = new Set(store.selection.blocks.map((id) => ownerOf(store.doc, id)?.id))
+  const [id] = cards
+  return cards.size === 1 && id !== undefined && holdsInk(store.doc.block.get(id), true) ? id : undefined
+}

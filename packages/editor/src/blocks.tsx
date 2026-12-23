@@ -3,10 +3,10 @@
 // so the editable frames produce the same attributes and look the same.
 // Diagrams are drawn by Mermaid (diagram.ts), handwriting by ink/render.ts;
 // math is a placeholder until its phase.
-import { isLong, listNumbering, parseInline, type AnyColor, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Id, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
+import { isLong, listNumbering, parseInline, type Block, type ChildBlock, type Doc, type Frame, type FreeBlock, type Id, type Inline, type InkBlock, type ListMark, type Stroke, type TableBlock, type TextBlock, sizedPage, type SizedPage } from '@shellnote/core'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { atSide } from './beside.js'
-import { colourProps, isColourCode } from './colours.js'
+import { colourProps, inkColour } from './colours.js'
 import { drawDiagram } from './diagram.js'
 import { inText, mm, shownSize } from './geometry.js'
 import { lookOf, strokeRuns, strokeSignature } from './ink/render.js'
@@ -257,9 +257,6 @@ export function TableView({ block }: { block: TableBlock }) {
   )
 }
 
-/** A stroke's colour for CSS: a colour code as it is, a named colour through the theme's token; a highlighter's own, lighter ones. */
-export const inkColour = (color: AnyColor, highlighter = false): string => (isColourCode(color) ? color : `var(--nw-${highlighter ? 'hl-' : ''}${color})`)
-
 /**
  * Handwriting: each stroke a line through its points, as wide as its pen
  * pressed (ink/render.ts). A see-through stroke is one group, so where its
@@ -419,7 +416,7 @@ export function FrameView({ frame, doc, assets, look = frameStyle(doc, frame) }:
     if (drawn.current && !ownRows()) pushDrawn(doc, frame, drawn.current)
   })
   return (
-    <div ref={drawn} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style}>
+    <div ref={drawn} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} {...look.card} style={look.style}>
       {frame.kids.map((id) => {
         const kid = doc.block.get(id) as ChildBlock | undefined
         if (!kid) return null

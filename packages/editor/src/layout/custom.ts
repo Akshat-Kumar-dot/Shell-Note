@@ -15,6 +15,7 @@ const BAR_KEY = 'shellnote:typing-bar'
 const PEN_KEY = 'shellnote:pen-row'
 const BOARD_KEY = 'shellnote:board-row'
 const POINTS_KEY = 'shellnote:board-points'
+const DOTS_KEY = 'shellnote:canvas-dots'
 
 /** The rows of tools: the bar for typing, the pen's row, and a board's row. */
 export type ToolRow = 'typing' | 'pen' | 'board'
@@ -118,6 +119,14 @@ export function setBoardPoints(on: boolean): void {
   boardPoints.set(on)
 }
 
+/** Whether a canvas's cards go to the nearest dot as they are made, moved and sized: on as it starts. */
+export const canvasDots = new Shared<boolean>(saved(DOTS_KEY) !== false)
+
+export function setCanvasDots(on: boolean): void {
+  save(DOTS_KEY, on ? undefined : false)
+  canvasDots.set(on)
+}
+
 /** A row's buttons in order: one put in (at a place counted from 1, or at its end), or taken out. */
 function placed<T extends string>(now: readonly T[], button: T, on: boolean, position: number | undefined): T[] {
   const without = now.filter((one) => one !== button)
@@ -162,5 +171,6 @@ export function resetCustom(part: 'look' | 'tools' | 'pen' | 'board'): void {
   else if (part === 'board') {
     setBoardRow(BOARD_START)
     setBoardPoints(true)
+    setCanvasDots(true)
   } else setTypingBar(TYPING_START)
 }

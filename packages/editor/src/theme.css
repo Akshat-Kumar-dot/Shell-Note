@@ -426,10 +426,12 @@ p.nw-board {
 
 /*
  * Dark paper, the sketch's own colours, in the dark theme when the person chooses it (Settings, Appearance), and for a
- * text note shown seamless, whose words sit on the app's own surface. Printing is always on white (.nw-print).
+ * text note shown seamless, whose words sit on the app's own surface, and for a canvas, which has no paper either.
+ * Printing is always on white (.nw-print).
  */
 :root[data-theme='dark'][data-paper='dark'],
-:root[data-theme='dark'][data-paperless] {
+:root[data-theme='dark'][data-paperless],
+:root[data-theme='dark'] div.nw-board[data-canvas] {
   --nw-paper: #272727;
   --nw-ink: #d8d8d8;
   --nw-gray: #aaaaaa;
@@ -447,7 +449,8 @@ p.nw-board {
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light'])[data-paper='dark'],
-  :root:not([data-theme='light'])[data-paperless] {
+  :root:not([data-theme='light'])[data-paperless],
+  :root:not([data-theme='light']) div.nw-board[data-canvas] {
     --nw-paper: #272727;
     --nw-ink: #d8d8d8;
     --nw-gray: #aaaaaa;
@@ -1573,6 +1576,9 @@ div.nw-board[data-bg='ruled'] {
 .nw-link-head {
   fill: var(--nw-gray);
 }
+.nw-link-head[data-chosen] {
+  fill: #1f5fbf;
+}
 /* A band wider than the line takes the press, the same on the screen at any zoom. */
 .nw-link-hit {
   fill: none;
@@ -1843,6 +1849,62 @@ div.nw-board[data-drawing] .nw-point:not([data-marked]) {
 .nw-marquee[data-step] {
   border-style: dashed;
   background: transparent;
+}
+/*
+ * A canvas: cards on the app's own surface, not on paper, so it follows the theme. A card is a thin rounded edge round its
+ * words, a picture or a note, a group a rounded ground with its name over it; either takes a colour, in its edge and as
+ * a light tint inside.
+ */
+div.nw-board.nw-board[data-canvas] {
+  --nw-paper: var(--ui-surface);
+  --nw-card-edge: color-mix(in srgb, var(--nw-ink) 34%, var(--nw-paper));
+  --nw-card-ground: color-mix(in srgb, var(--nw-ink) 2%, var(--nw-paper));
+  --nw-rule: color-mix(in srgb, var(--nw-ink) 17%, var(--nw-paper));
+}
+[data-card] {
+  border: 0.25mm solid var(--nw-card-edge);
+  border-radius: 2mm;
+  background: var(--nw-card-ground);
+}
+[data-card][data-coloured] {
+  --nw-card-edge: var(--nw-card-colour);
+  --nw-card-ground: color-mix(in srgb, var(--nw-card-colour) 9%, var(--nw-paper));
+}
+.nw-frame[data-card] {
+  padding: 2.6mm 3.6mm;
+}
+.nw-free[data-card]:not(.nw-frame) {
+  overflow: hidden;
+}
+.nw-area[data-group] {
+  border: calc(1.5px / var(--nw-zoom, 1)) solid color-mix(in srgb, var(--nw-ink) 22%, transparent);
+  border-radius: 2.4mm;
+  background: color-mix(in srgb, var(--nw-ink) 4%, transparent);
+}
+.nw-area[data-group][data-coloured] {
+  border-color: color-mix(in srgb, var(--nw-card-colour) 70%, transparent);
+  background: color-mix(in srgb, var(--nw-card-colour) 8%, transparent);
+}
+.nw-area[data-group] .nw-area-name {
+  padding-left: calc(4px / var(--nw-zoom, 1));
+  font-size: calc(14px / var(--nw-zoom, 1));
+}
+.nw-area[data-group][data-coloured] .nw-area-name:not(input) {
+  color: var(--nw-card-colour);
+}
+.nw-link[data-coloured] .nw-link-line {
+  stroke: var(--nw-link-colour);
+}
+.nw-link[data-coloured][data-chosen] .nw-link-line {
+  stroke: #1f5fbf;
+}
+/* A card chosen whole has its ring: its words are not marked too. */
+div.nw-board[data-canvas] .nw-frame :is(.nw-chosen-words, [data-chosen], [data-chosen-empty]) {
+  background: none;
+  box-shadow: none;
+}
+div.nw-board[data-canvas] .nw-chosen {
+  border-radius: calc(2mm + 3px / var(--nw-zoom, 1));
 }
 /* The pen, the highlighter and the eraser on a board: their cursor over all of it, and nothing on it selected as text
    (ink/PenLayer.tsx). Space held still moves the board, its own cursor after. */

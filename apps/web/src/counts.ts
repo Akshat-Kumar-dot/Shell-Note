@@ -1,12 +1,12 @@
 // The note's words and steps, for the status line. A note is counted whole once; then each version of it the store
 // gives is counted from the one before, by the blocks its change changed, so a change on a note of 50,000 blocks counts
 // the few blocks it changed rather than walking all of them.
-import { parseInline, plainText, textOf, type Block, type Doc, type Id } from '@shellnote/core'
+import { holdsInk, parseInline, plainText, textOf, type Block, type Doc, type Id } from '@shellnote/core'
 
 export interface Counts {
   /** The words of every block, a board's steps among them. */
   readonly words: number
-  /** How many steps a board has. */
+  /** How many steps a board has; a canvas's cards. */
   readonly steps: number
 }
 
@@ -34,9 +34,10 @@ export function countsOf(doc: Doc): Counts {
   if (counts === undefined) {
     let words = 0
     let steps = 0
+    const canvas = doc.canvas === true
     for (const block of doc.block.list()) {
       words += wordsIn(block)
-      if (block.type === 'node') steps++
+      if (holdsInk(block, canvas)) steps++
     }
     counts = { words, steps }
     kept.set(doc, counts)
@@ -55,12 +56,13 @@ export function countChange(before: Doc, after: Doc, changed: Iterable<Id>): voi
   const was = kept.get(before)
   if (was === undefined || kept.has(after)) return
   let { words, steps } = was
+  const canvas = after.canvas === true
   for (const id of changed) {
     const a = blockIn(before, id)
     const b = blockIn(after, id)
     if (a === b) continue
     words += wordsIn(b) - wordsIn(a)
-    steps += (b?.type === 'node' ? 1 : 0) - (a?.type === 'node' ? 1 : 0)
+    steps += Number(holdsInk(b, canvas)) - Number(holdsInk(a, canvas))
   }
   kept.set(after, { words, steps })
 }

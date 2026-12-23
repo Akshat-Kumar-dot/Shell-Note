@@ -14,7 +14,7 @@ export { programElsewhere, programHeld, programShown, type Held } from './progra
 export { AI_TABS, besideTab, showSideTab, sideTab, videoTab, VIDEO_TABS, type SideTab } from './layout/sideTab.js'
 export type { SideParts } from './layout/SidePanel.js'
 export { dockPanel, panelSide, resetWorkspace, setBar, setSideOpen, workspace, type BarId, type BarPlace, type Workspace } from './layout/state.js'
-export { APP_LOOKS, appLook, boardPoints, boardRow, penRow, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, setBoardRow, setPenRow, setTypingBar, typingBar, underBoardMore, underMore, underPenMore, type AppLook, type ToolRow } from './layout/custom.js'
+export { APP_LOOKS, appLook, boardPoints, boardRow, canvasDots, penRow, placesReset, putButton, resetCustom, setAppLook, setBoardPoints, setBoardRow, setCanvasDots, setPenRow, setTypingBar, typingBar, underBoardMore, underMore, underPenMore, type AppLook, type ToolRow } from './layout/custom.js'
 export { BarStrip, MovableBar } from './layout/MovableBar.js'
 export { youTubeId } from './video/youtube.js'
 export { addPictures, caretIndex, caretSpot, drawnHeights, pictureOps, pictureSize, pictureSpot, type PictureSpot } from './pictures.js'

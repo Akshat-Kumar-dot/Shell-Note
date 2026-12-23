@@ -1263,6 +1263,97 @@
 .nw-code-head .sh-seg button {
   padding: 0 12px;
 }
+/* ----- a canvas's own buttons (board/CanvasControls.tsx, board/CanvasBar.tsx) ----- */
+.nw-canvas-side {
+  --sh-size: 32px;
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nw-canvas-group {
+  display: flex;
+  flex-direction: column;
+  padding: 2px;
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  background: var(--sh-surface);
+}
+.nw-canvas-dock {
+  position: absolute;
+  z-index: 6;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--sh-line);
+  border-radius: 10px;
+  background: var(--sh-surface);
+  transform: translateX(-50%);
+}
+.nw-canvas-put {
+  display: grid;
+  width: 48px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sh-text-2);
+  cursor: grab;
+  touch-action: none;
+}
+.nw-canvas-put:hover {
+  background: var(--sh-hover);
+  color: var(--sh-text);
+}
+.nw-canvas-put:focus-visible {
+  outline: 2px solid var(--ui-hue);
+  outline-offset: -2px;
+}
+.nw-canvas-carried {
+  position: fixed;
+  z-index: 30;
+  color: var(--sh-text);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.nw-canvas-bar {
+  --sh-size: 30px;
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sh-surface);
+  box-shadow: var(--sh-shadow);
+}
+.nw-canvas-help {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.nw-canvas-help > div {
+  display: grid;
+  grid-template-columns: 178px 210px;
+  gap: 12px;
+}
+.nw-canvas-help dt {
+  color: var(--sh-text);
+}
+.nw-canvas-help dd {
+  margin: 0;
+  color: var(--sh-text-2);
+}
 /* The three buttons float over this corner when the code has the whole width. */
 .nw-chart[data-view='code'] .nw-code-head {
   padding-right: 132px;

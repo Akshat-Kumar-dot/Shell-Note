@@ -4,10 +4,11 @@
 // Tidy, the flowchart laid out again; the whole board in view), and More, which holds the rest. After them, what is
 // chosen can do: a step its shape, its colour, a step added after it and its removal; a link how it runs, its arrow,
 // its line, its words and its removal. They show once a click has chosen the step or the link, never by pointing (the
-// patents check, rule 1). Each control runs its command, as every control does, and none takes the focus.
+// patents check, rule 1). Each control runs its command, as every control does, and none takes the focus. A canvas's row
+// has no steps and nothing to tidy, and what is chosen there has its own bar over it (CanvasBar.tsx).
 import { shapePath, type BoardButton, type Color, type Link, type NodeBlock, type NodeShape } from '@shellnote/core'
 import { ArrowRight, ChevronDown, CornerDownRight, Ellipsis, Spline, SquarePlus, Trash2, type LucideIcon } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import { BarMenu, keepFocus, MenuItem } from '../BarMenu.js'
 import { RedoButton, UndoButton } from '../BarParts.js'
 import { commands } from '../commands/index.js'
@@ -15,7 +16,10 @@ import { REDO_KEY, UNDO_KEY } from '../keys.js'
 import { boardRow, underBoardMore } from '../layout/custom.js'
 import type { EditorStore, Tool } from '../store.js'
 import { BOARD_LOOK } from '../typingButtons.js'
-import { chosenLink, linkWordsAsked } from './active.js'
+import { chosenLink } from './active.js'
+import { ColourMenu } from './ColourMenu.js'
+import { LineIcon } from './LineIcon.js'
+import { LinkWords } from './LinkWords.js'
 import { addStepAfter } from './next.js'
 
 const ICON = 18
@@ -37,18 +41,6 @@ export const SHAPES: readonly (readonly [NodeShape, string])[] = [
   ['cylinder', 'Cylinder: stored data'],
   ['subroutine', 'Subroutine'],
   ['flag', 'Flag'],
-]
-
-/** The note's colours a step takes; Automatic is none, a dark outline on a light ground. */
-const COLOURS: readonly (readonly [Color, string])[] = [
-  ['ink', 'Automatic'],
-  ['gray', 'Grey'],
-  ['red', 'Red'],
-  ['orange', 'Orange'],
-  ['yellow', 'Yellow'],
-  ['green', 'Green'],
-  ['blue', 'Blue'],
-  ['purple', 'Purple'],
 ]
 
 /** How a link runs, its line, as its buttons name them. */
@@ -79,14 +71,8 @@ export function ShapeIcon({ shape, size = ICON }: { shape: NodeShape; size?: num
   )
 }
 
-/** A link's line drawn small: plain, dotted or thick. */
-function LineIcon({ line }: { line: 'plain' | 'dotted' | 'thick' }) {
-  return (
-    <svg className="nw-line-icon" width={ICON + 4} height={ICON} viewBox="0 0 22 18" aria-hidden>
-      <line x1="2" y1="9" x2="20" y2="9" strokeWidth={line === 'thick' ? 4 : 1.75} strokeDasharray={line === 'dotted' ? '2.5 3' : undefined} />
-    </svg>
-  )
-}
+/** What a canvas's row leaves out: it has no steps and nothing to tidy, a double-click makes a card, and the zoom is at its right. */
+const NOT_ON_CANVAS: ReadonlySet<BoardButton> = new Set(['step', 'text', 'tidy', 'fit'])
 
 export function BoardRow({ store }: { store: EditorStore }) {
   const tool = useSyncExternalStore(store.subscribeTool, store.toolSnapshot)
@@ -94,7 +80,9 @@ export function BoardRow({ store }: { store: EditorStore }) {
   const doc = useSyncExternalStore(store.subscribe, store.snapshot)
   const selection = useSyncExternalStore(store.subscribeSelection, store.selectionSnapshot)
   const link = useSyncExternalStore(chosenLink.subscribe, chosenLink.snapshot)
-  const row = useSyncExternalStore(boardRow.subscribe, boardRow.snapshot)
+  const kept = useSyncExternalStore(boardRow.subscribe, boardRow.snapshot)
+  const canvas = doc.canvas === true
+  const row = canvas ? kept.filter((button) => !NOT_ON_CANVAS.has(button)) : kept
   const choose = (next: Tool, input: Record<string, unknown> = {}): void => void commands.do('tool.choose', { tool: next, ...input })
 
   // The one step chosen, and the link chosen, for their own buttons.
@@ -177,7 +165,7 @@ export function BoardRow({ store }: { store: EditorStore }) {
         )
       case 'area':
         return (
-          <button type="button" className="sh-b" aria-label="Area" aria-pressed={tool === 'area'} title="Area: a drag on the board draws an area that prints as one page, its name typed on it" data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('area')}>
+          <button type="button" className="sh-b" aria-label={canvas ? 'Group' : 'Area'} aria-pressed={tool === 'area'} title={canvas ? 'Group: a drag on the canvas draws a group, its name typed on it; it takes what lies in it along' : 'Area: a drag on the board draws an area that prints as one page, its name typed on it'} data-command="tool.choose" onMouseDown={keepFocus} onClick={() => choose('area')}>
             {icon('area')}
           </button>
         )
@@ -278,7 +266,7 @@ export function BoardRow({ store }: { store: EditorStore }) {
   }
 
   // The row: a thin line where one group meets another.
-  const inTheMore = underBoardMore(row)
+  const inTheMore = underBoardMore(kept).filter((button) => !canvas || !NOT_ON_CANVAS.has(button))
   const pieces = row.map((button, i) => (
     <Fragment key={button}>
       {i > 0 && BOARD_LOOK[button].group !== BOARD_LOOK[row[i - 1]!].group ? <span className="sh-sep" /> : null}
@@ -300,8 +288,8 @@ export function BoardRow({ store }: { store: EditorStore }) {
           )}
         </BarMenu>
       ) : null}
-      {step ? <StepTools store={store} step={step} /> : null}
-      {link && chosen ? <LinkTools from={link.from} link={chosen} /> : null}
+      {step && !canvas ? <StepTools store={store} step={step} /> : null}
+      {link && chosen && !canvas ? <LinkTools from={link.from} link={chosen} /> : null}
     </div>
   )
 }
@@ -315,7 +303,6 @@ function icon(button: BoardButton): ReactNode {
 /** The chosen step's buttons: its shape, its colour, a step after it, and its removal with its links and its ink. */
 function StepTools({ store, step }: { store: EditorStore; step: NodeBlock }) {
   const look = (input: { shape?: NodeShape; colour?: Color }): void => commands.press('board.look', { block: step.id, ...input })
-  const colour = step.color ?? 'ink'
   return (
     <>
       <span className="sh-sep" />
@@ -347,39 +334,7 @@ function StepTools({ store, step }: { store: EditorStore; step: NodeBlock }) {
           ))
         }
       </BarMenu>
-      <BarMenu
-        label="Colour"
-        title="The step's colour"
-        button={
-          <>
-            <span className="nw-colour-dot" style={{ '--swatch': colour === 'ink' ? 'var(--nw-ink)' : `var(--nw-${colour})` } as CSSProperties} aria-hidden />
-            <ChevronDown size={ARROW} aria-hidden />
-          </>
-        }
-      >
-        {(close) => (
-          <div className="sh-swatches" role="radiogroup" aria-label="The step's colour">
-            {COLOURS.map(([name, label]) => (
-              <button
-                key={name}
-                type="button"
-                role="radio"
-                className="sh-swatch"
-                aria-label={label}
-                title={label}
-                aria-checked={colour === name}
-                style={{ '--swatch': name === 'ink' ? 'var(--sh-text)' : `var(--nw-${name})` } as CSSProperties}
-                data-command="board.look"
-                onMouseDown={keepFocus}
-                onClick={() => {
-                  look({ colour: name })
-                  close()
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </BarMenu>
+      <ColourMenu title="The step's colour" colour={step.color} command="board.look" onChoose={(colour) => look({ colour })} />
       <button type="button" className="sh-b" aria-label="Add a step after" title="Add a step after this one (Tab): between it and its next, or one more branch" data-command="board.add" onMouseDown={keepFocus} onClick={() => void addStepAfter(store)}>
         <SquarePlus size={ICON} aria-hidden />
       </button>
@@ -397,30 +352,6 @@ function LinkTools({ from, link }: { from: string; link: Link }) {
   const route = link.path ?? 'angled'
   const line = link.line ?? 'plain'
   const arrow = link.head !== 'none'
-  const [words, setWords] = useState(link.label ?? '')
-  const field = useRef<HTMLInputElement>(null)
-  // Escape puts the words back as they were: the blur that follows keeps nothing.
-  const dropped = useRef(false)
-  // The words as they are, once the link or its words change elsewhere (undo, the terminal).
-  useEffect(() => setWords(link.label ?? ''), [from, to, link.label])
-  // Enter or a double-click on the chosen link: the caret in its words.
-  useEffect(
-    () =>
-      linkWordsAsked.subscribe(() => {
-        field.current?.focus()
-        field.current?.select()
-      }),
-    [],
-  )
-  /** The words typed, kept once they are done: one line, at most 200 letters; none takes the words away. */
-  const keep = (): void => {
-    if (dropped.current) {
-      dropped.current = false
-      return
-    }
-    const next = words.replace(/\s+/gu, ' ').trim()
-    if (next !== (link.label ?? '')) change({ label: next })
-  }
   return (
     <>
       <span className="sh-sep" />
@@ -441,32 +372,9 @@ function LinkTools({ from, link }: { from: string; link: Link }) {
           </button>
         ))}
       </span>
-      <label className="nw-describe nw-link-words-field">
-        <span>Words</span>
-        <input
-          ref={field}
-          type="text"
-          aria-label="Words"
-          placeholder="On the link (Enter keeps them)"
-          maxLength={200}
-          value={words}
-          data-command="board.link"
-          onChange={(event) => setWords(event.target.value)}
-          onBlur={keep}
-          onKeyDown={(event) => {
-            // Enter keeps the words (as the blur does); Escape puts them back as they were.
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.blur()
-            } else if (event.key === 'Escape') {
-              event.preventDefault()
-              dropped.current = true
-              setWords(link.label ?? '')
-              event.currentTarget.blur()
-            }
-          }}
-        />
-      </label>
+      <LinkWords of={`${from}>${to}`} words={link.label ?? ''} onKeep={(label) => change({ label })}>
+        Words
+      </LinkWords>
       <button type="button" className="sh-b" aria-label="Remove the link" title="Remove the link (Delete)" data-command="board.unlink" onMouseDown={keepFocus} onClick={() => commands.press('board.unlink', { from, to })}>
         <Trash2 size={ICON} aria-hidden />
       </button>

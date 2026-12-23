@@ -59,7 +59,7 @@ type Toast = { text: string; tone?: 'error'; undo?: Undo }
  * margin, where the ✨ button goes; and the part of the desk in view, below
  * the format bar, which the button and the box keep to.
  */
-type Spot = { left: number; top: number; bottom: number; gutter: number; ceiling: number; floor: number }
+type Spot = { left: number; top: number; bottom: number; gutter: number; foot: number; ceiling: number; floor: number }
 
 const GAP = 6
 const BOX_WIDTH = 440
@@ -275,9 +275,13 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
     const paper = sheet?.getBoundingClientRect()
     const gutter = page && paper ? paper.left + ((page.w - MARGIN / 2) * paper.width) / shownSize(store.doc, page).w : rect.right + 24
     const view = desk.getBoundingClientRect()
+    // On a canvas what is chosen has its bar over it: the button stands at the bar's end, off the points at the card's
+    // sides, and with no bar (while a card is dragged) there is no button.
+    const bar = store.doc.canvas ? desk.querySelector('.nw-canvas-bar')?.getBoundingClientRect() : undefined
+    const beside = bar ? (bar.right + 48 > view.right ? bar.left - 24 : bar.right + 24) : gutter
     setSpot((now) => {
-      const next = shown
-        ? { left: Math.round(Math.max(view.left + 8, rect.left)), top: Math.round(rect.top), bottom: Math.round(rect.bottom), gutter: Math.round(gutter), ceiling: Math.round(ceiling), floor: Math.round(floor) }
+      const next = shown && (!store.doc.canvas || bar || store.selectionKind !== 'objects')
+        ? { left: Math.round(Math.max(view.left + 8, rect.left)), top: Math.round(rect.top), bottom: Math.round(rect.bottom), gutter: Math.round(beside), foot: Math.round(bar ? bar.bottom : rect.bottom), ceiling: Math.round(ceiling), floor: Math.round(floor) }
         : null
       // The same object when nothing moved: React then draws nothing, as this runs with every scroll.
       return now && next && Object.entries(next).every(([key, value]) => now[key as keyof Spot] === value) ? now : next
@@ -571,7 +575,7 @@ export function AiLayer({ store, host, enabled }: { store: EditorStore; host: Ai
   // The ✨ button: in the page's right margin, level with the foot of what is chosen, kept in view.
   const beside = (size: number): CSSProperties =>
     spot
-      ? { left: Math.max(8, Math.min(Math.round(spot.gutter - size / 2), window.innerWidth - size - 8)), top: Math.max(spot.ceiling, Math.min(spot.bottom - size, spot.floor - size)) }
+      ? { left: Math.max(8, Math.min(Math.round(spot.gutter - size / 2), window.innerWidth - size - 8)), top: Math.max(spot.ceiling, Math.min(spot.foot - size, spot.floor - size)) }
       : place(size, size)
 
   const button =

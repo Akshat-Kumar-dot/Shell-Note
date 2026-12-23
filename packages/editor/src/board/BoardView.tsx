@@ -37,25 +37,38 @@
 // end; Delete removes what is chosen, Escape stops typing and
 // then lets go, the arrows move what is chosen 1 mm (with Shift, 5 mm). Each change is one undo step. Where the view was
 // left is kept on this device, never in the note.
-import { apply, drawnBox, idTaken, isEndless, joinNewOps, joinOps, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linkRoute, moveEndOps, moveOps, newAreaOp, newId, newStepOp, nodeSize, overlaps, portOf, preparePointers, routeLink, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
+//
+// A canvas is a board of cards, groups and arrows (hand.ts says what differs): a press, a drag, a corner, a point and the
+// keys do the same for a card as for a step above, and
+//   a double-click on the bare canvas                                       makes a card there, the caret in it
+//   an arrow let go on the bare canvas                                      makes a card there, joined, the caret in it
+//   a drag                                                                  takes a card's corner to the nearest dot, and
+//                                                                           a group with all that lies wholly in it
+//   Tab                                                                     adds a card to the right, joined
+// Its buttons stand at its right and its foot, and over what is chosen (CanvasControls.tsx, CanvasBar.tsx).
+import { CARD, drawnBox, idTaken, isEndless, isLinked, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linksOf, newAreaOp, newCardOps, newId, newStepOp, overlaps, preparePointers, roomNear, roundCards, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
+import { cardLook } from '../running.js'
 import { keepDesk, landed } from '../desks.js'
 import { CORNERS, type Corner } from '../drag.js'
 import { focusAt, frameEditors } from '../frame/active.js'
 import { DraftFrame, type DraftSpot } from '../frame/DraftFrame.js'
 import { FrameEditor } from '../frame/FrameEditor.js'
 import { mm, PX_PER_MM } from '../geometry.js'
-import { boardPoints } from '../layout/custom.js'
+import { boardPoints, canvasDots } from '../layout/custom.js'
 import { PenLayer, type PenBoard } from '../ink/PenLayer.js'
 import { heightOp } from '../overflow.js'
 import { removeChosen, toggleChosen } from '../selection.js'
 import { isInkTool, type EditorStore } from '../store.js'
-import { chosenLink, linkWordsAsked, onScreen, typingStep } from './active.js'
+import { chosenCard, chosenLink, linkWordsAsked, onScreen, ownerOf, typingStep } from './active.js'
 import { AreaView } from './AreaView.js'
 import { centredOn, clampBoardZoom, fitting, panBy, pxPerUnit, seen, toBoard, toDot, zoomAt, type Camera } from './camera.js'
+import { CanvasBar } from './CanvasBar.js'
+import { CanvasControls, type Placed } from './CanvasControls.js'
+import { edgesOnDots, fixedOf, handOf, onDots, type Hand, type Joining } from './hand.js'
 import { LinkLayer } from './LinkLayer.js'
 import { boxOf, Drawing, nextArea } from './near.js'
 import { addStepAfter } from './next.js'
@@ -80,8 +93,6 @@ const SLOP = 3
 /** The arrow keys move what is chosen 1 mm, or 5 mm with Shift. */
 const NUDGE = 100
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-/** The smallest a corner makes a picture: 5 mm on its shorter side. */
-const MIN_SIDE = 500
 /** The narrowest a corner makes a text box: 20 mm. */
 const MIN_TEXT = 2000
 /** A text box the Text tool puts on the board: 60 mm wide, its first line on the point clicked. */
@@ -89,6 +100,8 @@ const TEXT_BOX = 6000
 const HALF_LINE = 300
 /** Room round ink, so the ends of its strokes are never cut: 5 mm. */
 const INK_ROOM = 500
+/** How near a card an arrow let go still joins it, in screen pixels: on a canvas. */
+const REACH = 12
 /** A line on the wheel, in pixels, for a wheel that counts lines. */
 const WHEEL_LINE = 16
 /** The four points where links join a step: the middle of each side. */
@@ -142,40 +155,28 @@ function contentBox(doc: Doc, free: readonly Id[]): Box | undefined {
   return box && { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 }
 }
 
-/** The block placed on the board that holds a chosen one: a text box for its paragraphs, else itself. */
-function ownerOf(doc: Doc, id: Id): FreeBlock | undefined {
-  const block = doc.block.get(id)
-  if (!block) return undefined
-  if ('parent' in block) {
-    const frame = doc.block.get(block.parent)
-    return frame && 'page' in frame ? frame : undefined
-  }
-  return 'page' in block ? block : undefined
+/** The box round some boxes; none for none. */
+function boxRound(boxes: readonly Box[]): Box | undefined {
+  if (boxes.length === 0) return undefined
+  const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))]
+  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y }
 }
 
-/** The step a block is or belongs to: a step itself, or the step ink is written on. */
-function stepOf(doc: Doc, block: FreeBlock | undefined): NodeBlock | undefined {
-  if (block?.type === 'node') return block
-  if (block?.type !== 'ink' || block.on === undefined) return undefined
-  const on = doc.block.get(block.on)
-  return on?.type === 'node' ? on : undefined
+/** A box of the board as it lies in the view, in pixels. */
+function inView(camera: Camera, box: Box | undefined): Box | undefined {
+  if (!box) return undefined
+  const k = pxPerUnit(camera.zoom)
+  return { x: (box.x - camera.x) * k, y: (box.y - camera.y) * k, w: box.w * k, h: box.h * k }
 }
+
+const endTitle = (canvas: boolean, end: 'from' | 'to'): string =>
+  canvas
+    ? end === 'from' ? 'Drag onto a side of a card: the arrow leaves it there instead' : 'Drag onto a side of a card: the arrow leads there instead'
+    : end === 'from' ? 'Drag onto another step: the link leaves it instead' : 'Drag onto another step: the link leads there instead'
 
 /** What a press chooses: a text box's paragraphs, else the block. */
 function chosenIds(doc: Doc, block: FreeBlock): Id[] {
   return block.type === 'frame' ? (block.kids.length > 0 ? block.kids : [block.id]) : [block.id]
-}
-
-/** The moves that take some blocks of a board `dx`, `dy` along: a step with the ink on it, the rest as they are. */
-function movesOf(doc: Doc, owners: readonly FreeBlock[], dx: number, dy: number): Op[] {
-  if (dx === 0 && dy === 0) return []
-  const steps = new Set(owners.filter((block) => block.type === 'node').map((block) => block.id))
-  const ops = moveOps(doc, steps, dx, dy)
-  for (const block of owners) {
-    if (block.type === 'node' || (block.type === 'ink' && block.on !== undefined && steps.has(block.on))) continue
-    ops.push({ op: 'move', id: block.id, to: { page: block.page, x: block.x + dx, y: block.y + dy } })
-  }
-  return ops
 }
 
 /** A box made by dragging one corner of another, `dx`, `dy` along; a picture keeps its shape. */
@@ -194,42 +195,33 @@ function sizedBox(from: Box, corner: Corner, dx: number, dy: number, keepShape: 
   return { x: west ? from.x + from.w - w : from.x, y: north ? from.y + from.h - h : from.y, w, h }
 }
 
+/** A card's box with the corner dragged on the nearest dot, never smaller than the least it is made. */
+function cornerOnDots(box: Box, corner: Corner, least: { w: number; h: number }): Box {
+  const west = corner === 'nw' || corner === 'sw'
+  const north = corner === 'nw' || corner === 'ne'
+  const [right, bottom] = [box.x + box.w, box.y + box.h]
+  const x = west ? Math.min(toDot(box.x), right - least.w) : box.x
+  const y = north ? Math.min(toDot(box.y), bottom - least.h) : box.y
+  return { x, y, w: west ? right - x : Math.max(least.w, toDot(right) - box.x), h: north ? bottom - y : Math.max(least.h, toDot(bottom) - box.y) }
+}
+
 /** A board's links while some steps are being moved or sized: those of the steps in hand run from where they are going. */
-function linksLive(links: readonly DrawnLink[], doc: Doc, boxes: ReadonlyMap<Id, Box>): DrawnLink[] {
+function linksLive(hand: Hand, links: readonly DrawnLink[], doc: Doc, boxes: ReadonlyMap<Id, Box>): DrawnLink[] {
   return links.map((link) => {
     const [a, b] = [boxes.get(link.from), boxes.get(link.to)]
     if (!a && !b) return link
-    const from = doc.block.get(link.from) as NodeBlock
-    const to = doc.block.get(link.to) as NodeBlock
-    const route = routeLink({ shape: from.shape, box: a ?? from }, { shape: to.shape, box: b ?? to }, link.flow, link.link.path)
+    const route = hand.route(doc, link, a, b)
     if (!link.label) return { ...link, route }
     const size = labelSize(link.link.label ?? '')
     return { ...link, route, label: { x: Math.round(route.label.x - size.w / 2), y: Math.round(route.label.y - size.h / 2), ...size } }
   })
 }
 
-/** A link being drawn or one of its ends moved: what letting it go would do, to mark the point it will join. */
-type Joining = { kind: 'link'; from: Id } | { kind: 'end'; link: { from: Id; to: Id }; end: 'from' | 'to' }
-
-/** The point a link let go on a step would join it by, as code will run it; none when nothing would be joined. */
-function joinPoint(doc: Doc, joining: Joining, onto: Id): Point | undefined {
-  if (joining.kind === 'link') return linkRoute(doc, joining.from, onto)?.points.at(-1)
-  const { link, end } = joining
-  const ops = moveEndOps(doc, link.from, link.to, end, onto)
-  if (ops.length === 0) return undefined
-  try {
-    const after = apply(doc, ops).doc
-    return end === 'to' ? linkRoute(after, link.from, onto)?.points.at(-1) : linkRoute(after, onto, link.to)?.points[0]
-  } catch {
-    return undefined
-  }
-}
-
 /** A drag under way. */
 type Drag =
   | { kind: 'pan'; pointer: number; x: number; y: number; camera: Camera }
   /** `alone`: what one of several chosen, pressed, chooses by itself when let go without moving (a click, not a drag). */
-  | { kind: 'move'; pointer: number; x: number; y: number; owners: FreeBlock[]; lead: Box; going: boolean; alone?: Id[] }
+  | { kind: 'move'; pointer: number; x: number; y: number; owners: FreeBlock[]; lead: Box; going: boolean; alone?: Id[]; along?: ReadonlySet<Id> }
   | { kind: 'size'; pointer: number; x: number; y: number; block: FreeBlock; corner: Corner }
   | { kind: 'box'; pointer: number; x: number; y: number; start: Point; going: boolean; shift: boolean; before: Id[] }
   | { kind: 'draw'; pointer: number; x: number; y: number; start: Point; going: boolean }
@@ -256,6 +248,8 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   const pointsOn = useSyncExternalStore(boardPoints.subscribe, boardPoints.snapshot)
   const pageId = doc.pages[0]!
   const page = doc.page[pageId]
+  const canvas = doc.canvas === true
+  const hand = handOf(doc)
   const free = page?.free ?? []
   const desk = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => (store && desk.current ? keepDesk(store, desk.current) : undefined), [store])
@@ -453,7 +447,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   // board's squares (near.ts): what is drawn is what lies in the area round the view, which moves in jumps, so moving
   // the board within it only slides what is drawn.
   const drawingRef = useRef<Drawing | null>(null)
-  drawingRef.current ??= new Drawing()
+  drawingRef.current ??= new Drawing(canvas)
   const drawing = drawingRef.current
   const links = useMemo(() => drawing.update(doc, pageId), [drawing, doc, pageId])
   const areaNow = useRef<Box | undefined>(undefined)
@@ -484,7 +478,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     }
     return list
   }, [doc, selection, store])
-  const chosenKey = link && doc.block.get(link.from)?.type === 'node' && (doc.block.get(link.from) as NodeBlock).to?.some((one) => one.node === link.to) ? linkKey(link.from, link.to) : undefined
+  const chosenKey = link && linksOf(doc.block.get(link.from)).some((one) => one.node === link.to) ? linkKey(link.from, link.to) : undefined
 
   // A chosen link that is gone is let go.
   useEffect(() => {
@@ -516,10 +510,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     else
       for (const id of live.ids) {
         const block = doc.block.get(id)
-        if (block?.type === 'node') boxes.set(id, { x: block.x + live.dx, y: block.y + live.dy, w: block.w, h: block.h })
+        if (isLinked(block, canvas)) boxes.set(id, { x: block.x + live.dx, y: block.y + live.dy, w: block.w, h: block.h })
       }
     if (boxes.size === 0) return shown.lines
-    const moved = new Map(linksLive(handLinks, doc, boxes).map((one) => [linkKey(one.from, one.to), one]))
+    const moved = new Map(linksLive(hand, handLinks, doc, boxes).map((one) => [linkKey(one.from, one.to), one]))
     const there = new Set<string>()
     const out = shown.lines.map((one) => {
       const key = linkKey(one.from, one.to)
@@ -528,7 +522,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     })
     for (const [key, one] of moved) if (!there.has(key)) out.push(one)
     return out
-  }, [shown, handLinks, live, doc])
+  }, [shown, handLinks, live, doc, hand, canvas])
 
   // The blocks near the view, drawn once each time the note, the area drawn or a drag changes: never as the view only
   // moves. A step's ink is drawn with it, where it is going.
@@ -564,16 +558,20 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       // A text box being typed in is drawn wherever it is, so its words are never taken away under the caret.
       if (!overlaps(box, near) && !(block.type === 'frame' && frameEditors.get(block.id)?.isFocused)) return null
       if (block.type === 'frame') {
-        const moved = box.x !== block.x || box.y !== block.y || box.w !== block.w ? { ...block, x: box.x, y: box.y, w: box.w } : block
-        return store ? <FrameEditor key={block.id} frame={moved} store={store} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
+        const sizing = live?.kind === 'size' && live.id === block.id
+        const moved = sizing || box.x !== block.x || box.y !== block.y ? { ...block, x: box.x, y: box.y, w: box.w, ...(canvas && sizing ? { least: box.h } : {}) } : block
+        const text = store ? <FrameEditor key={block.id} frame={moved} store={store} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
+        return canvas ? [text, ...(inkOn.get(block.id) ?? []).map(drawInk)] : text
       }
-      return (
-        <div key={block.id} className="nw-free" data-free={block.type} data-id={block.id} style={{ left: mm(box.x), top: mm(box.y), width: mm(box.w), height: mm(box.h) }}>
+      const look = canvas ? cardLook('color' in block ? block.color : undefined) : undefined
+      const placed = (
+        <div key={block.id} className="nw-free" data-free={block.type} data-id={block.id} {...look?.marks} style={{ ...look?.style, left: mm(box.x), top: mm(box.y), width: mm(box.w), height: mm(box.h) }}>
           <PlacedView block={block} doc={doc} assets={pictures} />
         </div>
       )
+      return canvas ? [placed, ...(inkOn.get(block.id) ?? []).map(drawInk)] : placed
     })
-  }, [shown, doc, live, near, typing, stepsFar, store, pictures])
+  }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas])
 
   // The areas that print as pages, behind everything, the links too: only their names and edges take a press.
   const [naming, setNaming] = useState<Id>()
@@ -588,9 +586,9 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
           setNaming(undefined)
           desk.current?.focus({ preventScroll: true })
         }
-        return <AreaView key={id} area={block as AreaBlock} box={box} naming={store && naming === id ? { store, done } : undefined} />
+        return <AreaView key={id} area={block as AreaBlock} box={box} group={canvas} naming={store && naming === id ? { store, done } : undefined} />
       }),
-    [shown, doc, live, near, naming, store],
+    [shown, doc, live, near, naming, store, canvas],
   )
 
   // ----- presses ---------------------------------------------------------------------
@@ -674,10 +672,44 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   /** An id no block of the note has. */
   const fresh = (): Id => newId((candidate) => idTaken(store!.doc, candidate))
 
+  /** Ids no block of the note has, no two the same. */
+  const freshOnes = (): (() => Id) => {
+    const made = new Set<Id>()
+    return () => {
+      const id = newId((candidate) => made.has(candidate) || idTaken(store!.doc, candidate))
+      made.add(id)
+      return id
+    }
+  }
+
+  /** The box a card takes when it is let go at a size: as tall as its words need, the edge that was not dragged kept. */
+  const asTallAsWords = (id: Id, box: Box, corner: Corner): Box => {
+    const drawn = desk.current?.querySelector(`.nw-frame[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect().height
+    const h = Math.max(box.h, Math.round((drawn ?? 0) / pxPerUnit(cameraRef.current!.zoom)))
+    // A height a pixel's part over the one asked for is the one asked for.
+    return h - box.h < 20 ? box : { ...box, h, y: corner === 'nw' || corner === 'ne' ? box.y + box.h - h : box.y }
+  }
+
   /** A step just made by hand: chosen, the caret in its words. */
   const typeNew = (id: Id): void => {
     store?.select({ blocks: [id] }, 'objects')
     typingStep.set(id)
+  }
+
+  /** A card just made: the caret goes in it as soon as it is drawn. */
+  const typeCard = (id: Id, ops: readonly Op[]): void => {
+    if (!store) return
+    chosenLink.set(undefined)
+    store.focusRequest = { frame: id }
+    if (!run([...ops])) store.focusRequest = undefined
+  }
+
+  /** A card where it is asked for, its middle at a point, on the dots unless `free`; or in the nearest room to it. */
+  const makeCard = (at: Point, how: 'there' | 'free' | 'near'): void => {
+    if (!store) return
+    const box = how === 'near' ? roomNear(store.doc, pageId, CARD, at) : { x: at.x - CARD.w / 2, y: at.y - CARD.h / 2, ...CARD }
+    const id = fresh()
+    typeCard(id, newCardOps(pageId, how === 'free' ? box : onDots(box), id, newId((one) => one === id || idTaken(store.doc, one))))
   }
 
   const letGo = (): void => {
@@ -742,7 +774,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         const fixed = drawn ? (end === 'to' ? drawn.route.points[0]! : drawn.route.points.at(-1)!) : at
         return begin({ kind: 'join', pointer: event.pointerId, x: event.clientX, y: event.clientY, joining: { kind: 'end', link: chosen, end }, start: fixed, going: false })
       }
-      if (point.dataset.step) return begin({ kind: 'join', pointer: event.pointerId, x: event.clientX, y: event.clientY, joining: { kind: 'link', from: point.dataset.step }, start: at, going: false })
+      if (point.dataset.step) return begin({ kind: 'join', pointer: event.pointerId, x: event.clientX, y: event.clientY, joining: { kind: 'link', from: point.dataset.step, side: point.dataset.point as Side }, start: at, going: false })
     }
 
     // A corner of the one chosen block: it is sized.
@@ -759,9 +791,9 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
 
     const id = target.closest<HTMLElement>('[data-id]')?.dataset.id
     const block = id === undefined ? undefined : ownerOf(doc, id)
-    const step = stepOf(doc, block)
+    const step = hand.joins(doc, block)
 
-    // The Area tool: a drag anywhere draws an area that prints as one page, behind what lies there.
+    // The Area tool: a drag anywhere draws an area that prints as one page, behind what lies there; on a canvas, a group.
     if (tool === 'area') {
       if (event.pointerType === 'touch') return pan()
       chosenLink.set(undefined)
@@ -769,7 +801,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     }
 
     // The Step tool: from a step, a link; on the bare board (or ink on it), a step.
-    if (tool === 'step') {
+    if (tool === 'step' && !canvas) {
       if (step) return begin({ kind: 'join', pointer: event.pointerId, x: event.clientX, y: event.clientY, joining: { kind: 'link', from: step.id }, start: board, going: false })
       if (block && block.type !== 'ink') return
       if (event.pointerType === 'touch') return pan()
@@ -781,11 +813,13 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     if (tool === 'free') {
       event.preventDefault()
       chosenLink.set(undefined)
-      if (step) return typeNew(step.id)
-      if (block?.type === 'frame') return typeIn(block.id, event)
+      if (step?.type === 'node') return typeNew(step.id)
+      const text = canvas ? step : block
+      if (text?.type === 'frame') return typeIn(text.id, event)
       if (block && block.type !== 'ink') return
       if (event.pointerType === 'touch') return pan()
       letGo()
+      if (canvas) return makeCard(board, event.altKey ? 'free' : 'there')
       setDraft({ key: ++drafts.current, page: pageId, x: Math.round(board.x), y: Math.round(board.y - HALF_LINE), w: TEXT_BOX })
       return
     }
@@ -821,7 +855,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       const target = event.target as Element
       const pointOf = target.closest<HTMLElement>('[data-point][data-step]')?.dataset.step
       const underId = pointOf === undefined ? target.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
-      hover(pointOf ?? (underId === undefined ? undefined : stepOf(doc, ownerOf(doc, underId))?.id))
+      hover(pointOf ?? (underId === undefined ? undefined : hand.joins(doc, ownerOf(doc, underId))?.id))
     }
     if (event.pointerType === 'touch' && touches.current.has(event.pointerId)) {
       touches.current.set(event.pointerId, where(event).view)
@@ -847,26 +881,24 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if (!d.going && Math.hypot(dx, dy) < SLOP) return
       d.going = true
       let [mx, my] = [Math.round(dx / k), Math.round(dy / k)]
-      // A step's middle goes to the nearest dot of the paper; with Alt, where it is let go.
-      if (!event.altKey && d.owners.some((owner) => owner.type === 'node')) {
-        const lead = d.owners.find((owner) => owner.type === 'node')!
-        mx = toDot(lead.x + lead.w / 2 + mx) - (lead.x + lead.w / 2)
-        my = toDot(lead.y + lead.h / 2 + my) - (lead.y + lead.h / 2)
-      }
-      setLive({ kind: 'move', dx: mx, dy: my, ids: new Set(d.owners.map((owner) => owner.id)) })
+      // A step's middle, or a card's corner, goes to the nearest dot of the paper; with Alt, where it is let go.
+      if (!event.altKey && (!canvas || canvasDots.value)) [mx, my] = hand.toDots(d.owners, d.lead, mx, my)
+      d.along ??= hand.along(doc, d.owners)
+      setLive({ kind: 'move', dx: mx, dy: my, ids: d.along })
       return
     }
     if (d.kind === 'size') {
       const block = d.block
       const from = boxOf(block)
-      if (block.type === 'frame') {
+      const least = hand.least(block)
+      if (!least) {
         // A text box is sized across: its words fill its height.
         const box = sizedBox(from, d.corner, dx / k, 0, false, { w: MIN_TEXT, h: from.h })
         setLive({ kind: 'size', id: block.id, box: { ...box, y: from.y, h: from.h } })
         return
       }
-      const least = block.type === 'node' ? nodeSize(block.shape, block.md) : { w: MIN_SIDE, h: MIN_SIDE }
-      setLive({ kind: 'size', id: block.id, box: sizedBox(from, d.corner, dx / k, dy / k, block.type === 'image', least) })
+      const box = sizedBox(from, d.corner, dx / k, dy / k, block.type === 'image', least)
+      setLive({ kind: 'size', id: block.id, box: canvas && block.type !== 'image' && canvasDots.value && !event.altKey ? cornerOnDots(box, d.corner, least) : box })
       return
     }
     const { board } = where(event)
@@ -875,11 +907,11 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     if (d.kind === 'join' && store) {
       // The step it would join: under the pointer, never the one it leaves, nor (an end moved) the one at its other end.
       const { joining } = d
-      const fixed = joining.kind === 'link' ? joining.from : joining.end === 'to' ? joining.link.from : joining.link.to
-      const over = drawing.stepAt(store.doc, board.x, board.y, new Set([fixed]))
-      if (over?.id !== d.target) {
+      const over = hand.under(drawing, store.doc, pageId, board, REACH / k, fixedOf(joining))
+      // On a canvas the side it joins follows the pointer over a card.
+      if (over?.id !== d.target || canvas) {
         d.target = over?.id
-        d.port = over && pointsOn ? joinPoint(store.doc, joining, over.id) : undefined
+        d.port = over && pointsOn ? hand.lands(store.doc, joining, over, board) : undefined
       }
       setLive({ kind: 'line', from: d.start, to: board, target: d.target, port: d.port, moving: joining.kind === 'end' ? linkKey(joining.link.from, joining.link.to) : undefined })
       return
@@ -899,7 +931,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     const shown = live
     setLive(undefined)
     if (event.type === 'pointercancel' || !store) return
-    if (d.kind === 'move' && shown?.kind === 'move') run(movesOf(store.doc, d.owners, shown.dx, shown.dy))
+    if (d.kind === 'move' && shown?.kind === 'move') run(hand.moves(store.doc, d.owners, shown.dx, shown.dy))
     else if (d.kind === 'move') {
       // A click on one of several chosen: that one alone, so that what comes next (a key, a button, the AI) is for it.
       if (!d.going && d.alone) store.select({ blocks: d.alone }, 'objects')
@@ -907,9 +939,12 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       const ops: Op[] = []
       const from = boxOf(d.block)
       if (shown.box.x !== from.x || shown.box.y !== from.y || shown.box.w !== from.w || shown.box.h !== from.h) {
-        // A text box keeps the height its words give it: only its place across and its width change.
-        const to = d.block.type === 'frame' ? { page: d.block.page, x: shown.box.x, y: d.block.y, w: shown.box.w } : { page: d.block.page, ...shown.box }
+        // A text box keeps the height its words give it: only its place across and its width change. A card is as tall as
+        // it was made, or as its words need, its other edge where it was.
+        const box = canvas && d.block.type === 'frame' ? asTallAsWords(d.block.id, shown.box, d.corner) : shown.box
+        const to = d.block.type === 'frame' && !canvas ? { page: d.block.page, x: box.x, y: d.block.y, w: box.w } : { page: d.block.page, ...box }
         ops.push({ op: 'move', id: d.block.id, to })
+        if (canvas && d.block.type === 'frame' && d.block.least !== shown.box.h) ops.push({ op: 'update', id: d.block.id, set: { least: shown.box.h } })
       }
       run(ops)
     } else if (d.kind === 'draw') {
@@ -919,11 +954,14 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       const id = fresh()
       if (run([newStepOp(pageId, drawnBox(shape, d.start, d.going ? board : undefined, event.altKey), shape, id)])) typeNew(id)
     } else if (d.kind === 'area') {
-      // An area over the box dragged, 20 mm a side at least; then chosen, its name ready to type.
+      // An area over the box dragged, 20 mm a side at least; then chosen, its name ready to type. A canvas's group takes
+      // its edges to the dots, as its cards do, and Select is in hand again: what comes next is to lay cards in it.
       if (!d.going || shown?.kind !== 'area') return
-      const box = { ...shown.box, w: Math.max(LEAST_AREA, shown.box.w), h: Math.max(LEAST_AREA, shown.box.h) }
+      const drawn = canvas && canvasDots.value && !event.altKey ? edgesOnDots(shown.box) : shown.box
+      const box = { ...drawn, w: Math.max(LEAST_AREA, drawn.w), h: Math.max(LEAST_AREA, drawn.h) }
       const id = fresh()
       if (run([newAreaOp(store.doc, pageId, box, id)])) {
+        if (canvas) store.setTool('select')
         store.select({ blocks: [id] }, 'objects')
         setNaming(id)
       }
@@ -932,25 +970,33 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if (!d.going) {
         // A click on a step with the Step tool chooses it.
         if (joining.kind === 'link' && tool === 'step') store.select({ blocks: [joining.from] }, 'objects')
+        // On a canvas a point also shows while the pointer is only near it: a click on it is a click on what it lies
+        // over, an arrow passing by, or else its own card or group.
+        if (joining.kind === 'link' && canvas) {
+          const passing = document.elementsFromPoint(event.clientX, event.clientY).map((el) => el.closest<SVGGElement>('.nw-link')).find((el) => el && el.dataset.from !== joining.from && el.dataset.to !== joining.from)
+          const own = ownerOf(store.doc, joining.from)
+          store.select({ blocks: passing || !own ? [] : chosenIds(store.doc, own) }, 'objects')
+          chosenLink.set(passing ? { from: passing.dataset.from!, to: passing.dataset.to! } : undefined)
+        }
         return
       }
       const { board } = where(event)
-      const fixed = joining.kind === 'link' ? joining.from : joining.end === 'to' ? joining.link.from : joining.link.to
-      const onto = drawing.stepAt(store.doc, board.x, board.y, new Set([fixed]))
+      const onto = hand.under(drawing, store.doc, pageId, board, REACH / pxPerUnit(cameraRef.current!.zoom), fixedOf(joining))
       if (joining.kind === 'end') {
         const { link: was, end } = joining
-        if (onto && run(moveEndOps(store.doc, was.from, was.to, end, onto.id))) chosenLink.set(end === 'to' ? { from: was.from, to: onto.id } : { from: onto.id, to: was.to })
+        if (onto && run(hand.join(store.doc, joining, onto, board))) chosenLink.set(end === 'to' ? { from: was.from, to: onto.id } : { from: onto.id, to: was.to })
         return
       }
       if (onto) {
-        run(joinOps(store.doc, joining.from, onto.id))
+        run(hand.join(store.doc, joining, onto, board))
         return
       }
-      // Let go on a text box or a picture, nothing is made; on the bare board, a step of the same shape, joined.
+      // Let go on a text box or a picture, nothing is made; on the bare board, a step of the same shape or a card, joined.
       if (drawing.onBlock(store.doc, board)) return
-      const id = fresh()
-      const ops = joinNewOps(store.doc, joining.from, board, event.altKey, id)
-      if (ops && run(ops)) typeNew(id)
+      const made = hand.joinNew(store.doc, pageId, joining, board, event.altKey || (canvas && !canvasDots.value), freshOnes())
+      if (!made) return
+      if (canvas) typeCard(made.id, made.ops)
+      else if (run(made.ops)) typeNew(made.id)
     } else if (d.kind === 'box') {
       if (shown?.kind !== 'box') {
         if (!d.shift) letGo()
@@ -984,15 +1030,17 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     }
     const id = target.closest<HTMLElement>('[data-id]')?.dataset.id
     const block = id === undefined ? undefined : ownerOf(store.doc, id)
-    const step = stepOf(store.doc, block)
-    if (step) typeNew(step.id)
+    const step = hand.joins(store.doc, block)
+    if (step?.type === 'node') typeNew(step.id)
+    else if (step?.type === 'frame') typeIn(step.id, event)
     else if (block?.type === 'frame') typeIn(block.id, event)
     else if (block?.type === 'area') {
       store.select({ blocks: [block.id] }, 'objects')
       setNaming(block.id)
     } else if (!block && tool === 'select') {
-      // The bare board: a step of the shape last used, about the spot, the caret in its words.
+      // The bare board: a step of the shape last used, or a card, about the spot, the caret in its words.
       const { board } = where(event)
+      if (canvas) return makeCard(board, event.altKey || !canvasDots.value ? 'free' : 'there')
       const shape = store.stepShape
       const made = fresh()
       if (run([newStepOp(pageId, drawnBox(shape, board, undefined, event.altKey), shape, made)])) typeNew(made)
@@ -1052,7 +1100,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if ((event.key === 'Tab' || event.key === 'Enter') && !onBoard) return
       if (event.key === 'Tab' && plain && !event.shiftKey) {
         // The next step, after the one chosen: chosen, the caret in its words.
-        if (oneStep()) {
+        if (oneStep() ?? chosenCard(store)) {
           event.preventDefault()
           void addStepAfter(store)
         }
@@ -1079,6 +1127,11 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
           flushSync(() => typingStep.set(step.id))
           return
         }
+        const box = canvas ? oneBox() : undefined
+        if (box !== undefined) {
+          typeIn(box)
+          return
+        }
       }
       const chosen = chosenLink.value
       const objects = store.selectionKind === 'objects' && store.selection.blocks.length > 0
@@ -1087,11 +1140,9 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
         if (chosen) {
-          const from = store.doc.block.get(chosen.from)
-          if (from?.type === 'node') {
-            const kept = (from.to ?? []).filter((one) => one.node !== chosen.to)
-            run([{ op: 'update', id: from.id, set: { to: kept.length > 0 ? kept : null } }])
-          }
+          const list = linksOf(store.doc.block.get(chosen.from))
+          const kept = list.filter((one) => one.node !== chosen.to)
+          if (kept.length < list.length) run([{ op: 'update', id: chosen.from, set: { to: kept.length > 0 ? kept : null } }])
           chosenLink.set(undefined)
         } else removeChosen(store)
       } else if (event.key === 'Escape') {
@@ -1100,7 +1151,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         event.preventDefault()
         const step = event.shiftKey ? 5 * NUDGE : NUDGE
         const chosenOwners = [...new Map(store.selection.blocks.map((id) => ownerOf(store.doc, id)).filter((owner): owner is FreeBlock => owner !== undefined).map((owner) => [owner.id, owner])).values()]
-        run(movesOf(store.doc, chosenOwners, arrowKey[0] * step, arrowKey[1] * step), `nudge:${chosenOwners.map((owner) => owner.id).join(',')}`)
+        run(hand.moves(store.doc, chosenOwners, arrowKey[0] * step, arrowKey[1] * step), `nudge:${chosenOwners.map((owner) => owner.id).join(',')}`)
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -1117,7 +1168,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       window.removeEventListener('keyup', onKeyUp)
     }
     // `run`, `letGo` and `typeIn` read only the store and the desk.
-  }, [store, active])
+  }, [store, active, canvas])
 
   // ----- drawing --------------------------------------------------------------------------
   if (!page || !isEndless(page)) return <p className="nw-board" role="note">This board has no page to show.</p>
@@ -1130,25 +1181,26 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
   // The points where links join: on the chosen steps; on every step in view while the Step tool is in hand; on the step
   // a link being drawn would join. Never while the board is being moved or an ink tool is in hand, nor with the switch
   // off.
-  const pointed: NodeBlock[] = []
+  const pointed: FreeBlock[] = []
   if (store && pointsOn && !panning && !inking) {
-    const take = (node: NodeBlock): void => {
+    const take = (node: FreeBlock): void => {
       if (!pointed.some((one) => one.id === node.id)) pointed.push(node)
     }
-    if (tool === 'step')
+    if (tool === 'step' && !canvas)
       for (const id of shown.blocks) {
         const block = doc.block.get(id)
         if (block?.type === 'node' && overlaps(boxOf(block), near)) take(block)
       }
-    for (const owner of owners) if (owner.type === 'node') take(owner)
+    // Of several cards chosen on a canvas none shows its points: what is dragged then is all of them.
+    if (!canvas || owners.length === 1) for (const owner of owners) if (isLinked(owner, canvas)) take(owner)
     // The step the pointer is over, with the arrow or the Step tool in hand.
     if (hovered !== undefined && (tool === 'select' || tool === 'step')) {
       const over = doc.block.get(hovered)
-      if (over?.type === 'node') take(over)
+      if (isLinked(over, canvas)) take(over)
     }
     if (live?.kind === 'line' && live.target !== undefined) {
       const target = doc.block.get(live.target)
-      if (target?.type === 'node') take(target)
+      if (isLinked(target, canvas)) take(target)
     }
   }
   const chosenDrawn = store && pointsOn && chosenKey !== undefined && live?.kind !== 'line' ? drawnLinks.find((one) => linkKey(one.from, one.to) === chosenKey) : undefined
@@ -1163,16 +1215,37 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
     backgroundPosition: camera ? `${-camera.x * k - spacing / 2}px ${-camera.y * k - spacing / 2}px` : undefined,
   } as CSSProperties
 
+  // What the bar of a canvas stands over: what is chosen, or the chosen arrow, as they lie in the view.
+  const chosenArrow = canvas && chosenKey !== undefined ? drawnLinks.find((one) => linkKey(one.from, one.to) === chosenKey) : undefined
+  const barBox = canvas && camera ? inView(camera, boxRound(chosenArrow ? [{ ...chosenArrow.route.label, w: 0, h: 0 }] : owners.map(boxOf))) : undefined
+  /** A group round what is chosen, chosen itself, its name ready to type. */
+  const groupChosen = (): void => {
+    const box = store && roundCards(store.doc, owners.map((owner) => owner.id))
+    if (!box) return
+    const id = fresh()
+    if (!run([newAreaOp(store.doc, pageId, box, id)])) return
+    store.select({ blocks: [id] }, 'objects')
+    setNaming(id)
+  }
+  /** A thing taken from the foot of the canvas: let go at a point of the screen, or, pressed, put in the middle of the view. */
+  const place = (what: Placed, at?: { clientX: number; clientY: number }): void => {
+    const now = cameraRef.current
+    if (!now) return
+    const point = at ? where(at).board : toBoard(now, sizeRef.current.w / 2, sizeRef.current.h / 2)
+    if (what === 'card') makeCard(point, at ? (canvasDots.value ? 'there' : 'free') : 'near')
+  }
+
   return (
     <div
       ref={desk}
       className="nw-desk nw-board"
       data-tool={store ? tool : undefined}
       data-bg={bg}
+      data-canvas={canvas ? '' : undefined}
       data-panning={panning || drag.current?.kind === 'pan' ? '' : undefined}
       data-drawing={live?.kind === 'line' || live?.kind === 'draw' ? '' : undefined}
       tabIndex={-1}
-      aria-label="Board"
+      aria-label={canvas ? 'Canvas' : 'Board'}
       style={paper}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1195,20 +1268,20 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
                 const box = liveBox(alone)
                 const x = corner === 'nw' || corner === 'sw' ? box.x : box.x + box.w
                 const y = corner === 'nw' || corner === 'ne' ? box.y : box.y + box.h
-                return <span key={corner} className="nw-board-corner" data-corner={corner} data-across={alone.type === 'frame' ? '' : undefined} style={{ left: mm(x), top: mm(y) }} />
+                return <span key={corner} className="nw-board-corner" data-corner={corner} data-across={hand.least(alone) ? undefined : ''} style={{ left: mm(x), top: mm(y) }} />
               })
             : null}
           {pointed.map((node) => {
             const box = liveBox(node)
             return SIDES.map((side) => {
-              const at = portOf(node.shape, box, side)
-              return <span key={`${node.id}-${side}`} className="nw-point" data-point={side} data-step={node.id} data-x={at.x} data-y={at.y} title="Drag to draw a link" style={{ left: mm(at.x), top: mm(at.y) }} />
+              const at = hand.port(node, box, side)
+              return <span key={`${node.id}-${side}`} className="nw-point" data-point={side} data-step={node.id} data-x={at.x} data-y={at.y} title={canvas ? 'Drag to draw an arrow' : 'Drag to draw a link'} style={{ left: mm(at.x), top: mm(at.y) }} />
             })
           })}
           {chosenDrawn
             ? (['from', 'to'] as const).map((end) => {
                 const at = end === 'from' ? chosenDrawn.route.points[0]! : chosenDrawn.route.points.at(-1)!
-                return <span key={end} className="nw-point" data-point="end" data-end={end} data-x={at.x} data-y={at.y} title={end === 'from' ? 'Drag onto another step: the link leaves it instead' : 'Drag onto another step: the link leads there instead'} style={{ left: mm(at.x), top: mm(at.y) }} />
+                return <span key={end} className="nw-point" data-point="end" data-end={end} data-x={at.x} data-y={at.y} title={endTitle(canvas, end)} style={{ left: mm(at.x), top: mm(at.y) }} />
               })
             : null}
           {live?.kind === 'line' ? (
@@ -1221,6 +1294,10 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
           {store && typed?.type === 'node' ? <StepWords key={typed.id} node={live?.kind === 'size' && live.id === typed.id ? { ...typed, ...live.box } : typed} store={store} /> : null}
           {store && draft ? <DraftFrame key={draft.key} store={store} spot={draft} onDone={() => setDraft((now) => (now?.key === draft.key ? undefined : now))} /> : null}
         </div>
+      ) : null}
+      {store && canvas && camera ? <CanvasControls store={store} onPlace={(what, at) => place(what, at)} /> : null}
+      {store && canvas && camera && live === undefined && !inking ? (
+        <CanvasBar store={store} owners={owners} box={barBox} link={chosenKey === undefined ? undefined : link} view={size} onName={setNaming} onType={typeIn} onGroup={groupChosen} onShow={(box) => zoomTo(fitting(box, size.w, size.h, 80, 1))} />
       ) : null}
       {store ? <PenLayer store={store} desk={desk} zoom={camera?.zoom ?? 1} board={penBoard} /> : null}
     </div>

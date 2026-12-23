@@ -39,7 +39,8 @@ export function BoardWithCode(props: BoardViewProps) {
     setCodeShare(codeShare.value + by)
   }
 
-  if (!store) return <BoardView {...props} />
+  // A canvas is no chart: it has no code.
+  if (!store || props.doc.canvas) return <BoardView {...props} />
   return (
     <div ref={whole} className="nw-chart" data-view={view} style={{ '--code-share': `${share * 100}%` } as CSSProperties}>
       {view === 'chart' ? null : <CodePane store={store} />}

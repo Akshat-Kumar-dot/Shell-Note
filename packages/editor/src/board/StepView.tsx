@@ -6,7 +6,8 @@
 // them is a thin grey bar as long as the line (`far`).
 import { parseInline, shapePath, wordLines, wordsArea, type NodeBlock } from '@shellnote/core'
 import { memo, type CSSProperties } from 'react'
-import { InlineView, inkColour } from '../blocks.js'
+import { InlineView } from '../blocks.js'
+import { inkColour } from '../colours.js'
 import { mm } from '../geometry.js'
 
 export const StepView = memo(function StepView({ node, box, typing = false, far = false }: { node: NodeBlock; box?: { x: number; y: number; w: number; h: number } | undefined; typing?: boolean; far?: boolean }) {

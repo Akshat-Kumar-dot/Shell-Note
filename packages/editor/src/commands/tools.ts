@@ -22,6 +22,7 @@ export function chooseTool(store: EditorStore, tool: Tool): void {
  * a text box where it clicks).
  */
 function notOnBoard(store: EditorStore, tool: Tool): string | undefined {
+  if (store.doc.canvas && tool === 'step') return 'A canvas has cards, not a flowchart\'s steps: board.add makes a card, and so does a double-click on it. A flowchart goes on a flowchart board (note.new type=board).'
   if (store.doc.kind !== 'board' || tool !== 'type') return undefined
   return 'A board has no Type tool: select chooses and moves what is on it, free puts a text box where it clicks, step draws steps and links, and the pen writes, a shape held still becoming a step.'
 }

@@ -3,7 +3,7 @@
 // only when a change moved it, as core's BoardLinks says. What is drawn covers the view and half of it again on every
 // side, and moves in jumps: moving the board within it only slides what is drawn, and only when the view nears its
 // edge is the next part found and drawn.
-import { BoardLinks, insideShape, routeBox, Squares, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type NodeBlock, type Point } from '@shellnote/core'
+import { BoardLinks, CanvasLinks, insideShape, routeBox, Squares, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type NodeBlock, type Point } from '@shellnote/core'
 
 /** A square of the board's own: 100 mm. */
 const SQUARE = 10000
@@ -48,12 +48,17 @@ export function nextArea(drawn: Box | undefined, view: Box): Box {
 
 /** A board's links and blocks as its screen draws them, kept from one version of the note to the next. */
 export class Drawing {
-  readonly links = new BoardLinks()
+  /** The board's links as core keeps them: a flowchart's, or a canvas's arrows. */
+  readonly links: BoardLinks | CanvasLinks
   #blocks = new Squares<Id>(SQUARE)
   #lines = new Squares<string>(SQUARE)
   #free: readonly Id[] | undefined
   /** Each block's place in its page's list, back to front: made when first needed after the list changed. */
   #place: Map<Id, number> | undefined
+
+  constructor(canvas = false) {
+    this.links = canvas ? new CanvasLinks() : new BoardLinks()
+  }
 
   /** The board's links as core gives them, and its squares brought in step with the note. */
   update(doc: Doc, pageId: Id): DrawnLink[] {

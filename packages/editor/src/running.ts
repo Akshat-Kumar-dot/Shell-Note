@@ -4,8 +4,9 @@
 // of a paragraph or more on each side and a heading kept with what follows, and ↑, ↓ and a selection go through the
 // pages as through any text. It is drawn from its own page, over the papers of the pages after it and under what lies
 // on them (PageView.tsx). A browser that has no such rows yet has its text pushed over the pages' feet (pushed.ts).
-import { estimatedLay, isLong, MARGIN, partsOf, runsOn, sized, sizedPage, textsOn, writingArea, writingHeight, type Doc, type Feet, type Fold, type Frame, type Id, type Lay } from '@shellnote/core'
+import { estimatedLay, isLong, MARGIN, partsOf, runsOn, sized, sizedPage, textsOn, writingArea, writingHeight, type AnyColor, type Doc, type Feet, type Fold, type Frame, type Id, type Lay } from '@shellnote/core'
 import type { CSSProperties } from 'react'
+import { inkColour } from './colours.js'
 import { mm, PAGE_GAP, unitsPerPx } from './geometry.js'
 import { sheetOfSpare } from './seamless.js'
 
@@ -28,10 +29,32 @@ export function rowGap(doc: Doc, frame: Frame, zoom: number, folds?: readonly Fo
 /** The room a picture as tall as it can be in a text on pages leaves of a page's writing area, for its caption: 14 mm. */
 const CAPTION_ROOM = 1400
 
-/** How a text box is placed on its page; for one that runs on, its rows too (theme.css, `[data-run]`). */
-export function frameStyle(doc: Doc, frame: Frame, gap = PAGES_APART): { style: CSSProperties; run: boolean } {
+/** The attributes a card of a canvas is drawn by (theme.css, `[data-card]`). */
+export interface CardMarks {
+  'data-card': ''
+  'data-coloured'?: '' | undefined
+}
+
+/** How a card of a canvas looks: its edge and its ground, in its colour when it has one. */
+export function cardLook(color: AnyColor | undefined): { marks: CardMarks; style: CSSProperties } {
+  if (color === undefined) return { marks: { 'data-card': '' }, style: {} }
+  return { marks: { 'data-card': '', 'data-coloured': '' }, style: { '--nw-card-colour': inkColour(color) } as CSSProperties }
+}
+
+/** How a text box is placed on its page; for one that runs on, its rows too (theme.css, `[data-run]`); on a canvas, its look as a card. */
+export interface FrameLook {
+  style: CSSProperties
+  run: boolean
+  card?: CardMarks
+}
+
+export function frameStyle(doc: Doc, frame: Frame, gap = PAGES_APART): FrameLook {
   const page = sizedPage(doc.page[frame.page])
   const placed = { left: mm(frame.x), top: mm(frame.y), width: mm(frame.w) }
+  if (doc.canvas) {
+    const look = cardLook(frame.color)
+    return { style: { ...placed, minHeight: mm(frame.least ?? 0), ...look.style }, run: false, card: look.marks }
+  }
   if (!page || isLong(page)) return { style: placed, run: false }
   const most = { '--nw-most': mm(Math.max(1000, writingHeight(page) - CAPTION_ROOM)) }
   if (!runsOn(doc, frame)) return { style: { ...placed, ...most } as CSSProperties, run: false }

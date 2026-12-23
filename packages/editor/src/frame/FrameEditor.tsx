@@ -293,7 +293,7 @@ export function FrameEditor({ frame, store, look = frameStyle(store.doc, frame) 
 
   return (
     <>
-      <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} style={look.style} />
+      <div ref={host} className="nw-frame nw-free" data-id={frame.id} data-run={runMark(look.run)} {...look.card} style={look.style} />
       {menu && editorRef.current ? <TableMenu editor={editorRef.current} store={store} x={menu.x} y={menu.y} onClose={() => setMenu(null)} /> : null}
       {slash && editorRef.current ? <SlashMenu view={editorRef.current.view} open={slash} onChoose={choose} /> : null}
       {formula ? <FormulaBox key={formula.id} tex={formula.tex} where={() => lineOf(host.current?.querySelector(`[data-id="${formula.id}"]`))} onDone={written} /> : null}

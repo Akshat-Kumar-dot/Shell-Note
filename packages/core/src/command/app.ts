@@ -816,6 +816,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { on: false },
   },
   {
+    name: 'settings.dots',
+    does: 'On a canvas, take cards to the nearest dot as they are made, moved and sized (on), or leave them where they are let go (off), on this device',
+    says: ['snap cards to the dots', 'stop snapping on the canvas', 'let me put cards anywhere', 'line the cards up with the dots'],
+    input: inputs(['on']),
+    example: { on: false },
+  },
+  {
     name: 'settings.keepStorage',
     does: 'Ask the browser or WebView2 to keep the notes, not clear them when space runs low',
     says: ['keep my notes safe', 'ask to keep storage', 'make storage persistent', 'stop the browser clearing my notes'],
