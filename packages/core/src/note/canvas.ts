@@ -1,6 +1,6 @@
 // A canvas's commands (version 11) made into the note's own operations: the board's commands, on cards and groups where
 // a flowchart has steps. A card is named by its id, by its words, or by its name (a group's, a note's, a file's).
-import { besideCard, CARD, cardAt, colourOps, newCardOps, roomNear, roundCards } from '../board/canvas.js'
+import { besideCard, CARD, cardAt, colourOps, embedOp, newCardOps, NOTE_CARD, roomNear, roundCards } from '../board/canvas.js'
 import { cardTextOps } from '../board/cardText.js'
 import { newAreaOp } from '../board/making.js'
 import { plain } from '../board/named.js'
@@ -9,6 +9,7 @@ import { parseInline, plainText } from '../markdown/inline.js'
 import { isLinked, linksOf, MAX_AREA_NAME, MAX_LABEL, MAX_LINKS, type Doc, type Id, type Link, type LinkedBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { Compiled, NoteContext, NoteInput } from './compile.js'
+import { noteFrom } from './notes.js'
 import { quoted } from './picture.js'
 import type { Referred } from './refer.js'
 
@@ -120,27 +121,53 @@ function arrowWords(link: Link): string {
   return parts.length > 0 ? ` (${parts.join(', ')})` : ''
 }
 
+/** The card a new one goes after or before (`after`, `before`), when the line names one. */
+function besideWhich(doc: Doc, input: NoteInput): { ref: LinkedBlock; side: 'after' | 'before' } | undefined {
+  if (input.after !== undefined && input.before !== undefined) throw new Error('Give after=… or before=…, not both.')
+  const written = input.after ?? input.before
+  return written === undefined ? undefined : { ref: cardOf(doc, written, 'card'), side: input.after !== undefined ? 'after' : 'before' }
+}
+
+/** What a new card is beside, for what a command says it did. */
+const besideSaid = (beside: { ref: LinkedBlock; side: 'after' | 'before' } | undefined): string => (beside ? `, ${beside.side} ${beside.ref.id} and joined to it` : '')
+
+/** The arrow that joins a new card to the one it is beside. */
+function joinBeside(beside: { ref: LinkedBlock; side: 'after' | 'before' } | undefined, id: Id): Op[] {
+  if (!beside) return []
+  const { ref, side } = beside
+  if (side === 'before') return [{ op: 'update', id, set: { to: [{ node: ref.id, from: 'right', at: 'left' }] } }]
+  const list = linksOf(ref)
+  if (list.length >= MAX_LINKS) throw new Error(`${ref.id} leads to ${MAX_LINKS} cards already, the most a card has.`)
+  return [{ op: 'update', id: ref.id, set: { to: [...list, { node: id, from: 'right', at: 'left' }] } }]
+}
+
 /** A canvas's own command made into operations. */
 export function compileOnCanvas(doc: Doc, command: string, page: Id, input: NoteInput, context: NoteContext, fresh: () => Id): Compiled {
   switch (command) {
     case 'board.add': {
-      if (input.after !== undefined && input.before !== undefined) throw new Error('Give after=… or before=…, not both.')
+      const beside = besideWhich(doc, input)
       if (input.shape !== undefined) throw new Error('A canvas has cards, all of one shape: leave shape= out. Shapes are a flowchart\'s steps (note.new type=board).')
       const id = fresh()
-      const side = input.after !== undefined ? 'after' : 'before'
-      const ref = input.after !== undefined || input.before !== undefined ? cardOf(doc, input.after ?? input.before, 'card') : undefined
-      const box = ref ? besideCard(doc, ref, side) : roomNear(doc, page, CARD, context.near ?? { x: CARD.w / 2, y: CARD.h / 2 })
+      const box = beside ? besideCard(doc, beside.ref, beside.side) : roomNear(doc, page, CARD, context.near ?? { x: CARD.w / 2, y: CARD.h / 2 })
       const written = (input.words ?? '').trim()
       const ops: Op[] = [newCardOps(page, box, id, id)[0]!, ...cardTextOps(id, written, fresh)]
       if (input.colour !== undefined && input.colour !== 'ink') ops.push({ op: 'update', id, set: { color: input.colour } })
-      if (ref && side === 'before') ops.push({ op: 'update', id, set: { to: [{ node: ref.id, from: 'right', at: 'left' }] } })
-      if (ref && side === 'after') {
-        const list = linksOf(ref)
-        if (list.length >= MAX_LINKS) throw new Error(`${ref.id} leads to ${MAX_LINKS} cards already, the most a card has.`)
-        ops.push({ op: 'update', id: ref.id, set: { to: [...list, { node: id, from: 'right', at: 'left' }] } })
-      }
+      ops.push(...joinBeside(beside, id))
       const said = written === '' ? 'with no words yet' : quoted(plainText(parseInline(oneLine(written))))
-      return { ops, made: [id], said: `added a card (${id}) ${said}${ref ? `, ${side} ${ref.id} and joined to it` : ''}` }
+      return { ops, made: [id], said: `added a card (${id}) ${said}${besideSaid(beside)}` }
+    }
+    case 'board.note': {
+      if (input.note === undefined) throw new Error('Name the note: note= its title, or its id from the library.')
+      if (!context.notes) throw new Error("The library's notes cannot be read here, so none can be put on the canvas.")
+      const found = noteFrom(String(input.note), context.notes)
+      if (!found.ok) throw new Error(found.why)
+      const { note } = found
+      if (note.id === doc.id) throw new Error('That is this canvas: it cannot show itself. Name another note.')
+      const beside = besideWhich(doc, input)
+      const id = fresh()
+      const box = beside ? besideCard(doc, beside.ref, beside.side, NOTE_CARD) : roomNear(doc, page, NOTE_CARD, context.near ?? { x: NOTE_CARD.w / 2, y: NOTE_CARD.h / 2 })
+      const ops = [embedOp(page, box, id, { note: note.id }, note.title), ...joinBeside(beside, id)]
+      return { ops, made: [id], said: `put the note ${quoted(note.title)} on the canvas (${id})${besideSaid(beside)}` }
     }
     case 'board.link': {
       const from = cardOf(doc, input.from, 'card an arrow leaves')

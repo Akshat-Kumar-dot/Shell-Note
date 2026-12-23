@@ -204,6 +204,8 @@ export function compileOnBoard(doc: Doc, command: string, input: NoteInput, cont
       if (JSON.stringify(next) === JSON.stringify(list)) return { ops: [], made: [], said: `${from.id} → ${to.id} is so already: nothing changed` }
       return { ops: [{ op: 'update', id: from.id, set: { to: next } }], made: [], said: `${at < 0 ? 'linked' : 'changed the link'} ${from.id} → ${to.id}${linkWords(link)}` }
     }
+    case 'board.note':
+      throw new Error('A flowchart has steps, not notes: a note goes on a canvas (note.new type=canvas).')
     case 'board.unlink': {
       const from = stepOf(doc, input.from, 'step a link leaves')
       const to = stepOf(doc, input.to, 'step a link leads to')

@@ -57,6 +57,53 @@ describe('board.add on a canvas', () => {
   })
 })
 
+describe('board.note', () => {
+  const notes = [
+    { id: 'n-goa', title: 'Trip to Goa' },
+    { id: 'n-waves', title: 'Waves', folder: 'Physics' },
+    { id: 'n-waves-2', title: 'Waves', folder: 'Sea' },
+  ]
+
+  it('puts a card that shows a note, by its title or its id, never a copy', () => {
+    const { doc, made, said } = run('board.note', { note: 'trip to goa' }, createDoc({ canvas: true }), { notes, near: { x: 0, y: 0 } })
+    expect(doc.block.get(made[0]!)).toMatchObject({ type: 'embed', note: 'n-goa', name: 'Trip to Goa', x: -5000, y: -6000, w: 10_000, h: 12_000 })
+    expect(said).toBe(`put the note “Trip to Goa” on the canvas (${made[0]})`)
+    expect(run('board.note', { note: 'n-waves' }, CANVAS, { notes }).doc.block.list().some((block) => block.type === 'embed' && block.note === 'n-waves')).toBe(true)
+  })
+
+  it('joins it to a card', () => {
+    const { doc, made } = run('board.note', { note: 'n-goa', after: 'f2' }, CANVAS, { notes })
+    expect(linksOf(doc.block.get('f2'))).toContainEqual({ node: made[0], from: 'right', at: 'left' })
+    const before = run('board.note', { note: 'n-goa', before: 'f2' }, CANVAS, { notes })
+    expect(linksOf(before.doc.block.get(before.made[0]!))).toEqual([{ node: 'f2', from: 'right', at: 'left' }])
+  })
+
+  it('asks which of two, says what comes closest, and never shows a canvas in itself', () => {
+    const said = (input: NoteInput, doc: Doc = CANVAS, more: Record<string, unknown> = { notes }): string => {
+      try {
+        run('board.note', input, doc, more)
+      } catch (error) {
+        return (error as Error).message
+      }
+      return 'taken'
+    }
+    expect(said({ note: 'Waves' })).toMatch(/2 notes fit "Waves": “Waves” \(n-waves, in Physics\); “Waves” \(n-waves-2, in Sea\)/u)
+    expect(said({ note: 'My trip' })).toMatch(/No note of the library is called "My trip"\. The closest: “Trip to Goa”/u)
+    expect(said({ note: 'Zebra' })).toBe('No note of the library is called "Zebra".')
+    expect(said({})).toMatch(/Name the note/u)
+    expect(said({ note: 'Waves' }, CANVAS, {})).toMatch(/cannot be read here/u)
+    expect(said({ note: CANVAS.id }, CANVAS, { notes: [{ id: CANVAS.id, title: CANVAS.title }] })).toMatch(/cannot show itself/u)
+    expect(said({ note: 'n-goa' }, BOARD)).toMatch(/A flowchart has steps, not notes/u)
+  })
+
+  it('keeps a long title to what a card holds, on one line', () => {
+    const { doc, made } = run('board.note', { note: 'long' }, createDoc({ canvas: true }), { notes: [{ id: 'long', title: `A\ntitle ${'🌊'.repeat(150)}` }] })
+    const card = doc.block.get(made[0]!)
+    expect(card?.type === 'embed' && card.name.startsWith('A title 🌊')).toBe(true)
+    expect(card?.type === 'embed' && card.name.length <= 200 && !/[\uD800-\uDBFF]$/u.test(card.name)).toBe(true)
+  })
+})
+
 describe('board.link and board.unlink on a canvas', () => {
   it('joins cards and groups, with heads, a line and a colour', () => {
     const { doc, said } = run('board.link', { from: 'the note Hotel notes', to: 'the group Before we go', heads: 'both', colour: 'red', label: 'see', route: 'straight', line: 'thick' })

@@ -6,7 +6,7 @@
 // middle. What a group holds is never kept: it is what lies wholly inside it when it is asked. Units are 0.01 mm.
 import { inkOn, placedNear } from '../draft.js'
 import type { Box } from '../ink/geometry.js'
-import { holdsInk, isLinked, linksOf, MAX_LINKS, Side, type AnyColor, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
+import { holdsInk, isLinked, linksOf, MAX_EMBED_NAME, MAX_LINKS, Side, type AnyColor, type AreaBlock, type Block, type Doc, type FreeBlock, type Id, type Link, type LinkedBlock, type Page } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { DrawnLink } from './drawing.js'
 import { portOf } from './geometry.js'
@@ -253,6 +253,27 @@ export function newCardOps(page: Id, box: Box, id: Id, words: Id): Op[] {
   ]
 }
 
+/** The size of a card that shows a note, or a file that can be read in it (a PDF, a video): 100 mm by 120 mm. */
+export const NOTE_CARD = { w: 10000, h: 12000 }
+/** The size of a card that shows a file by its name alone. */
+export const FILE_CARD = { w: 6500, h: 1500 }
+
+/** A name kept on one line, no longer than a card's name can be, never cut in the middle of a character. */
+function cardName(name: string): string {
+  let out = ''
+  for (const char of name.replace(/\s+/gu, ' ').trim()) {
+    if (out.length + char.length > MAX_EMBED_NAME) break
+    out += char
+  }
+  return out
+}
+
+/** A card that shows a note of the library (its id), or a file kept with this note (its bytes' hash). */
+export function embedOp(page: Id, box: Box, id: Id, shows: { note: Id } | { asset: string }, name: string): Op {
+  const at = { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }
+  return { op: 'add', block: { id, r: 0, type: 'embed', page, ...at, ...shows, name: cardName(name) } }
+}
+
 /** The box of a card with the middle of one side at a point: where an arrow let go on the bare canvas makes one. */
 export function cardAt(point: Point, side: Side, size: { w: number; h: number } = CARD): Box {
   const x = side === 'left' ? point.x : side === 'right' ? point.x - size.w : point.x - size.w / 2
@@ -315,13 +336,15 @@ export function cardUnder(doc: Doc, page: Id, x: number, y: number, reach = 0, e
 }
 
 /** The room kept between a card and the next one made beside it, and between two where there is room for a new one. */
-const APART = { beside: 2000, clear: 500 }
+const APART = { beside: 2000, clear: 500, named: 1000 }
+/** The room kept clear round a card of a size: more round one that shows a note, whose name stands over it. */
+const clearOf = (size: { h: number }): number => (size.h >= NOTE_CARD.h ? APART.named : APART.clear)
 /** The room a group drawn round some cards keeps on every side of them. */
 export const GROUP_ROOM = 1000
 
-/** Whether a box would lie on a card, or nearer to one than `APART.clear`. Groups and ink leave room. */
+/** Whether a box would lie on a card, or nearer to one than the room it keeps clear. Groups and ink leave room. */
 function onCard(doc: Doc, page: Id, box: Box): boolean {
-  const { clear } = APART
+  const clear = clearOf(box)
   return placedNear(doc.block, page, { x: box.x - clear, y: box.y - clear, w: box.w + 2 * clear, h: box.h + 2 * clear }).some((id) => {
     const block = doc.block.get(id)
     if (!block || !('page' in block) || block.type === 'area' || block.type === 'ink') return false
@@ -332,15 +355,18 @@ function onCard(doc: Doc, page: Id, box: Box): boolean {
 /** How many rings of places round a point are looked at for room, before anywhere right of all the cards does. */
 const RINGS = 12
 
-/** The place nearest a point where a card has room: its middle there, or as few cards' widths away as there is room. */
+/**
+ * The place nearest a point where a card has room: its middle there, or as few cards' widths away as there is room, to the right
+ * and then below before the other ways.
+ */
 export function roomNear(doc: Doc, page: Id, size: { w: number; h: number }, near: Point): Box {
-  const step = { x: size.w + APART.clear, y: size.h + APART.clear }
+  const step = { x: size.w + clearOf(size), y: size.h + clearOf(size) }
   const at = (across: number, down: number): Box => ({ x: Math.round(near.x - size.w / 2) + across * step.x, y: Math.round(near.y - size.h / 2) + down * step.y, w: size.w, h: size.h })
   for (let ring = 0; ring <= RINGS; ring++) {
     const places: Box[] = []
     for (let across = -ring; across <= ring; across++) for (let down = -ring; down <= ring; down++) if (Math.max(Math.abs(across), Math.abs(down)) === ring) places.push(at(across, down))
     const far = (box: Box): number => Math.hypot(box.x + box.w / 2 - near.x, box.y + box.h / 2 - near.y)
-    const free = places.sort((a, b) => far(a) - far(b) || a.y - b.y || a.x - b.x).find((box) => !onCard(doc, page, box))
+    const free = places.sort((a, b) => far(a) - far(b) || b.x - a.x || b.y - a.y).find((box) => !onCard(doc, page, box))
     if (free) return free
   }
   let right = near.x
@@ -359,7 +385,7 @@ export function besideCard(doc: Doc, card: FreeBlock, side: 'after' | 'before', 
   const x = side === 'after' ? card.x + card.w + APART.beside : card.x - APART.beside - size.w
   const level = Math.round(card.y + card.h / 2 - size.h / 2)
   for (let n = 0; n < 200; n++) {
-    const box = { x, y: level + n * (size.h + APART.clear), ...size }
+    const box = { x, y: level + n * (size.h + clearOf(size)), ...size }
     if (!onCard(doc, card.page, box)) return box
   }
   return roomNear(doc, card.page, size, { x: x + size.w / 2, y: level })

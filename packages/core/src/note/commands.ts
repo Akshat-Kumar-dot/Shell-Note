@@ -310,6 +310,13 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
     example: { after: 'n2', words: 'Spell check' },
   },
   {
+    name: 'board.note',
+    does: 'Put a note of the library on a canvas: a card that shows it as it is now, never a copy (note= its title or its id); after= or before= a card, joined to it',
+    says: ['put the note on the canvas', 'show the note {note} on the canvas', 'add my note to the board as a card', 'embed the note'],
+    input: inputs(['note'], ['after', 'before']),
+    example: { note: 'Trip to Goa' },
+  },
+  {
     name: 'board.link',
     does: "Join two steps of a board with a link: from= the step it leaves, to= the step it leads to; or change one: label= its words, route= angled, straight or curved, line= plain, dotted or thick, arrow=on|off; on a canvas, cards joined by an arrow, with heads= end, both or none and colour=",
     says: ['link the step to', 'join the two steps', 'connect the box to', 'draw an arrow from', 'make the link {route}'],

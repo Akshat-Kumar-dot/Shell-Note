@@ -384,6 +384,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
   'write.add': [...MAKE, 'write', 'put', 'insert', 'put in', 'note down', 'jot down', 'type'],
   // A board's flowchart: a step named as the words say it, never a place.
   'board.add': ['add', 'insert', 'put', 'put in', 'append', 'new', 'create', 'make', 'another', 'add a step', 'add a box', 'next step', 'one more step', 'extend'],
+  'board.note': ['put the note on', 'show the note on', 'add the note to the canvas', 'embed', 'embed the note', 'note as a card', 'pin the note'],
   'board.link': ['link', 'join', 'connect', 'wire', 'point to', 'lead to', 'go to', 'arrow to', 'attach', 'hook up', 'tie', 'chain', 'relabel', 'label the link', 'change the link', 'curve the link', 'make the link'],
   'board.unlink': ['unlink', 'disconnect', 'detach', 'unjoin', 'separate', 'cut the link', 'remove the link', 'delete the link', 'remove the arrow', 'delete the arrow', 'break the link', 'take away the link', 'take the arrow away'],
   'board.look': ['shape', 'reshape', 'colour', 'color', 'recolour', 'recolor', 'paint', 'tint', 'make it a', 'turn into', 'change the shape', 'change the colour', 'change the color', 'restyle', 'style', 'look'],

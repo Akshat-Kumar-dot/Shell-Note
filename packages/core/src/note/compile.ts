@@ -19,6 +19,7 @@ import { boxesOn, placeWord, PLACES, roomyPlaces, sizeOutOfText, spanned, spotIn
 import { kindOf, pageFacts, quoted } from './picture.js'
 import { compileOnBoard } from './board.js'
 import { layoutOps, placeInText, type OnPage, type PictureLayout } from './pictureLayout.js'
+import type { NoteSource } from './notes.js'
 import { pictureFrom, type PictureSource } from './pictures.js'
 import { referTo, type ReferContext } from './refer.js'
 import { rewriteBlocks } from './rewrite.js'
@@ -49,6 +50,7 @@ export interface NoteInput {
   fit?: TableFit
   head?: boolean
   picture?: string
+  note?: string
   layout?: PictureLayout
   stay?: boolean
   // Places on a page and pages (step 4).
@@ -70,11 +72,13 @@ export interface NoteInput {
 
 /**
  * Where a request is read: the page it is about, the boxes drawn, the blocks earlier lines made; which ids are taken;
- * and the pictures of the person's other notes, which the door reads from the library for picture.add.
+ * and the person's other notes and their pictures, which the door reads from the library for board.note and picture.add.
  */
 export interface NoteContext extends ReferContext {
   taken?: (id: string) => boolean
   pictures?: readonly PictureSource[]
+  /** The library's other notes, for a card of a canvas that shows one. */
+  notes?: readonly NoteSource[]
   /** On a board, where new things go when nothing names a place: the middle of the view, as the door knows it. */
   near?: { x: number; y: number }
   /** On a board, what the view shows, as the door knows it: an area drawn with nothing chosen goes round it. */
