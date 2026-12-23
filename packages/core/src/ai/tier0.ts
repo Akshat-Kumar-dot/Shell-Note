@@ -2,10 +2,11 @@
 // and zero tokens. A fixed vocabulary, with typos forgiven by edit distance.
 // Only a request where every word is understood is handled here; anything
 // else goes to the model. On a board (v1.2), a step's shape and colour too, a
-// link between two steps, and a new empty step (ai/board.ts).
+// link between two steps, and a new empty step (ai/board.ts); on a canvas, a card's or a group's colour, its words' look,
+// an arrow between two, and a new empty card.
 import { SHAPE_NAMES, STEP_WORDS } from '../board/named.js'
 import { SHAPE_WORDS } from '../board/shape.js'
-import type { Block, Doc, NodeShape } from '../schema/doc.js'
+import { isLinked, type Block, type Doc, type NodeShape } from '../schema/doc.js'
 import type { AiOp } from '../schema/protocol.js'
 import { isKind } from '../select/kind.js'
 import type { Selection } from '../select/selection.js'
@@ -17,9 +18,15 @@ import { colourIn } from './content.js'
 export const POINTER = /\b(?:the|this|that|these|those|my)\s+(headings?|headers?|titles?|paragraphs?|bullets?|list items?|items?|to-?dos?|tasks?|quotes?|formulas?|formulae|equations?|maths?|images?|pictures?|photos?|diagrams?|charts?|flowcharts?|drawings?|handwriting|lines?|text)\b/gu
 
 /** On a board, words that point at the chosen steps: "this step", "these boxes", "the decision". */
-export const STEP_POINTER =new RegExp(`\\b(?:the|this|that|these|those|my)\\s+(${[...STEP_WORDS, ...SHAPE_NAMES].sort((a, b) => b.length - a.length).join('|')})(?:e?s)?\\b`, 'gu')
+const STEP_POINTER = new RegExp(`\\b(?:the|this|that|these|those|my)\\s+(${[...STEP_WORDS, ...SHAPE_NAMES].sort((a, b) => b.length - a.length).join('|')})(?:e?s)?\\b`, 'gu')
 /** Whether a block is a step a pointing word names: any step, or a step of that shape. */
 const isStep = (word: string, block: Block): boolean => block.type === 'node' && (STEP_WORDS.has(word) || block.shape === SHAPE_WORDS[word])
+/** On a canvas, words that point at the chosen cards: "this card", "these groups", "the note". */
+const CARD_POINTER = /\b(?:the|this|that|these|those|my)\s+(cards?|groups?|box(?:es)?|notes?|files?)\b/gu
+/** Whether a block of a canvas is what a pointing word names. */
+const isCard = (word: string, block: Block): boolean => isLinked(block, true) && (/^(?:card|box)/u.test(word) || (/^group/u.test(word) ? block.type === 'area' : block.type === 'embed' && /^note/u.test(word) === (block.note !== undefined)))
+/** The words that point at what is chosen on a board: a flowchart's steps, or a canvas's cards and groups. */
+export const pointerOn = (doc: Doc): RegExp | undefined => (doc.canvas ? CARD_POINTER : doc.kind === 'board' ? STEP_POINTER : undefined)
 /** On a board, the words for a step's shape ("diamond", "decision", "database"); "step" means any step, and "join" a link. */
 const SHAPES: ReadonlyMap<string, NodeShape> = new Map(Object.entries(SHAPE_WORDS).filter(([word]) => word !== 'step' && word !== 'join'))
 /** On a board, words that carry no instruction of their own, besides FILLER. */
@@ -111,6 +118,8 @@ const VOCABULARY = [
 export function tier0(instruction: string, input: { doc: Doc; selection: Selection; aliases: Aliases }): AiOp[] | undefined {
   const { doc, aliases } = input
   const board = doc.kind === 'board'
+  // What has a shape there: a flowchart's steps. A canvas's cards are all alike.
+  const shaped = board && !doc.canvas
   if (board) {
     // A board's own requests: a link between two steps, or a new step (ai/board.ts).
     const link = linkAsked(instruction)
@@ -121,11 +130,12 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
   if (aliases.selected.length === 0) return undefined
   let text = instruction.toLowerCase()
   if (board) {
-    // "this step", "the decision" point at the chosen steps, as "the heading" does below.
-    for (const match of text.matchAll(STEP_POINTER)) {
-      if (!aliases.selected.every((s) => isStep(match[1]!, doc.block.get(s.id)!))) return undefined
+    // "this step", "the decision" point at the chosen steps, as "the heading" does below; "this card" at a canvas's cards.
+    const [pointer, names] = doc.canvas ? [CARD_POINTER, isCard] : [STEP_POINTER, isStep]
+    for (const match of text.matchAll(pointer)) {
+      if (!aliases.selected.every((s) => names(match[1]!, doc.block.get(s.id)!))) return undefined
     }
-    text = text.replace(STEP_POINTER, ' ')
+    text = text.replace(pointer, ' ')
   }
   // "the heading" points at the selection. If the selection is not that kind of block, the
   // request means something tier 0 cannot see, so the model takes it.
@@ -140,10 +150,10 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
   const words = text.split(/[^a-z0-9-]+/u).filter(Boolean)
   const changes: Change[] = []
   for (const raw of words) {
-    const word = board && shapeOf(raw) !== undefined ? raw : closest(raw, board ? BOARD_WORDS : [])
+    const word = shaped && shapeOf(raw) !== undefined ? raw : closest(raw, shaped ? BOARD_WORDS : [])
     if (word === undefined) return undefined
-    if (FILLER.has(word) || (board && BOARD_FILLER.has(word))) continue
-    const shape = board ? shapeOf(word) : undefined
+    if (FILLER.has(word) || (shaped && BOARD_FILLER.has(word))) continue
+    const shape = shaped ? shapeOf(word) : undefined
     const change = word === 'colourcode' && code !== undefined ? { style: { color: code } } : shape !== undefined ? { style: { shape } } : meaning(word)
     if (!change) return undefined
     changes.push(change)
@@ -182,13 +192,14 @@ export function tier0(instruction: string, input: { doc: Doc; selection: Selecti
 
   const blocks = aliases.selected.map((s) => ({ alias: s.alias, block: doc.block.get(s.id)! }))
   // Tier 0 never guesses: styles and marks apply to text, colour also to handwriting and steps, and a shape only to steps.
-  const textOnly = blocks.every((b) => b.block.type === 'text')
+  // On a canvas, a card's words are its texts, and anything on it has a colour.
+  const textOnly = blocks.every((b) => b.block.type === 'text' || (doc.canvas && b.block.type === 'frame' && !step))
   const colourOnly = Object.keys(style).every((key) => key === 'color') && !step
   const stepLook = Object.keys(style).every((key) => key === 'color' || key === 'shape') && !step
   const fits =
     'shape' in style
       ? stepLook && blocks.every((b) => b.block.type === 'node')
-      : textOnly || (colourOnly && blocks.every((b) => b.block.type === 'text' || b.block.type === 'ink' || b.block.type === 'node'))
+      : textOnly || (colourOnly && blocks.every((b) => b.block.type === 'text' || b.block.type === 'ink' || b.block.type === 'node' || isLinked(b.block, doc.canvas === true)))
   const ops: AiOp[] = []
   if (Object.keys(style).length > 0 || step) {
     // A size, font, alignment or role belongs to whole blocks; with words chosen, the model decides.

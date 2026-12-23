@@ -177,7 +177,7 @@ function describe(op: AiOp): string[] {
   if (op.op === 'delete') return ['delete']
   if (op.op === 'move') return [op.at === 'before' ? 'move up' : 'move down']
   if (op.op === 'link') return [op.on === false ? 'unlink' : 'link']
-  if (op.op === 'insert') return [`new ${op.shape ?? 'step'}`]
+  if (op.op === 'insert') return [`new ${op.shape ?? op.kind}`]
   if (op.op !== 'style' && op.op !== 'mark') return []
   const out: string[] = []
   const fields = op as Record<string, unknown>

@@ -109,13 +109,14 @@ export function editById(input: IdEdit): IdEdited {
     }
     for (const id of named) {
       const found = block(id, index)
-      if (found.type === 'frame') throw at(teach('wrong_type', `${found.id} is a text column (a frame): it holds blocks and has no words of its own. Name the blocks in it.`, { got: found.id }), index)
+      // A canvas's card is named whole: its colour, all its words, itself taken away.
+      if (found.type === 'frame' && !doc.canvas) throw at(teach('wrong_type', `${found.id} is a text column (a frame): it holds blocks and has no words of its own. Name the blocks in it.`, { got: found.id }), index)
       if (name === 'rewrite' && found.type === 'ink') throw at(teach('wrong_type', `${found.id} is handwriting: what it says is read by ShellNote itself, and is not rewritten.`, { got: found.id }), index)
       targets.add(found.id)
     }
-    const boardKind = name === 'insert' && (op.kind === 'step' || op.kind === 'flowchart')
+    const boardKind = name === 'insert' && (op.kind === 'step' || op.kind === 'flowchart' || op.kind === 'card')
     if ((name === 'link' || boardKind) && !board) {
-      throw at(teach('wrong_type', `${name === 'link' ? 'A link joins two steps' : 'A step and a flowchart go'} on a board, and this note is not one. In a note of pages, a flowchart is a diagram: insert kind "diagram".`), index)
+      throw at(teach('wrong_type', `${name === 'link' ? 'A link joins two steps' : 'A step, a card and a flowchart go'} on a board, and this note is not one. In a note of pages, a flowchart is a diagram: insert kind "diagram".`), index)
     }
     if (name === 'link') {
       if (op.to === undefined) throw at(teach('bad_value', 'link needs "to": the step it points to, an id from the outline.'), index)
@@ -128,7 +129,7 @@ export function editById(input: IdEdit): IdEdited {
     if (name === 'insert' && op.at === 'here' && board && (op.ref === undefined || boardKind)) {
       // On a board, "here" is where it has room, which code finds; a step or a flowchart put there takes no "ref".
       if (op.ref !== undefined) {
-        throw at(teach('bad_value', 'A step or a flowchart put "here" goes where the board has room: leave "ref" out. To add a step next to one, give "at":"after" or "before" and that step as "ref".'), index)
+        throw at(teach('bad_value', `A ${doc.canvas ? 'card' : 'step'} or a flowchart put "here" goes where the board has room: leave "ref" out. To add a ${doc.canvas ? 'card' : 'step'} next to one, give "at":"after" or "before" and that ${doc.canvas ? 'card' : 'step'} as "ref".`), index)
       }
     } else if (name === 'insert' && op.at === 'here') {
       const column = op.ref === undefined ? undefined : block(op.ref, index)
@@ -163,6 +164,7 @@ export function editById(input: IdEdit): IdEdited {
     shape: 'list',
     colors: [...colors],
     ...(board ? { board: true } : {}),
+    ...(doc.canvas ? { canvas: true } : {}),
   }
   const read = parseReply(JSON.stringify(cleaned), scope)
 
@@ -251,6 +253,7 @@ function contentKind(doc: Doc, op: AiOp): ContentKind | undefined {
   switch (op.op) {
     case 'rewrite': {
       const block = doc.block.get(op.id)
+      if (doc.canvas && (block?.type === 'frame' || block?.type === 'area')) return block.type === 'frame' ? 'card' : 'text'
       if (!block || block.type === 'frame' || block.type === 'area' || block.type === 'embed' || block.type === 'break') return undefined
       return block.type === 'image' ? 'alt' : block.type === 'ink' || block.type === 'node' ? 'text' : block.type
     }

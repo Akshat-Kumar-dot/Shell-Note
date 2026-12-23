@@ -7,12 +7,13 @@ import type { Doc } from '../schema/doc.js'
 import type { AiOp } from '../schema/protocol.js'
 import type { Selection } from '../select/selection.js'
 import { boxAnchor, inBox, type Aliases } from './alias.js'
-import { blockLine, textOf, type Prompt } from './context.js'
+import { cardMarkdown } from '../board/cardText.js'
+import { blockLine, lineOf, textOf, type Prompt } from './context.js'
 import { mendFlowchart } from './mermaid.js'
 import { RULEBOOK } from './rulebook.generated.js'
 
-/** What a content step writes: text for a block, LaTeX, Mermaid, a pipe table, an image description, list items, or a link. */
-export type ContentKind = 'text' | 'math' | 'diagram' | 'table' | 'alt' | 'items' | 'link'
+/** What a content step writes: text for a block, LaTeX, Mermaid, a pipe table, an image description, list items, a link, or a card's Markdown. */
+export type ContentKind = 'card' | 'text' | 'math' | 'diagram' | 'table' | 'alt' | 'items' | 'link'
 
 export interface ContentTask {
   kind: ContentKind
@@ -23,6 +24,7 @@ const ALT = 'Write a short description of an image for someone who cannot see it
 const ITEMS = `${RULEBOOK.topics.text}\n\nHere, write list items: one item per line, without "-" or "1." at the start.`
 const LINK = 'Reply with one web address only, starting with https:// (or mailto: for an email address).'
 const INK = 'Write what a piece of handwriting says, as plain text. Reply with the text only.'
+const GROUP = 'Write the name of a group of cards: a few words on one line. Reply with the name only.'
 const STEPS = 'Write the words of the new steps of a flowchart: one step per line, a few words each, in the order they come, without "-" or "1." at the start. Reply with the steps only.'
 
 /**
@@ -67,8 +69,13 @@ export function contentTask(input: {
         case 'table':
           // A table is rewritten as a whole pipe table (v1.1); code turns it back into rows.
           return { kind: 'table', prompt: { system: RULEBOOK.topics.table, user: `TABLE\n${pipeTable(block.rows, block.head === true)}\n${ask}` } }
-        case 'frame':
-          return undefined
+        case 'frame': {
+          if (!doc.canvas) return undefined
+          // A card's words, whole: they come back as Markdown, and code makes them the card's.
+          return { kind: 'card', prompt: { system: `${RULEBOOK.topics.card}\n- Write the whole CARD again, with what the request changes. Reply with one card.`, user: `CARD\n${cardMarkdown(doc, block)}\n${ask}` } }
+        }
+        case 'area':
+          return doc.canvas ? { kind: 'text', prompt: { system: GROUP, user: `GROUP\n${block.name}\n${ask}` } } : undefined
       }
       return undefined
     }
@@ -88,18 +95,19 @@ export function contentTask(input: {
       }
       // On a board (v1.2), the steps around are many and links, not neighbours in the text: only the step next to it.
       const board = doc.kind === 'board'
-      const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200, doc.canvas)}`)
+      const around = board ? [] : aliases.near.map((n) => `${n.side}: ${blockLine(doc.block.get(n.id)!, 200)}`)
       const ref = op.ref !== undefined ? doc.block.get(aliases.id(op.ref)) : anchor ? doc.block.get(anchor.id) : undefined
-      const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? blockLine(ref, 300, doc.canvas) : undefined
+      const next = ref?.type === 'node' ? `${ref.shape} ${ref.md.replace(/\s*\n\s*/gu, ' ').slice(0, 300)}` : ref ? lineOf(doc, ref, 300, aliases.alias) : undefined
       const context = [...(next === undefined ? [] : [`NEXT TO: ${next}`]), ...around].join('\n')
       // A board's new steps are written one to a line, steps in a row; a flowchart is Mermaid that the board reads (v1.2).
       if (op.kind === 'step') return { kind: 'items', prompt: { system: STEPS, user: `${context ? `${context}\n` : ''}${ask}` } }
+      if (op.kind === 'card') return { kind: 'card', prompt: { system: RULEBOOK.topics.card, user: `${context ? `${context}\n` : ''}${ask}` } }
       if (op.kind === 'flowchart') return { kind: 'diagram', prompt: { system: RULEBOOK.topics.flowchart, user: ask } }
       const kind: ContentKind = op.kind
       return { kind, prompt: { system: topic(kind), user: `${context ? `${context}\n` : ''}${ask}` } }
     }
     case 'convert': {
-      const text = op.ids.map((alias) => blockLine(doc.block.get(aliases.id(alias))!, 2000, doc.canvas)).join('\n')
+      const text = op.ids.map((alias) => lineOf(doc, doc.block.get(aliases.id(alias))!, 2000, () => undefined)).join('\n')
       const into = op.into
       const kind: ContentKind = into === 'list' || into === 'steps' ? 'items' : into === 'paragraph' ? 'text' : into
       return { kind, prompt: { system: kind === 'items' ? ITEMS : topic(kind), user: `BLOCKS\n${text}\n${ask}` } }
@@ -141,15 +149,17 @@ export function linkIn(instruction: string): string | undefined {
  */
 export function cleanContent(kind: ContentKind, reply: string): string {
   let text = reply.replace(/\r\n/gu, '\n').trim()
-  const fenced = /^```[\w-]*\n([\s\S]*?)\n?```$/u.exec(text)
+  // A card may itself be one diagram in its fence: only a fence round the whole of its Markdown goes.
+  const wrapped = kind === 'card' ? /^```(?:markdown|md)?[ \t]*\n([\s\S]*)\n?```$/u : /^```[\w-]*\n([\s\S]*?)\n?```$/u
+  const fenced = wrapped.exec(text)
   if (fenced) text = fenced[1]!.trim()
   const lines = text.split('\n')
   if (lines.length > 1 && /:\s*$/u.test(lines[0]!) && /^(sure|here|okay|ok|certainly)\b/iu.test(lines[0]!)) text = lines.slice(1).join('\n').trim()
   // A code fence after that first line ("Here is the table:" then ```).
-  const fencedAfter = /^```[\w-]*\n([\s\S]*?)\n?```$/u.exec(text)
+  const fencedAfter = wrapped.exec(text)
   if (fencedAfter) text = fencedAfter[1]!.trim()
   const quoted = /^(["“'])([\s\S]*)(["”'])$/u.exec(text)
-  if (quoted && kind !== 'math' && kind !== 'diagram') text = quoted[2]!.trim()
+  if (quoted && kind !== 'math' && kind !== 'diagram' && !(kind === 'card' && text.includes('\n'))) text = quoted[2]!.trim()
   switch (kind) {
     case 'math':
       return text.replace(/^\$\$([\s\S]*)\$\$$/u, '$1').replace(/^\$([\s\S]*)\$$/u, '$1').replace(/^\\\[([\s\S]*)\\\]$/u, '$1').replace(/^\\\(([\s\S]*)\\\)$/u, '$1').trim()
@@ -159,6 +169,8 @@ export function cleanContent(kind: ContentKind, reply: string): string {
         .map((line) => line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim())
         .filter(Boolean)
         .join('\n')
+    case 'card':
+      return text
     case 'link':
       return linkIn(text) ?? text.split(/\s+/u)[0] ?? ''
     case 'text': {

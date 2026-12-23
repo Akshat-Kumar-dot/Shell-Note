@@ -9,17 +9,19 @@
 //
 // On a board (v1.2), the prefix adds the board's rules, its operations and
 // examples, and the part for this call shows each step with the steps it links
-// to (ai/board.ts).
+// to (ai/board.ts). On a canvas, its cards, arrows and groups in their place.
 import { parseInline, plainText } from '../markdown/inline.js'
 import { pipeTable } from '../markdown/table.js'
+import { heldBy } from '../board/canvas.js'
+import { cardMarkdown } from '../board/cardText.js'
 import { waysOut } from '../board/lines.js'
-import type { Block, Doc } from '../schema/doc.js'
+import { isLinked, linksOf, type Block, type Doc, type LinkedBlock } from '../schema/doc.js'
 import { ALIGNS, FONTS, INTO, ACTIONS, KINDS, SIZES, type OpSet, type Scope, type Shape } from '../schema/protocol.js'
 import { Color, NodeShape } from '../schema/doc.js'
 import type { Selection, WordRange } from '../select/selection.js'
 import { boxPlace, type Aliases } from './alias.js'
 import { tieSaid } from '../tie/say.js'
-import { stepLine } from './board.js'
+import { stepLine, waysSaid } from './board.js'
 import { RULEBOOK } from './rulebook.generated.js'
 
 export interface Prompt {
@@ -41,6 +43,8 @@ export interface PrefixOptions {
   inline?: boolean
   /** On a board (v1.2): the board's rules, its operations and examples follow the others'. Left out, the prefix is as before, byte for byte. */
   board?: boolean
+  /** That board is a canvas: its cards' rules, operations and examples in place of a flowchart's. */
+  canvas?: boolean
 }
 
 const list = (values: readonly string[]): string => values.join(', ')
@@ -54,7 +58,7 @@ export function systemPrompt(options: PrefixOptions): string {
   const blockChanges = `size (${list(SIZES)}), color (${colours}), font (${list(FONTS)}), align (${list(ALIGNS)}), role (${roles}), indent (in: make it a sub-point, out), done (true or false: tick or untick a to-do)`
   const wordChanges = 'bold, italic, strike, code, highlight, underline, sub (subscript), sup (superscript) (each true or false), link (true: link the words to the address in the request; false: remove a link)'
   const next = options.inline ? 'put the new content in "content"' : 'the new content is written next'
-  const lines = [RULEBOOK.topics.core, '', ...(options.board ? [RULEBOOK.topics.board, ''] : []), 'Operations:']
+  const lines = [RULEBOOK.topics.core, '', ...(options.canvas ? [RULEBOOK.topics.canvas, ''] : options.board ? [RULEBOOK.topics.board, ''] : []), 'Operations:']
   if (options.merged) {
     lines.push(
       `- style: change blocks, or words; ${changes('the changes')}: ${blockChanges}, ${wordChanges}. On words, only color and the word changes.`,
@@ -80,7 +84,15 @@ export function systemPrompt(options: PrefixOptions): string {
       `- calc: one formula: ${list(ACTIONS)} ("derive" means differentiate; "check" checks worked steps). Code does the math.`,
     )
   }
-  if (options.board) {
+  if (options.canvas) {
+    lines.push(
+      options.inline
+        ? '- insert on a canvas: kind "card" for new cards "after" or "before" a card, each joined to it by an arrow, or "here" on their own, their Markdown in "content", a line --- between two cards; kind "flowchart" for a whole new map of cards "here", its Mermaid in "content".'
+        : '- insert on a canvas: kind "card" for new cards "after" or "before" a card, each joined to it by an arrow, or "here" on their own; kind "flowchart" for a whole new map of cards "here". Their words are written next.',
+      '- link: draw an arrow from a SELECTED card ("from") to another card ("to"), with "label" for the words on it, "path" (straight, curved) and "line" (dotted, thick); "on": false takes the arrow away.',
+      '- style a card: "color" colours the card; the other changes go to all its words. To change its words, rewrite it.',
+    )
+  } else if (options.board) {
     lines.push(
       options.inline
         ? '- insert on a board: kind "flowchart" for a whole new flowchart "here", its Mermaid in "content"; kind "step" for new steps "after" or "before" a step, one step per line of "content", the steps after it moving along, or "here" on their own. Give "shape" when a new step is not a box.'
@@ -97,11 +109,13 @@ export function systemPrompt(options: PrefixOptions): string {
   )
   if (options.inline) {
     lines.push('', 'In "content", follow the rules for its kind.', '', 'Text:', RULEBOOK.topics.text, '', 'Formula:', RULEBOOK.topics.math, '', 'Diagram:', RULEBOOK.topics.diagram)
-    if (options.board) lines.push('', 'Flowchart:', RULEBOOK.topics.flowchart, '', 'Steps: the words of each new step, one step per line, a few words each.')
+    if (options.canvas) lines.push('', 'Card:', RULEBOOK.topics.card, '', 'Flowchart:', RULEBOOK.topics.flowchart)
+    else if (options.board) lines.push('', 'Flowchart:', RULEBOOK.topics.flowchart, '', 'Steps: the words of each new step, one step per line, a few words each.')
   }
   if (options.examples !== false) {
     lines.push('', 'Examples:', ...examples(listShape, options.merged === true, options.inline === true))
-    if (options.board) lines.push(...boardExamples(listShape, options.inline === true))
+    if (options.canvas) lines.push(...canvasExamples(listShape, options.inline === true))
+    else if (options.board) lines.push(...boardExamples(listShape, options.inline === true))
   }
   return lines.join('\n')
 }
@@ -118,6 +132,21 @@ function boardExamples(listShape: boolean, inline: boolean): string[] {
       : 'ASK add review and publish after this → {"ops":[{"op":"insert","at":"after","ref":"a","kind":"step"}]}',
     'ASK if it fails, go back to the draft → {"ops":[{"op":"link","from":"a","to":"c","label":"fails"}]}',
     `ASK make this a decision → {"ops":[{"op":"style","ids":["a"],${decision}}]}`,
+  ]
+}
+
+/** The examples of a canvas's requests, the same for every canvas. */
+function canvasExamples(listShape: boolean, inline: boolean): string[] {
+  const green = listShape ? '"set":[{"color":"green"}]' : '"color":"green"'
+  return [
+    inline
+      ? 'ASK a map of a trip to Japan → {"ops":[{"op":"insert","at":"here","kind":"flowchart","content":"flowchart LR\\n  A[Trip to Japan] --> B[Tokyo]\\n  A --> C[Kyoto]\\n  A -->|before| D[Rail pass]"}]}'
+      : 'ASK a map of a trip to Japan → {"ops":[{"op":"insert","at":"here","kind":"flowchart"}]}',
+    inline
+      ? 'ASK two things to pack for this → {"ops":[{"op":"insert","at":"after","ref":"a","kind":"card","content":"**Passport**\\n---\\n**Umbrella**\\nIt rains in June."}]}'
+      : 'ASK two things to pack for this → {"ops":[{"op":"insert","at":"after","ref":"a","kind":"card"}]}',
+    'ASK this comes after the hotel is booked → {"ops":[{"op":"link","from":"a","to":"c","label":"once booked"}]}',
+    `ASK make this card green → {"ops":[{"op":"style","ids":["a"],${green}}]}`,
   ]
 }
 
@@ -164,7 +193,8 @@ export function userPrompt(input: CallInput): string {
   if (board) {
     // How much the board holds, never what: what is chosen and the steps around it follow.
     const held = doc.page[doc.pages[0] ?? '']?.free.length ?? 0
-    lines.push(held === 0 ? 'BOARD empty' : `BOARD ${held} ${held === 1 ? 'block' : 'blocks'}`)
+    const what = doc.canvas ? 'CANVAS' : 'BOARD'
+    lines.push(held === 0 ? `${what} empty` : `${what} ${held} ${held === 1 ? 'block' : 'blocks'}`)
   } else {
     const firstPage = pageOf(doc, aliases.selected[0]?.id ?? hereAnchor(selection))
     if (firstPage !== undefined) lines.push(`PAGE ${doc.pages.indexOf(firstPage) + 1}/${doc.pages.length}`)
@@ -173,16 +203,17 @@ export function userPrompt(input: CallInput): string {
   const line = (id: string, max: number): string => {
     const block = doc.block.get(id)!
     if (board && block.type === 'node') return stepLine(block, aliases.alias, max)
+    if (doc.canvas && isLinked(block, true)) return cardLine(doc, block, max, aliases.alias)
     // What a picture or handwriting is fastened to, on an endless sheet: a circle, and the word in it.
     const tied = tieSaid(block)?.replace(/ it$/u, ' the text above it')
-    return `${blockLine(block, max, doc.canvas)}${tied === undefined ? '' : `, ${tied}`}`
+    return `${blockLine(block, max)}${tied === undefined ? '' : `, ${tied}`}`
   }
 
   if (aliases.selected.length > 0) {
     lines.push('SELECTED')
     for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words) : line(id, 300)}`)
   }
-  if (board) lines.push('HERE: where the person is looking on the board')
+  if (board) lines.push(`HERE: where the person is looking on the ${doc.canvas ? 'canvas' : 'board'}`)
   else if (selection.here) {
     const here = selection.here
     if ('parent' in here) {
@@ -196,7 +227,7 @@ export function userPrompt(input: CallInput): string {
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(board ? `${near.alias} ${line(near.id, 80)}` : `${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80, doc.canvas)}`)
+    for (const near of aliases.near) lines.push(board ? `${near.alias} ${line(near.id, 80)}` : `${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 80)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   if (input.recent && input.recent.length > 0 && refersBack(input.instruction)) lines.push('EARLIER', ...input.recent.slice(-2))
@@ -210,12 +241,39 @@ export function refersBack(instruction: string): boolean {
   return /\b(same|again|too|also|as well|likewise|like before|like that)\b/iu.test(instruction)
 }
 
+/** One line describing a block of a note, a card of a canvas with its words and arrows among them; `alias` names the cards arrows lead to. */
+export function lineOf(doc: Doc, block: Block, max: number, alias: (id: string) => string | undefined): string {
+  return doc.canvas && isLinked(block, true) ? cardLine(doc, block, max, alias) : blockLine(block, max)
+}
+
+/**
+ * A card or a group of a canvas as the model reads it: what it is and its words, or the cards it holds, then the cards
+ * its arrows lead to by their aliases: card # Hotel / Check in after 3 → b, c "if it rains", 1 not shown.
+ */
+function cardLine(doc: Doc, block: LinkedBlock, max: number, alias: (id: string) => string | undefined): string {
+  const ways = waysSaid(linksOf(block), alias)
+  if (block.type === 'frame') return `card ${short(cardMarkdown(doc, block), max) || '(empty)'}${ways}`
+  if (block.type === 'area') {
+    const held = heldBy(doc, block)
+    const named = held.flatMap((id) => alias(id) ?? [])
+    const rest = held.length - named.length
+    return `group "${short(block.name, max)}" holds ${[...named, ...(rest > 0 ? [`${rest} not shown`] : [])].join(', ') || 'nothing'}${ways}`
+  }
+  // Without its arrows as the note keeps them, by its own ids.
+  const bare = { ...block }
+  delete bare.to
+  return `${blockLine(bare, max)}${ways}`
+}
+
+/** Text on one line, a line's end shown as " / ", cut to `max` characters. */
+function short(text: string, max: number): string {
+  const one = text.replace(/\s*\n\s*/gu, ' / ').trim()
+  return one.length > max ? `${one.slice(0, max)}…` : one
+}
+
 /** One line describing a block: its kind, then its content cut to `max` characters. */
 export function blockLine(block: Block, max: number, canvas?: true): string {
-  const cut = (text: string): string => {
-    const one = text.replace(/\s*\n\s*/gu, ' / ').trim()
-    return one.length > max ? `${one.slice(0, max)}…` : one
-  }
+  const cut = (text: string): string => short(text, max)
   switch (block.type) {
     case 'text': {
       const role = block.indent > 0 ? `${block.role}+${block.indent}` : block.role
@@ -283,5 +341,5 @@ function pageOf(doc: Doc, id: string | undefined): string | undefined {
 
 /** Prefix options that match a request scope. */
 export function prefixFor(scope: Scope, examples = true): PrefixOptions {
-  return { set: scope.set, shape: scope.shape, maxOps: scope.maxOps, examples, ...(scope.merged ? { merged: true } : {}), ...(scope.inline ? { inline: true } : {}), ...(scope.board ? { board: true } : {}) }
+  return { set: scope.set, shape: scope.shape, maxOps: scope.maxOps, examples, ...(scope.merged ? { merged: true } : {}), ...(scope.inline ? { inline: true } : {}), ...(scope.board ? { board: true } : {}), ...(scope.canvas ? { canvas: true } : {}) }
 }

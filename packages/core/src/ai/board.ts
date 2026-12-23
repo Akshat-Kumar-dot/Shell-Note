@@ -5,12 +5,13 @@
 // what the model reads, on a board of 50 steps or 50,000.
 //
 // Also here: the requests on a board that code reads with no model (tier 0), a link between two steps and a new empty
-// step, with the steps they name in words chosen with them.
-import { SHAPE_NAMES, STEP_WORDS, stepsNamed } from '../board/named.js'
+// step, with the steps they name in words chosen with them. On a canvas, all of it is of its cards and groups.
+import { cardHolding } from '../board/cards.js'
+import { cardsNamed, SHAPE_NAMES, STEP_WORDS, stepsNamed } from '../board/named.js'
 import { SHAPE_WORDS } from '../board/shape.js'
 import { linkingTo, placedNear } from '../draft.js'
 import type { Box } from '../ink/geometry.js'
-import type { Block, Doc, Id, NodeBlock, NodeShape } from '../schema/doc.js'
+import { isLinked, linksOf, type Block, type Doc, type Id, type Link, type LinkedBlock, type NodeBlock, type NodeShape } from '../schema/doc.js'
 import type { AiOp } from '../schema/protocol.js'
 import type { Selection } from '../select/selection.js'
 import type { Aliases } from './alias.js'
@@ -27,8 +28,8 @@ function placeOf(doc: Doc, block: Block): { x: number; y: number } {
 
 /**
  * What is chosen on a board, in reading order: top to bottom, then left to right, the words of a text column in its
- * own order. A text column chosen stands for its words, as a block of text chosen does; the blocks words are chosen
- * in come too. Only these are put in order, never the whole board.
+ * own order. A text column chosen stands for its words, as a block of text chosen does (a canvas's card, for itself);
+ * the blocks words are chosen in come too. Only these are put in order, never the whole board.
  */
 export function chosenInOrder(doc: Doc, selection: Selection): Id[] {
   const out: { id: Id; x: number; y: number; at: number }[] = []
@@ -37,7 +38,8 @@ export function chosenInOrder(doc: Doc, selection: Selection): Id[] {
     const block = doc.block.get(id)
     if (!block || seen.has(id)) return
     seen.add(id)
-    if (block.type === 'frame') {
+    // On a canvas a card is chosen whole.
+    if (block.type === 'frame' && !doc.canvas) {
       for (const kid of block.kids) take(kid)
       return
     }
@@ -53,16 +55,18 @@ export function chosenInOrder(doc: Doc, selection: Selection): Id[] {
 /**
  * The steps a request on a board shows besides what is chosen (NEAR): the steps linked to the chosen steps, nearest
  * first, or with nothing chosen, the steps in `view`, nearest its middle first; BOARD_SHOWN at most with what is
- * chosen. None with nothing chosen and no view (a request from outside the board's screen).
+ * chosen. None with nothing chosen and no view (a request from outside the board's screen). On a canvas, its cards and
+ * groups are its steps; words chosen in a card bring the card itself first.
  */
 export function boardNear(doc: Doc, chosen: readonly Id[], view?: Box): Id[] {
   const shown = new Set(chosen)
   const room = BOARD_SHOWN - shown.size
   if (room <= 0) return []
   const near: Id[] = []
-  const node = (id: Id): NodeBlock | undefined => {
+  const canvas = doc.canvas === true
+  const node = (id: Id): LinkedBlock | undefined => {
     const block = doc.block.get(id)
-    return block?.type === 'node' ? block : undefined
+    return isLinked(block, canvas) ? block : undefined
   }
   const inPlace = (a: Id, b: Id): number => {
     const [one, two] = [node(a)!, node(b)!]
@@ -71,10 +75,19 @@ export function boardNear(doc: Doc, chosen: readonly Id[], view?: Box): Id[] {
   if (chosen.length > 0) {
     // Ring after ring of links, out and in, from the chosen steps.
     let ring = chosen.filter((id) => node(id) !== undefined)
+    if (canvas) {
+      for (const id of chosen) {
+        const card = node(id) ? undefined : cardHolding(doc, id)
+        if (!card || shown.has(card.id) || near.length === room) continue
+        shown.add(card.id)
+        near.push(card.id)
+        ring = [...ring, card.id]
+      }
+    }
     while (ring.length > 0 && near.length < room) {
       const next: Id[] = []
       for (const id of ring) {
-        const out = (node(id)!.to ?? []).map((link) => link.node).filter((other) => node(other) !== undefined)
+        const out = linksOf(node(id)).map((link) => link.node).filter((other) => node(other) !== undefined)
         const into = linkingTo(doc.block, id).filter((other) => node(other) !== undefined).sort(inPlace)
         for (const other of [...out, ...into]) {
           if (shown.has(other)) continue
@@ -91,7 +104,7 @@ export function boardNear(doc: Doc, chosen: readonly Id[], view?: Box): Id[] {
   const page = doc.pages[0]
   if (view === undefined || page === undefined) return []
   const middle = { x: view.x + view.w / 2, y: view.y + view.h / 2 }
-  const away = (step: NodeBlock): number => Math.hypot(step.x + step.w / 2 - middle.x, step.y + step.h / 2 - middle.y)
+  const away = (step: LinkedBlock): number => Math.hypot(step.x + step.w / 2 - middle.x, step.y + step.h / 2 - middle.y)
   return placedNear(doc.block, page, view)
     .flatMap((id) => {
       const step = node(id)
@@ -107,18 +120,24 @@ export function boardNear(doc: Doc, chosen: readonly Id[], view?: Box): Id[] {
  * on each link, and how many it links to that are not shown: box Write the draft → b, c "no", 1 not shown.
  */
 export function stepLine(step: NodeBlock, alias: (id: Id) => string | undefined, max: number): string {
-  const one = (text: string, most: number): string => {
-    const flat = text.replace(/\s*\n\s*/gu, ' ').trim()
-    return flat.length > most ? `${flat.slice(0, most)}…` : flat
-  }
-  const links = step.to ?? []
+  return `${step.shape} ${oneLine(step.md, max) || '(empty)'}${waysSaid(step.to ?? [], alias)}`
+}
+
+/** Words on one line, cut to `most` characters. */
+function oneLine(text: string, most: number): string {
+  const flat = text.replace(/\s*\n\s*/gu, ' ').trim()
+  return flat.length > most ? `${flat.slice(0, most)}…` : flat
+}
+
+/** Where links lead, by the aliases of what is shown, with their words: → b, c "no", 1 not shown. Nothing for none. */
+export function waysSaid(links: readonly Link[], alias: (id: Id) => string | undefined): string {
   const named = links.flatMap((link) => {
     const to = alias(link.node)
-    return to === undefined ? [] : [link.label === undefined ? to : `${to} "${one(link.label, 40).replace(/"/gu, "'")}"`]
+    return to === undefined ? [] : [link.label === undefined ? to : `${to} "${oneLine(link.label, 40).replace(/"/gu, "'")}"`]
   })
   const hidden = links.length - named.length
   const ways = [...named, ...(hidden > 0 ? [`${hidden} not shown`] : [])]
-  return `${step.shape} ${one(step.md, max) || '(empty)'}${ways.length > 0 ? ` → ${ways.join(', ')}` : ''}`
+  return ways.length > 0 ? ` → ${ways.join(', ')}` : ''
 }
 
 /** The middle of what the person is looking at, where a new flowchart or step goes. */
@@ -129,7 +148,7 @@ export function middleOf(view: Box): { x: number; y: number } {
 // ----- what code reads on a board with no model ---------------------------------------------
 
 /** Words that point at the chosen step: "this", "it", "this step". */
-const POINTED = /^(?:it|this|that|this\s+one|(?:this|that)\s+(?:step|box|node|card|shape))$/u
+const POINTED = /^(?:it|this|that|this\s+one|(?:this|that)\s+(?:step|box|node|card|shape|group|note|picture))$/u
 /** "link these", "connect the two": the two steps chosen, the first in reading order to the second. */
 const BOTH = /^(?:link|connect|join)\s+(?:up\s+)?(?:these|those|them|both|the\s+two)(?:\s+two)?(?:\s+(?:steps|boxes|nodes|cards))?(?:\s+(?:up|together))?$/u
 /** "link this to Publish", "connect Draft and Review", "link to Publish". */
@@ -191,39 +210,44 @@ const one = <T>(found: readonly T[]): T | undefined => (found.length === 1 ? fou
  * side does not name): the one way the words split whose sides each name one step. Undefined when none does, or when
  * more than one does and they differ: code never guesses.
  */
-function linkSides(splits: readonly { from: string; to: string }[], steps: readonly NodeBlock[], chosen: readonly NodeBlock[]): { from: NodeBlock; to: NodeBlock } | undefined {
-  const without = (all: readonly NodeBlock[], step: NodeBlock | undefined): NodeBlock[] => all.filter((each) => each !== step)
+function linkSides(doc: Doc, splits: readonly { from: string; to: string }[], steps: readonly LinkedBlock[], chosen: readonly LinkedBlock[]): { from: LinkedBlock; to: LinkedBlock } | undefined {
+  const without = (all: readonly LinkedBlock[], step: LinkedBlock | undefined): LinkedBlock[] => all.filter((each) => each !== step)
   const lone = chosen.length === 1 ? chosen[0] : undefined
-  const found: { from: NodeBlock; to: NodeBlock }[] = []
+  const found: { from: LinkedBlock; to: LinkedBlock }[] = []
   for (const split of splits) {
     const thisFrom = POINTED.test(split.from)
     const thisTo = POINTED.test(split.to)
     if (thisFrom && thisTo) continue
-    let from: NodeBlock | undefined
-    let to: NodeBlock | undefined
+    let from: LinkedBlock | undefined
+    let to: LinkedBlock | undefined
     if (thisFrom) {
-      to = one(stepsNamed(without(steps, lone), split.to))
+      to = one(namedOn(doc, without(steps, lone), split.to))
       from = lone ?? one(without(chosen, to))
     } else if (thisTo) {
-      from = one(stepsNamed(without(steps, lone), split.from))
+      from = one(namedOn(doc, without(steps, lone), split.from))
       to = lone ?? one(without(chosen, from))
     } else {
-      to = one(stepsNamed(steps, split.to))
-      from = one(stepsNamed(without(steps, to), split.from))
+      to = one(namedOn(doc, steps, split.to))
+      from = one(namedOn(doc, without(steps, to), split.from))
     }
     if (from && to && from !== to && !found.some((each) => each.from === from && each.to === to)) found.push({ from, to })
   }
   return one(found)
 }
 
-/** The steps among `ids`, in that order. */
-function stepsOf(doc: Doc, ids: Iterable<Id>): NodeBlock[] {
-  const out: NodeBlock[] = []
+/** The steps among `ids`, in that order; on a canvas, the cards and groups. */
+function stepsOf(doc: Doc, ids: Iterable<Id>): LinkedBlock[] {
+  const out: LinkedBlock[] = []
   for (const id of ids) {
     const block = doc.block.get(id)
-    if (block?.type === 'node') out.push(block)
+    if (isLinked(block, doc.canvas === true)) out.push(block)
   }
   return out
+}
+
+/** The steps among some that words name; on a canvas, the cards and groups. */
+function namedOn(doc: Doc, among: readonly LinkedBlock[], written: string): LinkedBlock[] {
+  return doc.canvas ? cardsNamed(doc, among, written) : stepsNamed(among as readonly NodeBlock[], written)
 }
 
 /**
@@ -235,19 +259,28 @@ export function chooseNamed(doc: Doc, selection: Selection, instruction: string,
   if (doc.kind !== 'board') return selection
   const link = linkAsked(instruction)
   const step = link === undefined ? stepAsked(instruction) : undefined
-  if (link === undefined && (step?.place === undefined || POINTED.test(step.place))) return selection
+  if (link === undefined && step === undefined) return selection
+  if (doc.canvas) selection = onCards(doc, selection)
+  if (link === undefined && (step!.place === undefined || POINTED.test(step!.place))) return selection
   if (link === 'both') return selection
   const ids = chosenInOrder(doc, selection)
   const page = doc.pages[0]
   const around = new Set([...ids, ...boardNear(doc, ids, view), ...(view && page !== undefined ? placedNear(doc.block, page, view) : [])])
   const steps = stepsOf(doc, around)
-  const named = link ? Object.values(linkSides(link, steps, stepsOf(doc, ids)) ?? {}) : [one(stepsNamed(steps, step!.place!))]
+  const named = link ? Object.values(linkSides(doc, link, steps, stepsOf(doc, ids)) ?? {}) : [one(namedOn(doc, steps, step!.place!))]
   const more = named.flatMap((each) => (each && !ids.includes(each.id) ? [each.id] : []))
   return more.length === 0 ? selection : { ...selection, blocks: [...selection.blocks, ...more] }
 }
 
+/** On a canvas, words chosen in a card as the card they are in: an arrow and a new card go to cards. */
+function onCards(doc: Doc, selection: Selection): Selection {
+  const words = (selection.words ?? (selection.range ? [selection.range] : [])).map((piece) => piece.block)
+  const blocks = [...new Set([...selection.blocks, ...words].map((id) => cardHolding(doc, id)?.id ?? id))]
+  return blocks.length === selection.blocks.length && blocks.every((id, i) => id === selection.blocks[i]) ? selection : { blocks }
+}
+
 /** The steps chosen whole, and with them the steps a request may name: those the model is shown (NEAR). */
-function shownOf(doc: Doc, aliases: Aliases): { chosen: NodeBlock[]; steps: NodeBlock[] } {
+function shownOf(doc: Doc, aliases: Aliases): { chosen: LinkedBlock[]; steps: LinkedBlock[] } {
   const chosen = stepsOf(doc, aliases.selected.filter((s) => s.words === undefined).map((s) => s.id))
   return { chosen, steps: [...chosen, ...stepsOf(doc, aliases.near.map((n) => n.id))] }
 }
@@ -258,7 +291,7 @@ function shownOf(doc: Doc, aliases: Aliases): { chosen: NodeBlock[]; steps: Node
  */
 export function linkOps(link: LinkAsked, doc: Doc, aliases: Aliases): AiOp[] | undefined {
   const { chosen, steps } = shownOf(doc, aliases)
-  const sides = link === 'both' ? (aliases.selected.length === 2 && chosen.length === 2 ? { from: chosen[0]!, to: chosen[1]! } : undefined) : linkSides(link, steps, chosen)
+  const sides = link === 'both' ? (aliases.selected.length === 2 && chosen.length === 2 ? { from: chosen[0]!, to: chosen[1]! } : undefined) : linkSides(doc, link, steps, chosen)
   // The step a link leaves changes, so it must be chosen (ai/scope.ts).
   if (!sides || !chosen.includes(sides.from)) return undefined
   return [{ op: 'link', from: aliases.alias(sides.from.id)!, to: aliases.alias(sides.to.id)! }]
@@ -270,10 +303,13 @@ export function linkOps(link: LinkAsked, doc: Doc, aliases: Aliases): AiOp[] | u
  */
 export function newStepOps(step: StepAsked, doc: Doc, aliases: Aliases): AiOp[] | undefined {
   const { chosen, steps } = shownOf(doc, aliases)
+  // A canvas's cards have one shape: "add a decision" there is for the model to read.
+  if (doc.canvas && step.shape !== undefined) return undefined
+  const kind = doc.canvas ? 'card' : 'step'
   const shape = step.shape === undefined ? {} : { shape: step.shape }
-  if (step.at === 'here' || (step.place === undefined && aliases.selected.length === 0)) return [{ op: 'insert', kind: 'step', at: 'here', content: '', ...shape }]
+  if (step.at === 'here' || (step.place === undefined && aliases.selected.length === 0)) return [{ op: 'insert', kind, at: 'here', content: '', ...shape }]
   const lone = aliases.selected.length === 1 ? one(chosen) : undefined
-  const place = step.place === undefined || POINTED.test(step.place) ? lone : one(stepsNamed(steps, step.place))
+  const place = step.place === undefined || POINTED.test(step.place) ? lone : one(namedOn(doc, steps, step.place))
   if (!place) return undefined
-  return [{ op: 'insert', kind: 'step', at: step.at, ref: aliases.alias(place.id)!, content: '', ...shape }]
+  return [{ op: 'insert', kind, at: step.at, ref: aliases.alias(place.id)!, content: '', ...shape }]
 }

@@ -7,6 +7,7 @@
 // 5. Compile, check and apply as one transaction, so it is one undo step.
 // 6. On a teaching error, one retry. If that fails too, the error goes to the person.
 import { apply, type Applied } from '../apply.js'
+import { partCards } from '../board/cards.js'
 import { MAX_CHART_NODES } from '../board/mermaid.js'
 import type { Box } from '../ink/geometry.js'
 import { checkInline } from '../markdown/inline.js'
@@ -250,10 +251,11 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     const places = new Map<string, WordRange>(aliases.selected.flatMap((s) => (s.words ? [[s.alias, s.words] as const] : [])))
     // On a board, the step each place last had a new step put after it, so steps added together keep their order.
     const chain = new Map<string, Id>()
-    // On a board, each line of a step's words is a step of its own, in a row (v1.2).
+    // On a board, each line of a step's words is a step of its own, in a row (v1.2); on a canvas, a line of dashes
+    // parts one new card from the next, each joined to the card they follow.
     const each = ops.flatMap((op, i) => {
       const content = (op as { content?: string }).content ?? contents[i]
-      const pieces = board && op.op === 'insert' && op.kind === 'step' && content !== undefined ? stepsIn(content) : [content]
+      const pieces = !board || op.op !== 'insert' || content === undefined ? [content] : op.kind === 'step' ? stepsIn(content) : op.kind === 'card' ? cardsIn(content) : [content]
       return pieces.map((piece) => ({ op, content: piece, link: href ?? links[i] }))
     })
     each.forEach(({ op, content, link }, i) => {
@@ -341,6 +343,7 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
     ...(request.merged ? { merged: true } : {}),
     ...(model.caps.strictSchema ? { strict: true } : {}),
     ...(board ? { board: true } : {}),
+    ...(doc.canvas ? { canvas: true } : {}),
     // A picture sent into an empty place: nothing is chosen to change, so the one choice is the kind of block to make
     // of it. Offered none as well, gemma-4-e4b declined every such request (found in testing).
     ...(request.attachment !== undefined && aliases.selected.length === 0 && selection.here !== undefined ? { only: 'insert' as const } : {}),
@@ -393,8 +396,8 @@ async function edit(request: EditRequest): Promise<EditOutcome> {
             { role: 'system', content: system },
             { role: 'user', content: url === undefined ? user : [{ type: 'text', text: `${user}\nPICTURE (attached)` }, { type: 'image_url', image_url: { url } }] },
           ],
-          // Room for a whole table or diagram, such as one copied from a picture: a limit, not what is used.
-          maxTokens: task.kind === 'diagram' || task.kind === 'table' ? 1600 : 400,
+          // Room for a whole table, diagram or card, such as one copied from a picture: a limit, not what is used.
+          maxTokens: task.kind === 'diagram' || task.kind === 'table' || task.kind === 'card' ? 1600 : 400,
           ...(request.progress ? { onProgress: (progress: Progress) => request.progress!({ step: 'write', ...progress }) } : {}),
         })
         text = cleanContent(task.kind, reply.text)
@@ -576,4 +579,14 @@ function stepsIn(content: string): string[] {
     .filter((line) => line !== '')
   if (lines.length > MAX_CHART_NODES) throw new ValidationError('content', `At most ${MAX_CHART_NODES} steps go in a row. Make a flowchart of the rest.`)
   return lines.length > 0 ? lines : ['']
+}
+
+/** The most cards one request adds at once: a map (a flowchart) holds more. */
+const MOST_CARDS = 50
+
+/** The words of a canvas's new cards, a line of dashes between two. No words at all make one empty card, to type in. */
+function cardsIn(content: string): string[] {
+  const cards = partCards(content)
+  if (cards.length > MOST_CARDS) throw new ValidationError('content', `At most ${MOST_CARDS} cards at once. Put more on each card.`)
+  return cards.length > 0 ? cards : ['']
 }

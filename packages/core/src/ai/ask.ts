@@ -7,7 +7,7 @@ import type { Doc } from '../schema/doc.js'
 import type { LogEntry } from '../schema/log.js'
 import type { Selection } from '../select/selection.js'
 import { makeAliases } from './alias.js'
-import { blockLine, wordsLine } from './context.js'
+import { lineOf, wordsLine } from './context.js'
 import type { CompleteResult, Model, Progress, StepProgress, StopSignal } from './model.js'
 import { RULEBOOK } from './rulebook.generated.js'
 
@@ -51,11 +51,11 @@ export function askPrompt(doc: Doc, selection: Selection, question: string): str
   // Asking reads, so the model sees more of each block than an edit shows.
   if (aliases.selected.length > 0) {
     lines.push('SELECTED')
-    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words, 150) : blockLine(doc.block.get(id)!, 2000, doc.canvas)}`)
+    for (const { alias, id, words } of aliases.selected) lines.push(`${alias} ${words ? wordsLine(doc, words, 150) : lineOf(doc, doc.block.get(id)!, 2000, aliases.alias)}`)
   }
   if (aliases.near.length > 0) {
     lines.push('NEAR')
-    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${blockLine(doc.block.get(near.id)!, 200, doc.canvas)}`)
+    for (const near of aliases.near) lines.push(`${near.alias} ${near.side}: ${lineOf(doc, doc.block.get(near.id)!, 200, aliases.alias)}`)
   }
   if (doc.rules.length > 0) lines.push('NOTEBOOK RULES', ...doc.rules.map((rule) => `- ${rule}`))
   lines.push('QUESTION', question.trim())

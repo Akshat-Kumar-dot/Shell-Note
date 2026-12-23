@@ -16,7 +16,8 @@
 // The flat shape is kept as a benchmark variant.
 //
 // Protocol v1.2 adds a board's: `link` joins one step to another, `insert` adds a step or a whole flowchart, and
-// `style` changes a step's shape. They are offered only when a request's scope says it is on a board (`board`), so a
+// `style` changes a step's shape; on a canvas, `insert` adds a card, or a map of cards from a flowchart, `link` joins two
+// cards, and nothing has a shape. They are offered only when a request's scope says it is on a board (`board`), so a
 // request on a note of pages sees v1.1 unchanged, byte for byte.
 import { z } from 'zod'
 import { AnyColor, Color, NodeShape, Role } from './doc.js'
@@ -27,8 +28,8 @@ export const ALIGNS = ['left', 'center', 'right'] as const
 export const KINDS = ['text', 'math', 'diagram', 'table'] as const
 /** What insert adds on a board besides (v1.2): one step of its flowchart, or a whole flowchart written in Mermaid. */
 export const BOARD_KINDS = ['step', 'flowchart'] as const
-/** Every kind insert adds on a board. */
-const ALL_KINDS = [...KINDS, ...BOARD_KINDS] as const
+/** What insert adds on a canvas besides: a card with its words in Markdown, or a map of cards written as a Mermaid flowchart. */
+export const CANVAS_KINDS = ['card', 'flowchart'] as const
 export const INTO = ['list', 'steps', 'paragraph', 'diagram', 'math', 'table'] as const
 export const ACTIONS = ['simplify', 'solve', 'expand', 'factor', 'derive', 'check'] as const
 
@@ -129,6 +130,8 @@ export interface Scope {
    * a step's shape. Left out, none of it is in the schema.
    */
   board?: boolean
+  /** That board is a canvas: `insert` adds a card or a map of cards instead, and nothing there has a shape. */
+  canvas?: boolean
 }
 
 /** The longest reason a `none` gives, in characters, where the server takes maxLength. */
@@ -159,11 +162,13 @@ function shapes(
   inline: boolean,
   shape: Shape,
   merged: boolean,
-  board: boolean,
+  /** The kinds insert adds, and whether what it adds and style changes has a shape: a flowchart's steps do. */
+  kinds: readonly string[],
+  shaped: boolean,
   color: z.ZodType = Color,
 ) {
   const content = inline ? { content: z.string().optional() } : {}
-  const style = { ...STYLE_FIELDS, color, ...(board ? NODE_FIELDS : {}) }
+  const style = { ...STYLE_FIELDS, color, ...(shaped ? NODE_FIELDS : {}) }
   const marks = { ...MARK_FIELDS, color }
   const one = selected ?? z.string()
   const ids = z.array(one).min(1)
@@ -178,10 +183,10 @@ function shapes(
       op: z.literal('insert'),
       at,
       ref: (ref ?? z.string()).optional(),
-      kind: board ? z.enum(ALL_KINDS) : z.enum(KINDS),
+      kind: z.enum(kinds as [string, ...string[]]),
       role: Role.optional(),
       // A new step's shape; a box when left out.
-      ...(board ? { shape: NodeShape.optional() } : {}),
+      ...(shaped ? { shape: NodeShape.optional() } : {}),
       ...content,
     }),
     delete: z.strictObject({ op: z.literal('delete'), ids }),
@@ -206,7 +211,7 @@ function shapes(
 // The flat form code works with. Style accepts the word changes too, so replies
 // in the merged shape, and from models that send them anyway, can be read.
 // A colour code reads too: parseReply checks it is one the request gave.
-const FLAT = shapes(z.string(), z.string(), z.string(), z.enum(['after', 'before', 'here']), true, 'flat', true, true, AnyColor)
+const FLAT = shapes(z.string(), z.string(), z.string(), z.enum(['after', 'before', 'here']), true, 'flat', true, [...new Set([...KINDS, ...BOARD_KINDS, ...CANVAS_KINDS])], true, AnyColor)
 
 /** Each operation's flat schema, for checking one operation with a precise hint. */
 export const AI_OP_SHAPES: Record<AiOpName, z.ZodType> = FLAT
@@ -240,7 +245,7 @@ export type InsertOp = {
   op: 'insert'
   at: 'after' | 'before' | 'here'
   ref?: string
-  kind: (typeof KINDS)[number] | (typeof BOARD_KINDS)[number]
+  kind: (typeof KINDS)[number] | (typeof BOARD_KINDS)[number] | (typeof CANVAS_KINDS)[number]
   role?: Role
   shape?: NodeShape
   content?: string
@@ -251,6 +256,11 @@ export type AiOp =
   | InsertOp
   | Exclude<z.infer<typeof AiOp>, { op: 'style' } | { op: 'mark' } | { op: 'insert' }>
 export type AiOpOf<K extends AiOpName> = Extract<AiOp, { op: K }>
+
+/** The kinds insert adds for a request: a note's, and a flowchart's or a canvas's own. */
+export function kindsFor(scope: Pick<Scope, 'board' | 'canvas'>): readonly string[] {
+  return scope.canvas ? [...KINDS, ...CANVAS_KINDS] : scope.board ? [...KINDS, ...BOARD_KINDS] : KINDS
+}
 
 /** The operations that make sense for this request, in the order of OP_SETS. */
 export function allowedOps(scope: Scope): AiOpName[] {
@@ -274,7 +284,7 @@ export function replySchema(scope: Scope): z.ZodType {
   const places: ('after' | 'before' | 'here')[] = [...(scope.refs.length > 0 ? (['after', 'before'] as const) : []), ...(scope.here ? (['here'] as const) : [])]
   const at = z.enum((places.length > 0 ? places : ['after', 'before']) as ['after' | 'before' | 'here', ...('after' | 'before' | 'here')[]])
   const color = scope.colors && scope.colors.length > 0 ? z.enum([...Color.options, ...scope.colors] as [string, ...string[]]) : Color
-  const all = shapes(list(scope.selected), list(scope.blocks ?? scope.selected), list(scope.refs), at, scope.inline, scope.shape, scope.merged === true, scope.board === true, color)
+  const all = shapes(list(scope.selected), list(scope.blocks ?? scope.selected), list(scope.refs), at, scope.inline, scope.shape, scope.merged === true, kindsFor(scope), scope.board === true && !scope.canvas, color)
   // With no block to stand next to, insert has no ref at all; with no "here", it must have one.
   const insert = scope.refs.length === 0 ? all.insert.omit({ ref: true }) : scope.here ? all.insert : all.insert.required({ ref: true })
   // A reason of a few words. Anthropic's strict mode refuses maxLength and maxItems (v1.1); there, reading the reply checks them.

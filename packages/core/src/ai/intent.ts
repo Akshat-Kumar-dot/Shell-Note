@@ -17,7 +17,7 @@ import type { Aliases } from './alias.js'
 import { colourIn } from './content.js'
 import { findIsWords, findPattern, LANGUAGES, putIsWords, swapOps } from './swap.js'
 import { tableEditOps } from './tableEdit.js'
-import { closest, FILLER, meaning, PHRASES, POINTER, STEP_POINTER, tier0, type Change } from './tier0.js'
+import { closest, FILLER, meaning, PHRASES, POINTER, pointerOn, tier0, type Change } from './tier0.js'
 
 /** How sure a reading is: sure runs at once; likely is offered to the person first. */
 export type Band = 'sure' | 'likely'
@@ -412,10 +412,10 @@ function keysOf(change: Change): [string, unknown][] {
  * red, it is the important one", "the font is way too small, people at the
  * back cannot read it". The words that say what to change are tier 0's own;
  * the rest only says why, or the request goes to the model. On a board, words
- * that point at steps ("this decision") are kept as "the heading" is, so tier 0
+ * that point at steps ("this decision"), or at a canvas's cards ("this group"), are kept as "the heading" is, so tier 0
  * checks them against what is chosen.
  */
-function styleReading(text: string, board: boolean): Reading | undefined {
+function styleReading(text: string, pointer: RegExp | undefined): Reading | undefined {
   if (!onlyActions(text, STYLE_ACTIONS)) return undefined
   const original = text.toLowerCase()
   // Worn down in stages: tier 0's phrases made its words, complaints made changes, what says only why taken away,
@@ -426,8 +426,8 @@ function styleReading(text: string, board: boolean): Reading | undefined {
   const complaint = COMPLAINT.test(original)
   for (const [pattern, to] of COMPLAINTS) lower = lower.replace(pattern, to)
   for (const pattern of QUIET) lower = lower.replace(pattern, ' ')
-  const pointers = [...(board ? lower.matchAll(STEP_POINTER) : []), ...lower.matchAll(POINTER)].map((m) => m[0])
-  if (board) lower = lower.replace(STEP_POINTER, ' ')
+  const pointers = [...(pointer ? lower.matchAll(pointer) : []), ...lower.matchAll(POINTER)].map((m) => m[0])
+  if (pointer) lower = lower.replace(pointer, ' ')
   lower = lower.replace(POINTER, ' ')
   const code = colourIn(text)
   if (code !== undefined) lower = lower.replace(/#(?:[0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-z])/u, ' colourcode ')
@@ -483,7 +483,7 @@ function exactly(command: string, ctx: Context): 'swap' | 'table' | 'look' | und
 
 /** With a table chosen, words for its parts mean the request is about the table, not its look: "add one more person: Green …". */
 const TABLE_WORDS = /\b(?:rows?|columns?|cells?|entr(?:y|ies)|records?|person|people|one\s+more|another)\b/iu
-const lookReading = (text: string, table: TableBlock | undefined, doc: Doc): Reading | undefined => (table && TABLE_WORDS.test(text) ? undefined : styleReading(text, doc.kind === 'board'))
+const lookReading = (text: string, table: TableBlock | undefined, doc: Doc): Reading | undefined => (table && TABLE_WORDS.test(text) ? undefined : styleReading(text, pointerOn(doc)))
 
 /** A part of a request that only says why ("it needs to stand out", "fix it"): no change, no words of the note, no action of its own. */
 function saysWhy(clause: string, texts: readonly string[]): boolean {

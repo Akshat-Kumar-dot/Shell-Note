@@ -5,9 +5,11 @@
 import { parseInline, plainText, serializeInline } from '../markdown/inline.js'
 import { markRange, replaceRange, textLength, type MarkChange } from '../markdown/range.js'
 import { parsePipeTable } from '../markdown/table.js'
+import { cardHolding } from '../board/cards.js'
+import { cardWords, type CardWords } from '../board/cardText.js'
 import { chartOps, emptySpot, fitOps as fitted, stepOps } from '../board/layout.js'
 import { readFlowchart } from '../board/mermaid.js'
-import { isEndless, MAX_LABEL, MAX_LINKS, sized, type Block, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type Link, type NodeBlock, type Role, type TextBlock } from '../schema/doc.js'
+import { isEndless, isLinked, MAX_LABEL, MAX_LINKS, sized, type Block, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type Link, type LinkedBlock, type NodeBlock, type Role, type TextBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { AiOp, AiOpOf, InsertOp, MarkOp, StyleOp } from '../schema/protocol.js'
 import { heightsAfter, rowsFrom } from '../note/table.js'
@@ -19,6 +21,7 @@ import { MARGIN } from '../units.js'
 import { spliceFor } from '../splice.js'
 import { ValidationError, type ErrorCode } from '../validate/errors.js'
 import { boxAnchor, type Aliases } from './alias.js'
+import { arrowOps, cardColour, cardIs, newCard, newMap, rewriteOn, swapCard, textsOf, type CanvasPlace } from './canvas.js'
 
 export interface CompileInput {
   doc: Doc
@@ -101,6 +104,10 @@ function style(op: StyleOp, input: CompileInput): Op[] {
       out.push(...nodeLook(op, alias, block))
       continue
     }
+    if (input.doc.canvas && isLinked(block, true)) {
+      out.push(...cardLook(op, alias, block, input))
+      continue
+    }
     if (op.shape !== undefined) throw teach('bad_value', `${alias} is not a step of a flowchart: only a step of a board has a shape.`)
     const words = WORD_KEYS.filter((key) => op[key] !== undefined)
     if (wordsOf(input, alias)) {
@@ -152,7 +159,27 @@ function style(op: StyleOp, input: CompileInput): Op[] {
   return out
 }
 
-/** Recolouring handwriting replaces each stroke with a recoloured copy: exact to undo. */
+/** On a canvas, the blocks of a card changed by their own ids: a change of a card's words is one of each of its texts. */
+function byIds(input: CompileInput): CompileInput {
+  const inside: CompileInput = { ...input, aliases: { ...input.aliases, id: (id) => id, words: () => undefined } }
+  delete inside.places
+  return inside
+}
+
+/** A card's look, or a group's: a colour is the card's own; any other change goes to all its words. */
+function cardLook(op: StyleOp, alias: string, block: LinkedBlock, input: CompileInput): Op[] {
+  if (op.shape !== undefined) throw teach('bad_value', `${alias} is ${cardIs(block)} of a canvas, which has no shape: change its color instead.`)
+  const own = op.color === undefined ? [] : cardColour(input.doc, block.id, op.color)
+  const words: Record<string, unknown> = {}
+  for (const key of ['size', 'font', 'align', 'role', 'indent', 'done', ...WORD_KEYS] as const) if (op[key] !== undefined) words[key] = op[key]
+  if (Object.keys(words).length === 0) return own
+  if (block.type !== 'frame') throw teach('wrong_type', `${alias} is ${cardIs(block)}: style changes only its color.`)
+  // A tick is for the to-dos among a card's words.
+  const texts = textsOf(input.doc, block).filter((id) => op.done === undefined || op.role === 'todo' || (input.doc.block.get(id) as TextBlock).role === 'todo')
+  if (texts.length === 0) throw teach('bad_value', op.done === undefined ? `${alias} has no words to change.` : `${alias} has no to-do to tick. Add the change {"role":"todo"} first.`)
+  return [...own, ...style({ op: 'style', ids: texts, ...words }, byIds(input))]
+}
+
 /** A step's look (v1.2): its colour and its shape. A step in a new shape fits its words again, about the same middle. */
 function nodeLook(op: StyleOp, alias: string, node: NodeBlock): Op[] {
   const other = (['size', 'font', 'align', 'role', 'indent', 'done', ...WORD_KEYS] as const).filter((key) => op[key] !== undefined)
@@ -164,6 +191,7 @@ function nodeLook(op: StyleOp, alias: string, node: NodeBlock): Op[] {
   return [...(Object.keys(set).length > 0 ? [{ op: 'update', id: node.id, set } as Op] : []), ...(shape === node.shape ? [] : fitted(node, shape, node.md))]
 }
 
+/** Recolouring handwriting replaces each stroke with a recoloured copy: exact to undo. */
 function recolour(op: StyleOp, alias: string, block: InkBlock): Op[] {
   // (Word changes on handwriting were refused by the caller.)
   const others = (['size', 'font', 'align', 'role', 'indent', 'done'] as const).filter((key) => op[key] !== undefined)
@@ -184,6 +212,8 @@ function mark(op: MarkOp, input: CompileInput): Op[] {
   // A whole block's colour is the block's own, exactly as style sets it.
   const target = blockOf(input, op.id)
   const chosen = wordsOf(input, op.id)
+  // A canvas's card: all its words.
+  if (input.doc.canvas && target.type === 'frame') return textsOf(input.doc, target).flatMap((id) => mark({ ...op, id }, byIds(input)))
   if (op.color !== undefined && chosen === undefined && (target.type === 'text' || target.type === 'ink')) {
     const words: Record<string, unknown> = { ...op }
     delete words.color
@@ -245,9 +275,11 @@ function rewrite(op: AiOpOf<'rewrite'>, input: CompileInput): Op[] {
       return [{ op: 'update', id: block.id, set }]
     }
     case 'frame':
+      if (input.doc.canvas) return rewriteOn(input.doc, block, content, input.newId)
       throw teach('wrong_type', `${op.id} is a frame, which holds blocks but has no words of its own.`)
     case 'area':
-      throw teach('wrong_type', input.doc.canvas ? `${op.id} is a group, a box round cards: it has no words of its own to rewrite.` : `${op.id} is an area of the board, which prints what lies inside it: it has no words of its own to rewrite.`)
+      if (input.doc.canvas) return rewriteOn(input.doc, block, content, input.newId)
+      throw teach('wrong_type', `${op.id} is an area of the board, which prints what lies inside it: it has no words of its own to rewrite.`)
     case 'embed':
       throw teach('wrong_type', `${op.id} is a card that shows a ${block.note === undefined ? 'file' : 'note'}: it has no words of its own to rewrite.`)
     case 'break':
@@ -262,6 +294,9 @@ function rewrite(op: AiOpOf<'rewrite'>, input: CompileInput): Op[] {
  */
 function insert(op: InsertOp, input: CompileInput): Op[] {
   const { doc, selection } = input
+  const card = doc.canvas ? onCanvas(op, input) : undefined
+  if (card) return card
+  if (op.kind === 'card') throw teach('wrong_type', 'A card goes on a canvas: insert kind "text" here.')
   if (op.kind === 'step' || op.kind === 'flowchart') return onBoard(op, input)
   if (op.shape !== undefined) throw teach('bad_value', 'Only a step has a shape: leave "shape" out, or insert kind "step" on a board.')
   const content = written(input)
@@ -300,6 +335,36 @@ function insert(op: InsertOp, input: CompileInput): Op[] {
   const h = HEIGHT[kind]
   const spot = besideFree(doc, ref, op.at, h) ?? nextPageSpot(input, ref, h)
   return placeFree(input, kind, content, role, spot)
+}
+
+// ----- a canvas ---------------------------------------------------------------------
+
+/**
+ * What is new on a canvas itself: a card, a map of cards, or a table, a formula or a diagram as a card. Undefined for
+ * what goes among a card's own words, beside one of its blocks or at a place in them, as in any text.
+ */
+function onCanvas(op: InsertOp, input: CompileInput): Op[] | undefined {
+  const { doc, selection } = input
+  const page = boardPage(doc)
+  const ref = op.at === 'here' ? undefined : blockOf(input, op.ref!)
+  const own = op.kind === 'card' || op.kind === 'step' || op.kind === 'flowchart'
+  if (!own && (ref ? 'parent' in ref : selection.here !== undefined && 'parent' in selection.here)) return undefined
+  const content = written(input)
+  const near = input.near === undefined ? {} : { near: input.near }
+  if (op.kind === 'flowchart') return newMap(doc, { page, ...near }, content, input.newId)
+  const beside = ref && cardHolding(doc, ref.id)
+  if (ref && !beside) throw teach('wrong_type', `${op.ref} is handwriting: a new card goes after or before a card, or "here".`)
+  const place: CanvasPlace = { page, ...near, ...(beside ? { beside: { ref: beside, side: op.at === 'before' ? 'before' : 'after', alias: op.ref! } } : {}) }
+  return newCard(doc, place, own ? cardWords(content) : [wordsOfKind(op.kind as Made, content, op.role ?? 'p')], input.newId)
+}
+
+/** What insert and convert write, as a card holds it. */
+function wordsOfKind(kind: Made, content: string, role: Role): CardWords {
+  if (kind === 'text') return { type: 'text', role, indent: 0, md: tidy(content) } as CardWords
+  if (kind === 'math') return { type: 'math', tex: content } as CardWords
+  if (kind === 'diagram') return { type: 'diagram', lang: 'mermaid', src: content } as CardWords
+  const { rows, head } = table(content)
+  return { type: 'table', rows, ...(head ? { head: true } : {}) } as CardWords
 }
 
 // ----- a board (v1.2) ---------------------------------------------------------------
@@ -358,6 +423,7 @@ function looseOnBoard(input: CompileInput, kind: Made, content: string, role: Ro
 function link(op: AiOpOf<'link'>, input: CompileInput): Op[] {
   const from = blockOf(input, op.from)
   const to = blockOf(input, op.to)
+  if (input.doc.canvas) return arrowOps(op, from, to, input.doc)
   if (from.type !== 'node') throw teach('wrong_type', `${op.from} is not a step: a link joins two steps of a board.`)
   if (to.type !== 'node') throw teach('wrong_type', `${op.to} is not a step: a link joins two steps of a board.`)
   if (from.id === to.id) throw teach('bad_value', 'A step does not point to itself: choose another step as "to".')
@@ -393,8 +459,12 @@ function cut(text: string, most: number): string {
 function convert(op: AiOpOf<'convert'>, input: CompileInput): Op[] {
   const { doc } = input
   const content = written(input)
-  const blocks = op.ids.map((alias) => blockOf(input, alias))
-  const step = op.ids.find((_, i) => blocks[i]!.type === 'node')
+  // A canvas's card is converted by what it holds.
+  const blocks = op.ids.flatMap((alias): Block[] => {
+    const block = blockOf(input, alias)
+    return doc.canvas && block.type === 'frame' ? block.kids.map((id) => doc.block.get(id)!) : [block]
+  })
+  const step = op.ids.find((alias) => blockOf(input, alias).type === 'node')
   if (step !== undefined) throw teach('wrong_type', `${step} is a step of a flowchart, which is not converted: rewrite its words, or style its shape.`)
   // A picture turned into a table or text stays, and the result goes right after it.
   const picture = [...blocks].reverse().find((block) => block.type === 'image')
@@ -409,6 +479,14 @@ function convert(op: AiOpOf<'convert'>, input: CompileInput): Op[] {
         ? [{ kind: 'text', content: content.replace(/\s*\n\s*/gu, ' '), role: 'p' }]
         : [{ kind: op.into, content, role: 'p' }]
   if (made.length === 0) throw new Error('The content step wrote nothing to convert into.')
+  if (doc.canvas && isLinked(first, true)) {
+    // A card by itself: a picture stays, and the result is a card after it; a formula or a diagram gives its place.
+    const words = made.map((m) => wordsOfKind(m.kind, m.content, m.role))
+    if (first.type === 'area' || first.type === 'embed') throw teach('wrong_type', `${op.ids[0]} is ${cardIs(first)}, which is not converted.`)
+    const alias = op.ids.find((each) => blockOf(input, each).id === first.id)!
+    const card = first.type === 'image' ? newCard(doc, { page: first.page, beside: { ref: first, side: 'after', alias } }, words, input.newId) : swapCard(doc, first, words, input.newId)
+    return [...card, ...takeAway(doc, blocks.filter((block) => block !== first))]
+  }
 
   let adds: Op[]
   if ('parent' in first) {
@@ -430,7 +508,24 @@ function convert(op: AiOpOf<'convert'>, input: CompileInput): Op[] {
       adds = [...prefix, { op: 'add', block: make(input, kind, made[0]!.content, spot, 'p') }]
     }
   }
-  return [...adds, ...blocks.filter((block) => block.type !== 'image').map((b): Op => ({ op: 'remove', id: b.id }))]
+  return [...adds, ...takeAway(doc, blocks, 'parent' in first ? first.parent : undefined)]
+}
+
+/** What was converted, taken away; pictures stay. On a canvas, a card all of whose words were goes whole, but the one (`kept`) the result is in. */
+function takeAway(doc: Doc, blocks: readonly Block[], kept?: Id): Op[] {
+  const going = new Set(blocks.flatMap((block) => (block.type === 'image' ? [] : [block.id])))
+  const whole = new Set<Id>()
+  if (doc.canvas) {
+    for (const block of blocks) {
+      if (!('parent' in block) || block.parent === kept) continue
+      if ((doc.block.get(block.parent) as Frame).kids.every((id) => going.has(id))) whole.add(block.parent)
+    }
+  }
+  const inWhole = (id: Id): boolean => {
+    const block = doc.block.get(id)
+    return block !== undefined && 'parent' in block && whole.has(block.parent)
+  }
+  return [...whole, ...[...going].filter((id) => !inWhole(id))].map((id): Op => ({ op: 'remove', id }))
 }
 
 // ----- move ---------------------------------------------------------------------
@@ -441,6 +536,7 @@ function move(op: AiOpOf<'move'>, input: CompileInput): Op[] {
   const ref = blockOf(input, op.ref)
   if (block.id === ref.id) throw teach('bad_value', 'A block cannot move next to itself. Choose another block as "ref".')
   if (block.type === 'node' || ref.type === 'node') throw teach('wrong_type', 'A step of a board stands where its links lead, and ShellNote places it: to change where it comes, link it differently.')
+  if (doc.canvas && (isLinked(block, true) || isLinked(ref, true))) throw teach('wrong_type', 'A card lies on the canvas where the person put it: only a paragraph moves, next to another in a card.')
   if ('parent' in ref) {
     if (block.type === 'frame' || block.type === 'ink') throw teach('wrong_type', `${op.id} is placed on the page and cannot go into a text column.`)
     const frame = doc.block.get(ref.parent) as Frame

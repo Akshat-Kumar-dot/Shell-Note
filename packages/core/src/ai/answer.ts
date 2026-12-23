@@ -6,11 +6,14 @@
 // into the note the same way.
 import { parseInline, serializeInline } from '../markdown/inline.js'
 import { parsePipeTable } from '../markdown/table.js'
-import type { Block, Doc, Frame, Id, Role } from '../schema/doc.js'
+import { cardWords } from '../board/cardText.js'
+import { readFlowchart } from '../board/mermaid.js'
+import { isLinked, type Block, type Doc, type Frame, type Id, type Role } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { besideFree, type Spot } from '../select/place.js'
 import type { Selection } from '../select/selection.js'
-import { boxAnchor, inBox, makeAliases } from './alias.js'
+import { boxAnchor, inBox, makeAliases, type Aliases } from './alias.js'
+import { newCard, newMap } from './canvas.js'
 
 /** One block an answer becomes. */
 export interface AnswerBlock {
@@ -74,9 +77,13 @@ export function answerBlocks(answer: string): AnswerBlock[] {
  * selection, or at a marked place. Empty when there is nowhere to put it.
  */
 export function answerOps(doc: Doc, selection: Selection, answer: string, newId: () => Id): Op[] {
+  const aliases = makeAliases(doc, selection)
+  if (doc.canvas) {
+    const made = answerCard(doc, selection, aliases, answer, newId)
+    if (made) return made
+  }
   const blocks = answerBlocks(answer)
   if (blocks.length === 0) return []
-  const aliases = makeAliases(doc, selection)
   const here = selection.here
   // Where the first block goes: a frame and an index in it, or a spot for a new frame.
   let into: { parent: Id; at: number } | { spot: Spot } | undefined
@@ -105,6 +112,32 @@ export function answerOps(doc: Doc, selection: Selection, answer: string, newId:
   }
   for (const made of blocks) ops.push({ op: 'add', block: child(made, parent, newId()), at: at++ })
   return ops
+}
+
+/**
+ * On a canvas, an answer as a card of its own, joined to the card chosen, or where a place on the canvas is marked; a
+ * flowchart as a map of cards. Undefined when it goes among a card's own words, after the paragraph chosen there.
+ */
+function answerCard(doc: Doc, selection: Selection, aliases: Aliases, answer: string, newId: () => Id): Op[] | undefined {
+  const here = selection.here
+  if (here && 'parent' in here) return undefined
+  const last = aliases.selected.at(-1)
+  const block = here || last === undefined ? undefined : doc.block.get(last.id)
+  if (block && 'parent' in block) return undefined
+  const words = cardWords(answer)
+  const page = doc.pages[0]
+  if (words.length === 0 || page === undefined || (!here && !isLinked(block, true))) return []
+  const near = here ? { near: { x: here.x + here.w / 2, y: here.y + here.h / 2 } } : {}
+  const only = words.length === 1 && words[0]!.type === 'diagram' ? words[0] : undefined
+  if (only) {
+    try {
+      const chart = readFlowchart(only.src)
+      if (chart.nodes.length > 0) return newMap(doc, { page, ...near }, only.src, newId)
+    } catch {
+      // Another kind of diagram, or one that does not read: a diagram's card.
+    }
+  }
+  return newCard(doc, { page, ...near, ...(isLinked(block, true) ? { beside: { ref: block, side: 'after' as const, alias: last!.alias } } : {}) }, words, newId)
 }
 
 function child(made: AnswerBlock, parent: Id, id: Id): Block {

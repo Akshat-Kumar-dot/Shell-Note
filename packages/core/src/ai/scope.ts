@@ -8,7 +8,7 @@
 // the note changes.
 import { linksPast, type Gone } from '../board/bridge.js'
 import { lettersOf } from '../markdown/range.js'
-import { isEndless, type Block, type Doc, type Frame, type Id, type Link } from '../schema/doc.js'
+import { isEndless, isLinked, linksOf, type Block, type Doc, type Frame, type Id, type Link } from '../schema/doc.js'
 import { same as sameValue } from '../sync/diff.js'
 import type { Here, Selection, WordRange } from '../select/selection.js'
 import { inBox, type Aliases } from './alias.js'
@@ -20,6 +20,8 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
   const whole = new Set(aliases.selected.filter((s) => s.words === undefined).map((s) => s.id))
   const pieces = new Map<Id, WordRange[]>()
   for (const s of aliases.selected) if (s.words) pieces.set(s.id, [...(pieces.get(s.id) ?? []), s.words])
+  // On a canvas, a card chosen whole is chosen with all it holds, before and after.
+  if (before.canvas) for (const id of [...whole]) for (const doc of [before, after]) for (const kid of kidsOf(doc.block.get(id))) whole.add(kid)
   const near = new Set(aliases.near.map((n) => n.id))
   const box = inBox(selection) ? (selection.here as Extract<Here, { page: Id }>) : undefined
   // A place marked in a text column: between two of its blocks, or at its start or end.
@@ -37,7 +39,7 @@ export function outsideScope(before: Doc, after: Doc, selection: Selection, alia
     if (old === now) continue
     if (old && now) {
       if (same(old, now) || whole.has(id)) continue
-      if (madeRoom(old, now, before, after)) continue
+      if (madeRoom(old, now, before, after) || joinedAnew(old, now, before, after)) continue
       if (old.type === 'frame' && now.type === 'frame') {
         // A frame changes only by its blocks coming and going, which are checked one by one.
         if (same({ ...old, kids: [] }, { ...now, kids: [] })) continue
@@ -101,6 +103,20 @@ function madeRoom(old: Block, now: Block, before: Doc, after: Doc): boolean {
   return old.type === 'node' && sameValue(kept(old, linksPast(old.id, old.to ?? [], gone)), kept(now))
 }
 
+const kidsOf = (block: Block | undefined): readonly Id[] => (block?.type === 'frame' ? block.kids : [])
+
+/**
+ * On a canvas, what code does to a card or a group an edit did not choose: an arrow to a new card made, and one to a
+ * card that went, gone. Never where its arrows lead among the cards that stay, nor anything else of it; a card's own
+ * words are checked one by one.
+ */
+function joinedAnew(old: Block, now: Block, before: Doc, after: Doc): boolean {
+  if (!before.canvas || !isLinked(old, true) || !isLinked(now, true)) return false
+  const stays = (id: Id): boolean => before.block.get(id) !== undefined && after.block.get(id) !== undefined
+  const kept = (block: Block): Record<string, unknown> => ({ ...block, r: 0, to: linksOf(block).filter((link) => stays(link.node)), ...(block.type === 'frame' ? { kids: [] } : {}) })
+  return sameValue(kept(old), kept(now))
+}
+
 /** A block the same, apart from the revision it was last changed in. */
 function same(a: Block, b: Block): boolean {
   return JSON.stringify({ ...a, r: 0 }) === JSON.stringify({ ...b, r: 0 })
@@ -109,8 +125,8 @@ function same(a: Block, b: Block): boolean {
 /** Whether a new block stands where the AI may add: inside the box, or next to the selection. */
 function placed(block: Block, before: Doc, after: Doc, whole: Set<Id>, pieces: Map<Id, WordRange[]>, near: Set<Id>, box: Extract<Here, { page: Id }> | undefined, spot?: Extract<Here, { parent: Id }>): string | null {
   if ('parent' in block) {
-    // In a new frame: the frame is checked itself.
-    if (before.block.get(block.parent) === undefined) return null
+    // In a new frame: the frame is checked itself. In a canvas's card chosen whole, anywhere.
+    if (before.block.get(block.parent) === undefined || (before.canvas && whole.has(block.parent))) return null
     const kids = (after.block.get(block.parent) as Frame).kids
     const at = kids.indexOf(block.id)
     const old = (from: number, step: number): Id | undefined => {
