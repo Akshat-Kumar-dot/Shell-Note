@@ -3,7 +3,7 @@
 // copy as plain data goes through JSON, never quietly through the browser's own copying.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { arrayIndex, Blocks, type Block } from '../src/index.js'
+import { arrayIndex, Blocks, createDoc, plainOf, writtenVersion, type Block } from '../src/index.js'
 
 const text = (id: string, md = id): Block => ({ id, r: 0, type: 'text', parent: 'f1', role: 'p', indent: 0, md })
 
@@ -114,6 +114,46 @@ describe('a note’s blocks in parts', () => {
     for (let i = 0; i < 200; i++) one.changedFrom(many)
     // Some 0.02 ms each; looking at every block takes 2 ms and more.
     expect((performance.now() - before) / 200).toBeLessThan(0.5)
+  })
+
+  it('are kept in lists that are the very same ones where nothing changed, in the note’s order', () => {
+    const many = Blocks.from([text('7'), ...Array.from({ length: 5000 }, (_, i) => text(`b${i}`)), text('3')])
+    const all = (blocks: Blocks) => blocks.lists().flat().filter((block) => block !== undefined)
+    expect(all(many)).toEqual(many.list())
+    expect(many.lists().every((list, at) => list === many.lists()[at])).toBe(true)
+    const one = many.edit().set('b2500', text('b2500', 'changed')).delete('b7').freeze()
+    expect(all(one)).toEqual(one.list())
+    const before = new Set(many.lists())
+    expect(one.lists().filter((list) => !before.has(list))).toHaveLength(2)
+    // The whole numbers come first, in a list of their own.
+    expect(many.with(text('5')).lists()[0]!.map((block) => block!.id)).toEqual(['3', '5', '7'])
+    expect(() => many.edit().lists()).toThrow(/being changed/u)
+  })
+
+  it('need the version that holds them all, the same counted by their lists as one by one', () => {
+    const doc = createDoc()
+    const kinds: ((id: string) => Block)[] = [
+      (id) => text(id),
+      (id) => ({ id, r: 0, type: 'area', page: doc.pages[0]!, x: 0, y: 0, w: 5000, h: 5000, name: 'Week 1' }),
+      (id) => ({ ...text(id), above: 500 }) as Block,
+      (id) => ({ id, r: 0, type: 'table', parent: 'f', cols: [3000], header: 'none', rows: [['a']], heights: [900] }) as unknown as Block,
+      (id) => ({ id, r: 0, type: 'node', page: doc.pages[0]!, x: 0, y: 0, w: 3000, h: 1500, shape: 'box', md: 'A', name: 'start' }) as Block,
+    ]
+    const seen = new Set<number>()
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.nat(2000), fc.nat(kinds.length - 1)), { maxLength: 4 }), (put) => {
+        let block = Blocks.from(Array.from({ length: 2000 }, (_, i) => text(`b${i}`)))
+        for (const [at, kind] of put) {
+          block = block.with(kinds[kind]!(`b${at}`))
+          const now = { ...doc, block }
+          const version = writtenVersion(now)
+          expect(version).toBe(writtenVersion(plainOf(now)))
+          seen.add(version)
+        }
+      }),
+      { numRuns: 60 },
+    )
+    expect([...seen].sort((a, b) => a - b)).toEqual([6, 7, 8, 10, 11])
   })
 
   it('are changed only while being changed, and never by the browser’s own copying', () => {

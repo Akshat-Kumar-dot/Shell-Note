@@ -39,6 +39,9 @@ function tableOf(id: string): number {
 }
 
 type Part = (Block | undefined)[]
+/** The blocks whose ids are array indices as one list, made once for each version of them; none, one list for every note. */
+const NONE: Part = []
+const fronts = new WeakMap<Map<Id, Block>, Part>()
 type Table = Map<Id, number>
 type Group = (Table | undefined)[]
 
@@ -185,6 +188,18 @@ export class Blocks {
     }
     // Made whole again in between, every slot is another: the blocks themselves say which are the same.
     return [...ids].filter((id) => before.get(id) !== this.get(id))
+  }
+
+  /**
+   * The lists these blocks are kept in, in the note's order, of 64 or so each: a list is the very same one in two versions
+   * of a note when nothing in it changed between them, so whoever keeps or counts a big note again looks only at the
+   * lists that are new. A list may have empty places. Never of blocks being changed, whose lists still change.
+   */
+  lists(): readonly (readonly (Block | undefined)[])[] {
+    if (this.#own !== undefined) throw new Error('These blocks are being changed: their lists are not settled yet.')
+    let front = this.#front.size === 0 ? NONE : fronts.get(this.#front)
+    if (!front) fronts.set(this.#front, (front = [...this.#front.values()]))
+    return [front, ...this.#parts]
   }
 
   /** The blocks as a plain object, as a note is written in a file or kept as data: each id its block, in this order. */

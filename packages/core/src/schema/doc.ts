@@ -778,14 +778,31 @@ function needsTen(block: Block): boolean {
  * left, and how a picture lies in its text or under it; and version 11 only canvases, and the names of a board's steps. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
+  let version = doc.canvas ? 11 : doc.pages.some((id) => isLong(doc.page[id])) ? 8 : 6
+  if (doc.block instanceof Blocks) for (const list of doc.block.lists()) version = Math.max(version, listVersion(list))
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
-  const blocks = doc.block instanceof Blocks ? doc.block.list() : Object.values(doc.block)
-  if (doc.canvas || blocks.some((block) => block.type === 'node' && block.name !== undefined)) return 11
-  if (blocks.some(needsTen)) return 10
-  if (blocks.some((block) => tieOf(block) !== undefined)) return 9
-  if (doc.pages.some((id) => isLong(doc.page[id]))) return 8
-  if (blocks.some((block) => block.type === 'break' || ('above' in block && block.above !== undefined))) return 8
-  return blocks.some((block) => block.type === 'area') ? 7 : 6
+  else for (const block of Object.values(doc.block)) version = Math.max(version, blockVersion(block))
+  return version
+}
+
+/** The lowest version that holds a block. */
+function blockVersion(block: Block): number {
+  if (block.type === 'node' && block.name !== undefined) return 11
+  if (needsTen(block)) return 10
+  if (tieOf(block) !== undefined) return 9
+  if (block.type === 'break' || ('above' in block && block.above !== undefined)) return 8
+  return block.type === 'area' ? 7 : 6
+}
+
+/** The same for one of the lists a note's blocks are kept in, looked at once: a list never changes. */
+const versions = new WeakMap<readonly (Block | undefined)[], number>()
+function listVersion(list: readonly (Block | undefined)[]): number {
+  let version = versions.get(list)
+  if (version === undefined) {
+    version = list.reduce((most, block) => (block === undefined ? most : Math.max(most, blockVersion(block))), 6)
+    versions.set(list, version)
+  }
+  return version
 }
 
 /** A note as it is written, as data: `writtenVersion` its version, its blocks one plain object, the rest as it is. */
