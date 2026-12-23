@@ -304,16 +304,16 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
   // ----- a board's flowchart (the Board, step 2): steps named by id or in words; code does every place -----
   {
     name: 'board.add',
-    does: "Add a step to a board's flowchart: after= or before= a step (between it and its next, the rest moving along; after a decision, one more branch), or on its own where there is room; its words on the lines under the line, then end; shape= and colour= when not a plain box",
+    does: "Add a step to a board's flowchart (on a canvas, a card): after= or before= a step (between it and its next, the rest moving along; after a decision, one more branch), or on its own where there is room; its words on the lines under the line, then end; shape= and colour= when not a plain box",
     says: ['add a step after', 'put a new step before', 'add a {shape} step', 'insert a step between', 'add another box to the flowchart'],
     input: inputs([], ['words', 'after', 'before', 'shape', 'colour']),
     example: { after: 'n2', words: 'Spell check' },
   },
   {
     name: 'board.link',
-    does: "Join two steps of a board with a link: from= the step it leaves, to= the step it leads to; or change one: label= its words, route= angled, straight or curved, line= plain, dotted or thick, arrow=on|off",
+    does: "Join two steps of a board with a link: from= the step it leaves, to= the step it leads to; or change one: label= its words, route= angled, straight or curved, line= plain, dotted or thick, arrow=on|off; on a canvas, cards joined by an arrow, with heads= end, both or none and colour=",
     says: ['link the step to', 'join the two steps', 'connect the box to', 'draw an arrow from', 'make the link {route}'],
-    input: inputs(['from', 'to'], ['label', 'route', 'line', 'arrow']),
+    input: inputs(['from', 'to'], ['label', 'route', 'line', 'arrow', 'heads', 'colour']),
     example: { from: 'n3', to: 'n2', label: 'no' },
   },
   {
@@ -325,9 +325,9 @@ export const NOTE_COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'board.look',
-    does: 'Change how a step of a board looks: its shape (shape=) and its colour (colour=); its words fit it again',
+    does: 'Change how a step of a board looks: its shape (shape=) and its colour (colour=), its words fitting it again; on a canvas, the colour of a card or a group, or of what is chosen when none is named',
     says: ['make the step a {shape}', 'colour the step {colour}', 'turn the box into a diamond', 'change the shape of the step', 'make the decision red'],
-    input: inputs(['block'], ['shape', 'colour']),
+    input: inputs([], ['block', 'shape', 'colour']),
     example: { block: 'n3', shape: 'diamond', colour: 'blue' },
   },
   {

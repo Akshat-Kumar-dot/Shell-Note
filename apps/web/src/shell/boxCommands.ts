@@ -228,6 +228,7 @@ export const NOT_IN_THE_BOX: Readonly<Record<string, string>> = {
   'pen.forget': 'cannot be undone: Settings, Pen, asks first',
   'chat.send': 'sends what is typed in the chat',
   'chat.frame': "a frame of the note's own video, from its panel",
+  'board.look': "a step's shape and colour, a card's colour: from the row over the board, or the bar over the card",
   'pad.put': 'a thing of the scratch pad, chosen there',
   'pad.remove': 'a thing of the scratch pad, chosen there',
 }

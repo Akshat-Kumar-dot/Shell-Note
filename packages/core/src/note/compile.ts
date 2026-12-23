@@ -64,6 +64,7 @@ export interface NoteInput {
   route?: 'angled' | 'straight' | 'curved'
   line?: 'plain' | 'dotted' | 'thick'
   arrow?: boolean
+  heads?: 'end' | 'both' | 'none'
   flow?: Flow
 }
 

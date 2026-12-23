@@ -180,12 +180,13 @@ export const FIELDS = {
   span: z.enum(SPANS).describe("How wide a block is: half, a third or the full width of the page (a table's, of its column), or wider or narrower than now"),
   paper: z.enum(['blank', 'ruled', 'squares', 'dots']).describe("A page's paper: blank, ruled lines, squares or dots"),
   // A board's flowchart (the Board, step 2): steps named by id or in words, never a place; code does every place.
-  from: name.describe('The step a link leaves: its id, $1, or words such as "the step Review" or "the diamond"'),
+  from: name.describe('The step a link leaves (on a canvas, the card): its id, $1, or words such as "the step Review" or "the diamond"'),
   shape: z.enum(NodeShape.options).describe("A step's shape: box, round, pill (a start or an end), subroutine, cylinder (stored data), circle, double-circle, flag, diamond (a decision), hexagon, slant (an input or output), slant-back, trapezoid, trapezoid-down"),
   label: z.string().max(MAX_LABEL).describe("A link's words, one line (empty: none)"),
   route: z.enum(['angled', 'straight', 'curved']).describe('How a link runs between its steps: angled (in right angles), straight, or curved'),
   line: z.enum(['plain', 'dotted', 'thick']).describe('How a link is drawn: a plain, a dotted or a thick line'),
   arrow: z.boolean().describe('A link with an arrow at its end (on), or a line with none (off)'),
+  heads: z.enum(['end', 'both', 'none']).describe("Where a canvas's arrow has its heads: at its end, at both ends, or nowhere (a plain line)"),
   flow: z.enum(['down', 'right', 'up', 'left']).describe('Which way a flowchart runs: down (top to bottom), right (left to right), up, or left'),
 } as const
 

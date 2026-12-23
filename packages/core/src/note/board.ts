@@ -14,6 +14,7 @@ import { parseInline, plainText } from '../markdown/inline.js'
 import { isEndless, MAX_AREA_NAME, MAX_LABEL, MAX_LINKS, type Block, type Doc, type Id, type Link, type NodeBlock } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { spliceFor } from '../splice.js'
+import { compileOnCanvas, referOnCanvas, rewriteCard } from './canvas.js'
 import type { Compiled, NoteContext, NoteInput } from './compile.js'
 import { quoted } from './picture.js'
 import type { Referred } from './refer.js'
@@ -72,6 +73,7 @@ function oneOf(found: readonly NodeBlock[], said: string, inOrder: () => readonl
  * step", "Review"); anything else by its words. Never a guess: two that fit are offered, and none says what the board has.
  */
 export function referOnBoard(doc: Doc, written: string): Referred {
+  if (doc.canvas) return referOnCanvas(doc, written)
   const said = written.trim().replace(/[.,;:!?]+$/u, '')
   const text = plain(said).replace(/^(?:the|this|that|my)\s+/u, '')
   // The steps are looked through as the pages hold them; the order the board reads them in is worked out only when
@@ -147,8 +149,9 @@ function changedLink(had: Link | undefined, to: Id, input: NoteInput): Link {
     if (input.line === 'plain') delete link.line
     else link.line = input.line
   }
-  if (input.arrow !== undefined) {
-    if (input.arrow) delete link.head
+  if (input.heads === 'both' || input.colour !== undefined) throw new Error('A flowchart\'s link has an arrow at its end or none, and no colour of its own: arrow=on or off. A canvas\'s arrow has both (note.new type=canvas).')
+  if (input.arrow !== undefined || input.heads !== undefined) {
+    if (input.heads === undefined ? input.arrow : input.heads === 'end') delete link.head
     else link.head = 'none'
   }
   return link as Link
@@ -170,6 +173,7 @@ export function compileOnBoard(doc: Doc, command: string, input: NoteInput, cont
     return otherOnBoard(doc, command, input, context, fresh)
   }
   const page = boardPage(doc)
+  if (doc.canvas) return compileOnCanvas(doc, command, page, input, context, fresh)
   switch (command) {
     case 'board.add': {
       if (input.after !== undefined && input.before !== undefined) throw new Error('Give after=… or before=…, not both.')
@@ -297,6 +301,7 @@ function otherOnBoard(doc: Doc, command: string, input: NoteInput, context: Note
   const page = boardPage(doc)
   switch (command) {
     case 'text.rewrite': {
+      if (doc.canvas) return rewriteCard(doc, input, fresh)
       if (input.block === undefined) return undefined
       const found = referOnBoard(doc, input.block)
       const step = found.ok ? doc.block.get(found.id) : undefined
@@ -315,7 +320,7 @@ function otherOnBoard(doc: Doc, command: string, input: NoteInput, context: Note
     case 'diagram.add': {
       if (input.words === undefined || input.words.trim() === '') return undefined
       // A flowchart on a board is made of steps; a pie or a chart is a diagram where the board has room.
-      if (diagramKind(input.words.trim()) === 'flowchart') return drawn(doc, page, input, context, fresh)
+      if (!doc.canvas && diagramKind(input.words.trim()) === 'flowchart') return drawn(doc, page, input, context, fresh)
       const src = input.words.trim()
       const hint = diagramHint(src)
       if (hint !== null) throw new Error(`The diagram cannot go in: ${hint}`)
