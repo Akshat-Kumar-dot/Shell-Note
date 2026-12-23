@@ -186,3 +186,30 @@ describe('a card named in words', () => {
     expect(run('text.rewrite', { block: 't1', words: 'Take' }).doc.block.get('t1')).toMatchObject({ md: 'Take', role: 'h2' })
   })
 })
+
+describe('block.remove on a canvas', () => {
+  it('takes a card out whole, named by its words, its arrows with it, or its last line', () => {
+    const { doc, said } = run('block.remove', { block: 'the card Leave at six' })
+    expect(doc.block.get('f2')).toBeUndefined()
+    expect(doc.block.list().some((block) => linksOf(block).some((link) => link.node === 'f2'))).toBe(false)
+    expect(said).toMatch(/^removed the card f2/u)
+    // One line of a card of several goes alone; the last one takes the card along.
+    const card = CANVAS.block.list().find((block): block is Frame => block.type === 'frame' && block.kids.length > 1)!
+    const fewer = run('block.remove', { block: card.kids[0]! })
+    expect((fewer.doc.block.get(card.id) as Frame).kids).toEqual(card.kids.slice(1))
+    let left = CANVAS
+    for (const kid of card.kids) left = run('block.remove', { block: kid }, left).doc
+    expect(left.block.get(card.id)).toBeUndefined()
+  })
+
+  it('a box of text on a flowchart too, while a page keeps its column', () => {
+    const page = BOARD.pages[0]!
+    const doc = apply(BOARD, [
+      { op: 'add', block: { id: 'box', r: 0, type: 'frame', page, x: 90_000, y: 0, w: 6000, h: 2000, kids: [] } },
+      { op: 'add', block: { id: 'said', r: 0, type: 'text', parent: 'box', role: 'p', indent: 0, md: 'A box of words' } },
+    ]).doc
+    expect(run('block.remove', { block: 'box' }, doc)).toMatchObject({ said: 'removed the text box box “A box of words”' })
+    const plain = createDoc()
+    expect(refusal('block.remove', { block: plain.block.ids()[0]! }, plain)).toMatch(/text frame with/u)
+  })
+})

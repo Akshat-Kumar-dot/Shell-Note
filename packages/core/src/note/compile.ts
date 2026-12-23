@@ -8,7 +8,7 @@ import { joinAcross } from '../board/bridge.js'
 import type { Flow } from '../board/mermaid.js'
 import { newId } from '../ids.js'
 import { parseInline, plainText } from '../markdown/inline.js'
-import { isLong, sized, type AnyColor, type Block, type BlockType, type Doc, type NodeShape, type Role } from '../schema/doc.js'
+import { isEndless, isLong, sized, type AnyColor, type Block, type BlockType, type Doc, type NodeShape, type Role } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { MARGIN } from '../units.js'
 import { drawnSize } from '../pages/drawn.js'
@@ -725,7 +725,13 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
       const found = referTo(doc, input.block, context)
       if (!found.ok) throw new Error(found.why)
       const block = doc.block.get(found.id)!
-      if (block.type === 'frame') throw new Error(`${found.id} is a text frame with ${block.kids.length} blocks in it: remove its blocks one by one (a frame goes with a later step).`)
+      // On a board a card, or a box of text, goes whole, the arrows to it with it; and so it does with the last thing in it.
+      const box = block.type === 'frame' ? block : 'parent' in block ? (doc.block.get(block.parent) as Extract<Block, { type: 'frame' }>) : undefined
+      if (box && isEndless(doc.page[box.page]!) && (box === block || box.kids.length === 1)) {
+        const first = box.kids.map((kid) => doc.block.get(kid)).find((kid) => kid?.type === 'text' && kid.md.trim() !== '')
+        return { ops: [{ op: 'remove', id: box.id }], made: [], said: `removed the ${doc.canvas ? 'card' : 'text box'} ${box.id}${first?.type === 'text' ? ` ${shown(first.md)}` : ''}` }
+      }
+      if (block.type === 'frame') throw new Error(`${found.id} is a text frame with ${block.kids.length} blocks in it: remove its blocks one by one.`)
       // A step of a board that led one way: the steps that led into it lead on to where it led.
       const joins = joinAcross(doc, [found.id])
       const across = joins.joined.map(({ from, to }) => `; linked ${from} → ${to} across it`).join('')
