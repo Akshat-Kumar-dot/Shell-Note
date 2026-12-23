@@ -2,18 +2,19 @@
 // get_guide). The lists come from core itself, so a new kind of block, a new
 // operation or a new value shows here the day core has it, and the tools'
 // own descriptions never need to change.
-import { ALIGNS, BLOCK_SHAPES, BOARD_KINDS, BOARD_OPS, BRACKETS, Color, DIAGRAM_KINDS, FONTS, INTO, KINDS, MARK_FIELDS, MAX_CHART_NODES, MAX_EDIT_CONTENT, MAX_EDIT_OPS, MAX_LINKS, NodeShape, OP_SETS, Role, RULEBOOK, SIZES } from '@shellnote/core'
+import { ALIGNS, BLOCK_SHAPES, BOARD_KINDS, BOARD_OPS, BRACKETS, CANVAS_KINDS, Color, DIAGRAM_KINDS, FONTS, INTO, KINDS, MARK_FIELDS, MAX_CHART_NODES, MAX_EDIT_CONTENT, MAX_EDIT_OPS, MAX_LINKS, NodeShape, OP_SETS, Role, RULEBOOK, SIZES } from '@shellnote/core'
 
 /**
  * The contract's version: it goes up when a tool, a field or a topic is added. Nothing is ever taken away. 2, 19
- * November 2026: the topic "board", for a board's flowchart.
+ * November 2026: the topic "board", for a board's flowchart. 3, 23 December 2026: the topic "canvas", for a canvas of
+ * cards.
  */
-export const CONTRACT = 2
+export const CONTRACT = 3
 
 /** The most blocks one read_blocks takes. */
 export const MAX_READ_BLOCKS = 50
 
-export const TOPICS = ['index', 'operations', 'text', 'math', 'diagram', 'table', 'board'] as const
+export const TOPICS = ['index', 'operations', 'text', 'math', 'diagram', 'table', 'board', 'canvas'] as const
 export type Topic = (typeof TOPICS)[number]
 
 const list = (items: readonly string[]): string => items.join(', ')
@@ -31,6 +32,8 @@ A column of text may run on through several pages. read_outline says so where it
 
 A note may be a board instead: one endless page holding a flowchart, its steps (blocks of kind node) each with the steps it points to. read_outline names its page "board". get_guide("board") shows how to read and change one.
 
+A board may be a canvas: cards on an endless page (words, pictures, notes and files), some joined by arrows, some in groups. Its outline names blocks "card" and "group". get_guide("canvas") shows how to read and change one.
+
 A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box may belong to words: read_outline lists it under the block it belongs to, and says how it lies there: over "Thursday", beside the line of "Meet", below it. It goes where those words go, whatever you change, so you never place it. When you delete that block, it stays, by the nearest words left.
 
 How to work:
@@ -39,8 +42,8 @@ How to work:
 3. read_blocks gives the whole content of the blocks you need.
 4. edit_note changes blocks by id, with the rev you read. A person may be writing in the note at the same time: if a block you name changed since you read it, the edit is refused as "stale" and nothing changes. Read again, then redo it.
 
-Kinds of block: ${list(Object.keys(BLOCK_SHAPES))}. You can add: ${list(KINDS)}; on a board, also ${list(BOARD_KINDS)}.
-Operations: ${list(OPERATIONS)}; on a board, also ${list(BOARD_OPS)}. get_guide("operations") shows each, get_guide("board") a board's.
+Kinds of block: ${list(Object.keys(BLOCK_SHAPES))}. You can add: ${list(KINDS)}; on a board, also ${list(BOARD_KINDS)}; on a canvas, also ${list(CANVAS_KINDS)}.
+Operations: ${list(OPERATIONS)}; on a board, also ${list(BOARD_OPS)}. get_guide("operations") shows each, get_guide("board") a board's, get_guide("canvas") a canvas's.
 How to write content: get_guide("text"), "math", "diagram", "table".
 Limits: ${MAX_EDIT_OPS} operations in one edit, ${MAX_EDIT_CONTENT} characters in one content, ${MAX_READ_BLOCKS} blocks in one read.
 
@@ -116,6 +119,42 @@ Not for a step: move (a step stands where its links lead: link it differently), 
 At most ${MAX_LINKS} links leave one step, and a flowchart is read into at most ${MAX_CHART_NODES} steps.`
 }
 
+function canvas(): string {
+  return `A canvas is a board of cards: one endless page, its cards lying where the person put them, some joined by arrows, some in groups. A card holds words, a list, a table; or it is a picture, a formula, a diagram, a note of the library or a file. read_outline names the page "board" and gives one line for each card: its id, what it is, its first words, then → and the cards its arrows lead to, each arrow's words after it. The blocks of a card's words stand under it. A group is a named rectangle: it holds the cards that lie in it. read_blocks with a card's id gives all its words as Markdown.
+  f1 card → i1 looks like
+    t1 h2 Pack
+  g1 group "Before we go"
+ShellNote places every card and draws every arrow: you never give a position or a size.
+
+insert a card: "content" is all its words, written as Markdown (headings, paragraphs, lists, to-dos, a table). After a card, the new one is joined to it by an arrow; before a card, its arrow leads to that one. Several cards at once: a line of three dashes between one card and the next, and each is joined to that card.
+  {"op":"insert","at":"after","ref":"f2","kind":"card","content":"## Money\\n\\n- cards\\n- some cash"}
+  On its own, where the canvas has room: "at":"here" with no "ref".
+  {"op":"insert","at":"here","kind":"card","content":"Tickets\\n---\\nInsurance"}
+
+insert a whole map of cards and arrows, written as a Mermaid flowchart: ShellNote reads it and lays the cards out. Its shapes and groups are not kept.
+  {"op":"insert","at":"here","kind":"flowchart","content":"flowchart LR\\n  A[Trip] --> B[Tokyo]\\n  A -->|then| C[Kyoto]"}
+
+link: an arrow from one card or group to another.
+  {"op":"link","from":"f2","to":"i1","label":"by train"}
+  Sent again for the same two, it changes that arrow and keeps what you leave out. "on":false takes it away. "line" (dotted, thick), "head":"none" and "path":"straight" change how it is drawn; an arrow is a curve when "path" is left out.
+
+rewrite: all the words of a card, as Markdown (its pictures stay), or a group's name.
+  {"op":"rewrite","id":"f2","content":"Leave at **six**"}
+  {"op":"rewrite","id":"g1","content":"Before the trip"}
+
+style: the colour of a card or a group; size, font and align are for all a card's words.
+  {"op":"style","ids":["f2","g1"],"set":[{"color":"green"}]}
+
+insert into a card: a block at its end, "at":"here" with the card's id as "ref"; or after or before a block in it.
+  {"op":"insert","at":"here","ref":"f1","kind":"text","role":"todo","content":"Socks"}
+
+delete: cards; their arrows, and handwriting written on them, go too. Deleting a group leaves the cards it holds.
+  {"op":"delete","ids":["e1"]}
+
+You cannot move a card, change its size, or put a note or a file on a canvas.
+At most ${MAX_LINKS} arrows leave one card, and a map is read into at most ${MAX_CHART_NODES} cards.`
+}
+
 /** A topic guide of the rulebook, without the lines meant for a model answering inside the app. */
 function written(kind: 'text' | 'math' | 'diagram' | 'table'): string {
   const guide = RULEBOOK.topics[kind]
@@ -135,6 +174,8 @@ export function guide(topic: Topic): string {
       return operations()
     case 'board':
       return board()
+    case 'canvas':
+      return canvas()
     default:
       return written(topic)
   }

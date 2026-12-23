@@ -291,7 +291,7 @@ describe('a canvas in words', () => {
         'm1 math 2 \\times 48 = 96',
       ].join('\n'),
     )
-    expect(readBlocks(CANVAS, ['g1', 'f1', 'e2'])).toBe('g1 group "Before we go" color=green → f2\n\nf1 card color=red holding t1, t2 → i1 looks like, e1\n\ne2 file "tickets.pdf" color=orange → f2')
+    expect(readBlocks(CANVAS, ['g1', 'f1', 'e2'])).toBe('g1 group "Before we go" color=green → f2\n\nf1 card color=red holding t1, t2 → i1 looks like, e1\n## Pack\n\n- [x] Passport and *tickets*\n\ne2 file "tickets.pdf" color=orange → f2')
   })
 })
 

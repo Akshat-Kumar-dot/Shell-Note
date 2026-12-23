@@ -91,7 +91,7 @@ const editNote = define({
   name: 'edit_note',
   title: 'Edit a note',
   description:
-    'Change blocks of a note by id: style, mark, rewrite, insert, delete, move, convert; on a board, link steps too. Give the rev your last read of the note gave: a block changed since then is refused as "stale", and nothing changes. All operations apply together or none does; only the blocks named change. get_guide("operations") shows each operation, get_guide("board") a board\'s.',
+    'Change blocks of a note by id: style, mark, rewrite, insert, delete, move, convert; on a board, link steps or cards too. Give the rev your last read of the note gave: a block changed since then is refused as "stale", and nothing changes. All operations apply together or none does; only the blocks named change. get_guide("operations") shows each operation, get_guide("board") a board\'s, get_guide("canvas") a canvas\'s.',
   input: {
     note: NoteId,
     rev: z.int().min(0).describe('The rev that read_outline or read_blocks gave.'),
@@ -134,8 +134,9 @@ const editNote = define({
     const now = edited.result.doc
     const added = kept.changed.filter((id) => now.block.get(id) !== undefined && was.block.get(id) === undefined)
     const removed = was.block.ids().filter((id) => now.block.get(id) === undefined)
-    // Frames change as their blocks come and go: what an assistant named, and made, is what it is told.
-    const changed = kept.changed.filter((id) => was.block.get(id) !== undefined && now.block.get(id) !== undefined && now.block.get(id)!.type !== 'frame')
+    // Frames change as their blocks come and go: what an assistant named, and made, is what it is told. A canvas's card
+    // is one it names itself.
+    const changed = kept.changed.filter((id) => was.block.get(id) !== undefined && now.block.get(id) !== undefined && (now.canvas === true || now.block.get(id)!.type !== 'frame'))
     const lines = [
       `rev ${kept.doc.rev}`,
       ...(changed.length > 0 ? [`changed: ${changed.join(', ')}`] : []),
@@ -205,7 +206,7 @@ async function logged(context: Context, note: string, started: number, why: stri
 const getGuide = define({
   name: 'get_guide',
   title: 'Read the guide',
-  description: 'How to work with ShellNote notes. "index" first: what a note is, what you can do, the limits. "operations": each edit operation with an example. "text", "math", "diagram", "table": how to write each kind of content. "board": a board\'s flowchart, its steps and links.',
+  description: 'How to work with ShellNote notes. "index" first: what a note is, what you can do, the limits. "operations": each edit operation with an example. "text", "math", "diagram", "table": how to write each kind of content. "board": a board\'s flowchart, its steps and links. "canvas": a canvas, its cards, arrows and groups.',
   input: {
     topic: z.enum(TOPICS).describe('Which part of the guide.'),
   },

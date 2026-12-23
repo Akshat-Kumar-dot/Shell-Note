@@ -2,7 +2,7 @@
 // folder, with the app as another device on it.
 import { apply, BLOCK_SHAPES, blockPrint, BRACKETS, INTO, KINDS, NodeShape, OP_SETS, outline, type Doc, type Frame, type TextBlock } from '@shellnote/core'
 import { describe, expect, it } from 'vitest'
-import { BOARD, MIXED, PHYSICS } from '../../../packages/core/test/fixtures/index.js'
+import { BOARD, CANVAS, MIXED, PHYSICS } from '../../../packages/core/test/fixtures/index.js'
 import { Clock, device, edit, type Device } from '../../../packages/library/test/devices.js'
 import { FolderHost } from '../src/folderHost.js'
 import { guide, TOPICS } from '../src/guide.js'
@@ -392,5 +392,54 @@ describe('a board', () => {
     }
     // Every shape a step may have is named, with its brackets.
     for (const shape of NodeShape.options) expect(guide('board')).toContain(`${shape} ${BRACKETS[shape][0]}`)
+  })
+})
+
+describe('a canvas', () => {
+  /** A library with a canvas in it, and the canvas's id. */
+  async function onCanvas(): Promise<Desk & { canvas: string }> {
+    const at = await desk(CANVAS)
+    const listed = await at.call('list_notes')
+    const canvas = (listed.data as { notes: { id: string; title: string }[] }).notes.find((one) => one.title === CANVAS.title)!.id
+    return { ...at, canvas }
+  }
+
+  it('is read as cards and groups, each with where its arrows lead; a card in full as Markdown, ready to send back', async () => {
+    const { call, canvas } = await onCanvas()
+    const outlined = (await call('read_outline', { note: canvas })).text
+    expect(outlined).toMatch(/^f1 card → i1 looks like, e1$/mu)
+    expect(outlined).toMatch(/^g1 group "Before we go"/mu)
+    const read = await call('read_blocks', { note: canvas, ids: ['f1'] })
+    expect(read.text).toMatch(/^rev \d+\n\nf1 card color=red holding t1, t2 → i1 looks like, e1\n## Pack\n\n- \[x\] Passport and \*tickets\*$/u)
+  })
+
+  it('takes a card, an arrow and a map in one edit, and the app has all of it', async () => {
+    const { call, canvas, inApp } = await onCanvas()
+    const done = await call('edit_note', {
+      note: canvas,
+      rev: CANVAS.rev,
+      ops: [
+        { op: 'insert', at: 'after', ref: 'f2', kind: 'card', content: '## By train\n\n- seats' },
+        { op: 'link', from: 'f2', to: 'm1', label: 'costs' },
+        { op: 'insert', at: 'here', kind: 'flowchart', content: 'flowchart LR\n  A[Idea] --> B[Draft]' },
+      ],
+    })
+    expect(done.error, done.text).toBeUndefined()
+    expect(done.text).toMatch(/^changed: .*f2/mu)
+    expect(done.text.match(/^added: \S+ card/gmu)).toHaveLength(3)
+    const doc = await inApp(canvas)
+    expect(outline(doc)).toMatch(/^f2 card → \S+, m1 costs$/mu)
+    expect(refused(await call('edit_note', { note: canvas, rev: CANVAS.rev, ops: [{ op: 'style', ids: ['f2'], set: [{ color: 'red' }] }] }))).toMatchObject({ error: 'stale' })
+  })
+
+  it('has a guide whose own examples are edits the server takes on a canvas', async () => {
+    const lines = guide('canvas').split('\n').filter((line) => line.trim().startsWith('{"op"'))
+    expect(lines.length).toBeGreaterThanOrEqual(9)
+    for (const line of lines) {
+      const { call, canvas } = await onCanvas()
+      const answer = await call('edit_note', { note: canvas, rev: CANVAS.rev, ops: [JSON.parse(line.trim()) as unknown] })
+      expect(answer.error, `${line}\n${answer.text}`).toBeUndefined()
+      expect(answer.text, line).toMatch(/^rev \d+\n(changed|added|removed)/u)
+    }
   })
 })

@@ -3,8 +3,9 @@
 // content is in the form an edit writes it in, so what is read can be sent
 // back: a text block's inline Markdown, a formula's LaTeX, a diagram's
 // Mermaid, a table as a pipe table, a picture's description, and what
-// handwriting says once it has been read. Never the strokes of handwriting,
-// nor a picture's bytes.
+// handwriting says once it has been read, a canvas's card as Markdown. Never the
+// strokes of handwriting, nor a picture's bytes.
+import { cardMarkdown } from './board/cardText.js'
 import { pipeTable } from './markdown/table.js'
 import { waysOut } from './board/lines.js'
 import { pagesSpan } from './pages/run.js'
@@ -89,7 +90,7 @@ export function readBlocks(doc: Doc, ids: readonly Id[]): string {
       // Only a block the note holds itself: "constructor" names nothing here.
       const block = doc.block.has(id) ? doc.block.get(id) : undefined
       if (!block) throw new ValidationError('unknown_id', `There is no block ${JSON.stringify(String(id).slice(0, 80))} in this note. Use a block id that the outline of this note gives.`, { got: id })
-      const content = blockContent(block)
+      const content = doc.canvas && block.type === 'frame' ? cardMarkdown(doc, block) : blockContent(block)
       const tied = tieSaid(block, true)
       const span = block.type === 'frame' ? pagesSpan(doc, block) : undefined
       const first = `${block.id} ${about(block, doc.canvas)}${span ? `, on pages ${span[0]} to ${span[1]}` : ''}${tied === undefined ? '' : `, ${tied}`}`
