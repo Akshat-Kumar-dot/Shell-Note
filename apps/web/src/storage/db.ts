@@ -5,12 +5,14 @@
 // `previews` (each note's thumbnail), `folders`, and `meta` (what has been
 // done once, such as moving the version 1 note into the library). The `note`
 // store is kept: the move copies from it and never deletes it. Version 3 adds
-// `logs`: each note's AI edit log, kept beside the note and never in its file.
+// `logs`: each note's AI edit log, kept beside the note and never in its file. Version 4 adds `words`: each note's words
+// for the search. Version 5 adds `blocks`: the blocks of a note of more than a thousand, in lists of some 64
+// (library/noteRecord.ts), so that a change to it is kept by writing only what it touched.
 import { inDesktopApp, tabWord } from '@shellnote/editor/host'
 
 const NAME = 'shellnote'
-const VERSION = 4
-const STORES = ['note', 'assets', 'notes', 'docs', 'previews', 'folders', 'meta', 'logs', 'words'] as const
+const VERSION = 5
+const STORES = ['note', 'assets', 'notes', 'docs', 'previews', 'folders', 'meta', 'logs', 'words', 'blocks'] as const
 export type StoreName = (typeof STORES)[number]
 
 const opened = new Map<string, Promise<IDBDatabase | undefined>>()
@@ -69,6 +71,12 @@ export function result<T>(request: IDBRequest<T>): Promise<T> {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error ?? new Error(`${keeper()} could not read what it keeps.`))
   })
+}
+
+/** What several stores hold at one moment: read in one transaction, so that no other tab's write comes in between. */
+export async function look<T>(stores: readonly StoreName[], work: (pick: (store: StoreName) => IDBObjectStore) => Promise<T>): Promise<T> {
+  const transaction = (await database())!.transaction(stores)
+  return work((store) => transaction.objectStore(store))
 }
 
 /**

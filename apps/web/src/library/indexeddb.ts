@@ -2,32 +2,21 @@
 // action is one transaction over the stores it touches, so it happens whole
 // or not at all, and an error leaves everything as it was. Pictures' bytes are
 // shared by all notes, by hash, and go only when no note uses them any more.
-import { apply, createDoc, forWriting, newId, parseDoc, PenProfile, startAs, type Doc, type Layout, type StartKind } from '@shellnote/core'
+import { apply, createDoc, newId, parseDoc, PenProfile, startAs, type Doc, type Layout, type StartKind } from '@shellnote/core'
 import { loadWorkingCopy, type FileState } from '../storage/cache.js'
-import { get, keys, result, transact, type StoreName } from '../storage/db.js'
+import { get, keys, look, result, transact, type StoreName } from '../storage/db.js'
 import { migrateOldNote, type MigrationIO, type MigrationResult } from './migrate.js'
+import { NoteRecords, noteStores, type DocRecord } from './noteRecord.js'
 import { holdsWords, noteWords, type FolderEntry, type ItemRef, type Library, type LibraryStore, type NoteEntry, type OpenedNote, type SavingNote } from '@shellnote/library'
 import { canMove, contents, deletedItems, entryFor, expired, inside, isOpenFolder, onlyUsedBy, uniqueName } from '@shellnote/library/tree'
 
-/** A note as kept in `docs`: the document, and the file it belongs to. */
-interface DocRecord {
-  doc: unknown
-  file?: FileState
-}
+/** How a note is kept, whole or, a big one, with its blocks apart (noteRecord.ts). */
+const records = new NoteRecords()
 
 /** The mark in `meta` that the version 1 note was moved into the library. */
 const MOVED = 'moved-version-1-note'
 /** The person's pen profile, in `meta`. */
 const PEN_PROFILE = 'pen-profile'
-
-/** Only a real file handle can be kept; the browser asks again before writing to it after a reload. */
-function keptFile(file: FileState): FileState {
-  const real = typeof FileSystemFileHandle !== 'undefined' && file.handle instanceof FileSystemFileHandle
-  return { name: file.name, rev: file.rev, savedAt: file.savedAt, ...(real ? { handle: file.handle } : {}) }
-}
-
-// The note at the lowest version that holds it (forWriting): a note with no area stays version 6.
-const record = (doc: Doc, file: FileState | undefined): DocRecord => ({ doc: forWriting(doc), ...(file ? { file: keptFile(file) } : {}) })
 
 /** Every entry, read in the same transaction as the change that follows. */
 async function read(store: (name: StoreName) => IDBObjectStore): Promise<Library> {
@@ -50,6 +39,7 @@ function removeForGood(store: (name: StoreName) => IDBObjectStore, library: Libr
   for (const id of notes) {
     store('notes').delete(id)
     store('docs').delete(id)
+    records.remove(noteStores(store), id)
     store('previews').delete(id)
     store('logs').delete(id)
     store('words').delete(id)
@@ -82,7 +72,10 @@ function undeleted<T extends { deleted?: number }>(entry: T): T {
   return copy
 }
 
-const ALL: readonly StoreName[] = ['notes', 'docs', 'previews', 'folders', 'assets', 'logs', 'words']
+const ALL: readonly StoreName[] = ['notes', 'docs', 'blocks', 'previews', 'folders', 'assets', 'logs', 'words']
+
+/** A note as it is kept, whole; undefined when it is not there. */
+const readRecord = (id: string): Promise<DocRecord | undefined> => look(['docs', 'blocks'], (store) => records.read(noteStores(store), id))
 
 /** A folder's cover picture is kept with the notes' thumbnails, under its own key. */
 const coverKey = (folder: string): string => `folder:${folder}`
@@ -93,13 +86,13 @@ export class BrowserLibrary implements LibraryStore {
   }
 
   async read(id: string): Promise<Doc> {
-    const kept = await get<DocRecord>('docs', id)
+    const kept = await readRecord(id)
     if (!kept) throw new Error('This note is not in the library any more.')
     return parseDoc(kept.doc)
   }
 
   async open(id: string): Promise<OpenedNote> {
-    const kept = await get<DocRecord>('docs', id)
+    const kept = await readRecord(id)
     const entry = await get<NoteEntry>('notes', id)
     if (!kept || !entry) throw new Error('This note is not in the library any more.')
     const doc = parseDoc(kept.doc)
@@ -113,7 +106,7 @@ export class BrowserLibrary implements LibraryStore {
 
   async save({ doc, blob, file }: SavingNote): Promise<NoteEntry> {
     const now = Date.now()
-    return transact(['notes', 'docs', 'assets', 'words'], async (store) => {
+    return transact(['notes', 'docs', 'blocks', 'assets', 'words'], async (store) => {
       const before = (await result(store('notes').get(doc.id))) as NoteEntry | undefined
       const entry = entryFor(doc, file, now, before)
       store('words').put(noteWords(doc), doc.id)
@@ -122,7 +115,7 @@ export class BrowserLibrary implements LibraryStore {
         const bytes = blob(hash)
         if (bytes) store('assets').put(bytes, hash)
       }
-      store('docs').put(record(doc, file), doc.id)
+      await records.write(noteStores(store), doc, file)
       store('notes').put(entry, doc.id)
       // Pictures this note no longer shows go, unless another note uses them.
       const dropped = (before?.assets ?? []).filter((hash) => !entry.assets.includes(hash))
@@ -136,7 +129,7 @@ export class BrowserLibrary implements LibraryStore {
 
   async newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: StartKind, layout?: Layout): Promise<NoteEntry> {
     const now = Date.now()
-    return transact(['notes', 'docs', 'assets', 'folders', 'words'], async (store) => {
+    return transact(['notes', 'docs', 'blocks', 'assets', 'folders', 'words'], async (store) => {
       const library = await read(store)
       const where = isOpenFolder(library, folder) ? folder : null
       const blank = (): Doc => createDoc({ title: uniqueName('Untitled', contents(library, where).notes.map((n) => n.title)) })
@@ -144,7 +137,7 @@ export class BrowserLibrary implements LibraryStore {
       const entry = entryFor(doc, from?.file, now, undefined, where)
       store('words').put(noteWords(doc), doc.id)
       for (const [hash, bytes] of from?.assets ?? []) store('assets').put(bytes, hash)
-      store('docs').put(record(doc, from?.file), doc.id)
+      await records.write(noteStores(store), doc, from?.file)
       store('notes').put(entry, doc.id)
       return entry
     })
@@ -180,14 +173,14 @@ export class BrowserLibrary implements LibraryStore {
       return
     }
     // A note's title is part of the note, so it changes through core's apply, like any edit.
-    await transact(['notes', 'docs'], async (store) => {
-      const kept = (await result(store('docs').get(item.id))) as DocRecord | undefined
+    await transact(['notes', 'docs', 'blocks'], async (store) => {
+      const kept = await records.read(noteStores(store), item.id)
       const entry = (await result(store('notes').get(item.id))) as NoteEntry | undefined
       if (!kept || !entry) throw new Error('That note is not in the library any more.')
       const doc = parseDoc(kept.doc)
       if (doc.title === wanted) return
       const next = apply(doc, [{ op: 'update', id: doc.id, set: { title: wanted } }]).doc
-      store('docs').put(record(next, kept.file), item.id)
+      await records.write(noteStores(store), next, kept.file)
       store('notes').put(entryFor(next, kept.file, now, entry), item.id)
     })
   }
@@ -277,7 +270,7 @@ export class BrowserLibrary implements LibraryStore {
       let words = await get<string>('words', entry.id)
       if (words === undefined) {
         // A note kept before the words were: read once, and kept for the next search.
-        const kept = await get<DocRecord>('docs', entry.id)
+        const kept = await readRecord(entry.id)
         let doc: Doc | undefined
         try {
           doc = kept ? parseDoc(kept.doc) : undefined
@@ -338,13 +331,13 @@ export class BrowserLibrary implements LibraryStore {
         return kept && { doc: kept.doc, assets: kept.assets, ...(kept.file ? { file: kept.file } : {}) }
       },
       write: (note, entry) =>
-        transact(['notes', 'docs', 'assets'], async (store) => {
+        transact(['notes', 'docs', 'blocks', 'assets'], async (store) => {
           for (const [hash, bytes] of note.assets) store('assets').put(bytes, hash)
-          store('docs').put(record(note.doc, note.file), note.doc.id)
+          await records.write(noteStores(store), note.doc, note.file)
           store('notes').put(entry, note.doc.id)
         }),
       readBack: async (id) => {
-        const kept = await get<DocRecord>('docs', id)
+        const kept = await readRecord(id)
         return { doc: kept?.doc, entry: await get<NoteEntry>('notes', id), assets: new Set(await keys('assets')) }
       },
       markDone: (done) =>

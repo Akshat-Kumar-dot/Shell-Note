@@ -4,6 +4,7 @@
 // a test, so one test stands in for them the way Chrome's picker behaves, and
 // another uses the download and file input that other browsers get.
 import { readFile } from 'node:fs/promises'
+import { Blocks, createDoc, pack, type Block } from '@shellnote/core'
 import { expect, test, type Page } from './fixtures.js'
 import { noteMenu, paper, toLibrary } from './shell.js'
 
@@ -180,4 +181,93 @@ test('a file that is not a note is refused with a hint, and the note stays', asy
   await page.keyboard.press('Control+o')
   expect(await message).toMatch(/could not be opened.*not a notes file/i)
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled')
+})
+
+/** What the browser keeps of a note's blocks apart from it: the keys, in order; and its record, whether it is whole. */
+const inStorage = (page: Page, id: string): Promise<{ apart: string[]; whole: boolean | undefined }> =>
+  page.evaluate(
+    (id) =>
+      new Promise((resolve) => {
+        const request = indexedDB.open('shellnote')
+        request.onsuccess = () => {
+          const look = request.result.transaction(['docs', 'blocks'])
+          const [record, keys] = [look.objectStore('docs').get(id), look.objectStore('blocks').getAllKeys()]
+          look.oncomplete = () => {
+            request.result.close()
+            const kept = record.result as { doc: { block: object } } | undefined
+            resolve({ apart: keys.result.map(String), whole: kept && Object.keys(kept.doc.block).length > 0 })
+          }
+        }
+      }),
+    id,
+  )
+
+test('a big note is kept in parts, a change to it writing only its own; one kept whole before opens as it was', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, configurable: true })
+    // What is written of a note's blocks, counted as it is put.
+    const w = window as unknown as { put: number }
+    w.put = 0
+    const put = Reflect.get(IDBObjectStore.prototype, 'put') as IDBObjectStore['put']
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (this.name === 'blocks') w.put++
+      return put.call(this, value, key)
+    }
+  })
+  const doc = createDoc({ board: true, title: 'Three thousand steps' })
+  const on = doc.pages[0]!
+  const steps = Array.from({ length: 3000 }, (_, i) => ({ id: `s${i}`, r: 1, type: 'node', page: on, x: (i % 60) * 4000, y: Math.floor(i / 60) * 3000, w: 3000, h: 1500, shape: 'box', md: `Step ${i}` }) as Block)
+  const file = Buffer.from(pack({ ...doc, rev: 1, page: { [on]: { ...doc.page[on]!, free: steps.map((step) => step.id) } }, block: Blocks.from(steps) }))
+  await page.goto('/')
+  await expect(page.locator('.home')).toBeVisible()
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Control+o')
+  await (await chooser).setFiles({ name: 'Three thousand steps.shellnote', mimeType: 'application/zip', buffer: file })
+  await expect(page.locator('.nw-step').first()).toBeAttached()
+  await kept(page)
+  const id = await page.evaluate(() => window.__shellnote!.doc.id)
+  const first = await inStorage(page, id)
+  expect(first.whole).toBe(false)
+  expect(first.apart.length).toBeGreaterThan(40)
+
+  const count = () => page.evaluate(() => window.__shellnote!.doc.block.size)
+  const puts = () => page.evaluate(() => (window as unknown as { put: number }).put)
+  /** A step chosen, and one more after it. */
+  const oneMore = async (): Promise<void> => {
+    const now = await count()
+    const box = (await page.locator('.nw-step path').nth(1500).boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.keyboard.press('Tab')
+    await expect.poll(count).toBe(now + 1)
+    await kept(page)
+  }
+  // The list with the new step, the one with the step it follows, and the mark that goes with them: not the other lists.
+  const wrote = await puts()
+  await oneMore()
+  expect((await puts()) - wrote).toBeLessThanOrEqual(3)
+  const before = await note(page)
+  await page.reload()
+  await expect(page.locator('.nw-step').first()).toBeAttached()
+  expect(await note(page)).toEqual(before)
+
+  // As a version before this one left it: one record, with nothing apart.
+  await page.evaluate(
+    ([id, doc]) =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('shellnote')
+        request.onsuccess = () => {
+          const change = request.result.transaction(['docs', 'blocks'], 'readwrite')
+          change.objectStore('docs').put({ doc }, id)
+          change.objectStore('blocks').clear()
+          change.oncomplete = () => (request.result.close(), resolve())
+        }
+      }),
+    [id, before] as const,
+  )
+  expect(await inStorage(page, id)).toEqual({ apart: [], whole: true })
+  await page.reload()
+  await expect(page.locator('.nw-step').first()).toBeAttached()
+  expect(await note(page)).toEqual(before)
+  await oneMore()
+  expect((await inStorage(page, id)).apart.length).toBeGreaterThan(40)
 })
