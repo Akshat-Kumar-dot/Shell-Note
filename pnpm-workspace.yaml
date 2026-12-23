@@ -10,6 +10,10 @@ minimumReleaseAge: 10080
 # Security fixes for packages others bring (pnpm audit, 24 October 2026): Mermaid
 # cleans its drawings with DOMPurify, and 3.4.16 and older let some markup past it.
 overrides:
+  # 23 December 2026: es-toolkit, which Mermaid brings, before 1.53.1 could run code given as an option of a template;
+  # semver, which ESLint brings, before 7.8.6 could take long over a crafted version range.
+  es-toolkit: ^1.53.1
+  semver: ^7.8.6
   # 8 December 2026: cross-spawn, which ESLint brings, before 7.1.1 could pass more than the program and its arguments
   # to the shell on Windows; DOMPurify before 3.5.0 let a template expression come back when its output is read again;
   # minimatch before 11.0.8 could take long over a long pattern, match more or less than an escaped one, and keep large
