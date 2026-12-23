@@ -36,7 +36,7 @@ commands.describe('ai', () => commands.places.ai?.line())
 commands.describe('chat', () => commands.places.chat?.line())
 commands.describe('pad', () => (commands.places.workspace ? padLine(commands.places.note?.store.doc.id) : undefined))
 
-export { Commands, type AiPlace, type AppPlace, type By, type ChatMake, type ChatPlace, type DoerOptions, type Doer, type HomePlace, type ItemRef, type LibraryAt, type Need, type NewNote, type Places, type PicturesPlace, type Ran, type WorkspacePlace } from './run.js'
+export { Commands, type AiPlace, type AppPlace, type By, type ChatMake, type ChatPlace, type DoerOptions, type Doer, type HomePlace, type ItemRef, type LibraryAt, type Need, type NewNote, type Places, type PicturesPlace, type Ran, type Start, type WorkspacePlace } from './run.js'
 export { chooseTool } from './tools.js'
 export { pagesOf } from './sheets.js'
 export { beginNoteRequest } from './content.js'

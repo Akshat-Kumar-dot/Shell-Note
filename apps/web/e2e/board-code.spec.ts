@@ -18,6 +18,7 @@ const placeOf = (one: Locator): Promise<{ left: string; top: string }> => one.ev
 async function board(page: Page, text?: string): Promise<void> {
   await page.goto('/')
   await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  await page.getByRole('dialog', { name: 'A new board' }).getByRole('button', { name: /^Flowchart/u }).click()
   await expect(page.locator('div.nw-board')).toBeVisible()
   await show(page, 'Code and chart')
   await expect(code(page)).toHaveValue('flowchart TD')

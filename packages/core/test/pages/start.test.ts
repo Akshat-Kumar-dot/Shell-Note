@@ -35,7 +35,11 @@ describe('a new note', () => {
     expect(isLong(first(mixed))).toBe(false)
     expect(startAs(doc, undefined)).toBe(doc)
     for (const layout of LAYOUTS) {
+      const canvas = startAs(doc, 'canvas', layout)
+      expect([canvas.id, canvas.title, canvas.kind, canvas.canvas]).toEqual([doc.id, doc.title, 'board', true])
+      expect(canvas.pages).toHaveLength(1)
       const board = startAs(doc, 'board', layout)
+      expect(board.canvas).toBeUndefined()
       expect(board).toMatchObject({ id: doc.id, kind: 'board' })
       expect(isEndless(first(board))).toBe(true)
     }

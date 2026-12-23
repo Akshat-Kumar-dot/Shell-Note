@@ -4,7 +4,7 @@
 // by date, and Recently deleted, which keeps items 30 days. Every change goes through the storage
 // interface (store.ts), and other tabs hear of it. Its buttons, menus and keys call the app's commands (app control,
 // step 3b; ../commands.ts), which reach this screen's own code, so the agent does what they do.
-import type { Layout, NoteKind } from '@shellnote/core'
+import type { Layout, NoteKind, StartKind } from '@shellnote/core'
 import { BarMenu, commands, inDesktopApp, MenuItem, tabWord, type By, type HomePlace, type LibraryAt, type NewNote } from '@shellnote/editor'
 import { ArrowUpDown, ChevronDown, ChevronRight, Clock, FileText, Folder, FolderInput, FolderOpen, FolderPlus, House, ImageOff, ImagePlus, Info, Layers, LayoutGrid, NotebookPen, PenLine, Plus, RotateCcw, Rows3, Search, SquarePen, Trash2, TriangleAlert, Workflow, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
@@ -416,7 +416,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
     if (busy) throw new Error(busy)
   }
 
-  const newNote = async (into: string | null, kind?: NoteKind, layout?: Layout): Promise<NewNote> => {
+  const newNote = async (into: string | null, kind?: StartKind, layout?: Layout): Promise<NewNote> => {
     try {
       const entry = await store.newNote(into, undefined, kind, layout)
       tabs.libraryChanged()

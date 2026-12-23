@@ -27,14 +27,18 @@ function names(page: Page): Promise<string[]> {
   return page.locator('.card .card-name').allInnerTexts()
 }
 
+/** Which board a new one is, answered: a flowchart. */
+const flowchart = (page: Page): Promise<void> => page.getByRole('dialog', { name: 'A new board' }).getByRole('button', { name: /^Flowchart/u }).click()
+
 /**
  * A new item from the library's New menu: a note of a kind, its paper the one marked for it (Mixed: pages, as a new
- * note always had), or a folder.
+ * note always had), a flowchart board, or a folder.
  */
 async function newFrom(page: Page, item: 'Mixed' | 'Text note' | 'Sketch' | 'Board' | 'Folder'): Promise<void> {
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('menuitem', { name: new RegExp(`^${item}`, 'u') }).click()
-  if (item !== 'Board' && item !== 'Folder') await paper(page)
+  if (item === 'Board') await flowchart(page)
+  else if (item !== 'Folder') await paper(page)
 }
 
 /** Settings, a tab of its own, opened from the rail at one of its sections. */
@@ -305,6 +309,7 @@ test('a board is started from an empty library, from New and from Home; its card
   // From the empty library's starts: a board, its endless page and its row; named, and a flowchart drawn on it from the
   // terminal.
   await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  await flowchart(page)
   await expect(page.locator('div.nw-board')).toBeVisible()
   await expect(page.getByRole('toolbar', { name: 'Board' })).toBeVisible()
   const title = page.getByRole('textbox', { name: 'Title' })
@@ -353,6 +358,7 @@ test('a board is started from an empty library, from New and from Home; its card
   const look = page.getByRole('group', { name: 'Show as' })
   await look.getByRole('button', { name: 'Home', exact: true }).click()
   await page.getByRole('group', { name: 'Start a note' }).getByRole('button', { name: /^Board/u }).click()
+  await flowchart(page)
   await expect(page.locator('div.nw-board')).toBeVisible()
   await title.fill('Ideas')
   await title.press('Enter')

@@ -93,7 +93,7 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
   // ----- notes -----
   {
     name: 'note.new',
-    does: "Make a new, empty note and open it, with its name when one is given; type= starts it as a text note (typing), a sketch (dots, the pen in hand), a mixed note or a board (one endless page for flowcharts). A person's click asks them how its paper is laid out first: A4 pages, one endless sheet that grows down, or one that grows every way. Made by the agent, a text note is one endless sheet that grows down, a sketch one that grows every way, a mixed note pages; note.endless and note.across change it",
+    does: "Make a new, empty note and open it, with its name when one is given; type= starts it as a text note (typing), a sketch (dots, the pen in hand), a mixed note, a board (one endless page for a flowchart) or a canvas (one for cards joined by arrows). A person's click asks them how its paper is laid out first: A4 pages, one endless sheet that grows down, or one that grows every way; or, for a board, a flowchart or a canvas. Made by the agent, a text note is one endless sheet that grows down, a sketch one that grows every way, a mixed note pages; note.endless and note.across change it",
     says: ['new note', 'create a note', 'make a new note', 'start a blank note', 'add a note to the folder', 'start a new {type} note'],
     input: inputs([], ['name', 'into', 'type']),
     example: { name: 'Waves', into: 'Physics' },

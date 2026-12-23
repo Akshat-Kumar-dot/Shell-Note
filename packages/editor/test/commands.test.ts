@@ -316,7 +316,7 @@ describe("the agent's call", () => {
 
   it('waits for a screen to come up and be ready, and gives up after a while, saying which', async () => {
     const own = new Commands([])
-    const app = { where: () => 'screen: the library', go: () => undefined, askPaper: () => Promise.resolve(undefined), reloads: () => false }
+    const app = { where: () => 'screen: the library', go: () => undefined, askStart: () => Promise.resolve(undefined), reloads: () => false }
     let ready = false
     const waiting = own.until('app', (part) => part.where() === 'screen: the library' && ready)
     own.provide('app', app)

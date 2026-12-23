@@ -262,6 +262,36 @@ async function walk(page: Page): Promise<void> {
   await expect(page.getByRole('toolbar', { name: 'Formatting' })).toBeVisible()
   await look(page, 'board, a text box typed in')
   await page.keyboard.press('Escape')
+  // A canvas: its own buttons, its settings and its help; the bar over a card, a group and an arrow, with their menus.
+  await terminal(page, 'note.new type=canvas name=Ideas', 'board.add\nOne\nend', 'board.add after="One"\nTwo\nend', 'board.area block="Two" words="Later"')
+  await expect(board.locator('[data-card]')).toHaveCount(2)
+  await look(page, 'canvas')
+  for (const menu of ['Canvas settings', 'What presses and keys do'] as const) {
+    await page.getByRole('toolbar', { name: 'The canvas' }).getByRole('button', { name: menu, exact: true }).click()
+    await look(page, `canvas, ${menu}`)
+    await page.keyboard.press('Escape')
+  }
+  await board.locator('[data-card]', { hasText: 'One' }).click()
+  const over = board.getByRole('toolbar', { name: 'The card' })
+  await over.getByRole('button', { name: 'Colour', exact: true }).click()
+  await look(page, 'canvas, a chosen card, its colour')
+  await page.keyboard.press('Escape')
+  await board.locator('.nw-area-name').click()
+  await look(page, 'canvas, a chosen group')
+  // Let go, so that its corners and its bar are gone; its left point still shows, over the arrow that passes there.
+  await page.keyboard.press('Escape')
+  const line = await board.locator('.nw-link-hit').evaluate((path) => {
+    const at = (path as SVGPathElement).getPointAtLength((path as SVGPathElement).getTotalLength() / 2).matrixTransform((path as SVGPathElement).getScreenCTM()!)
+    return { x: at.x, y: at.y }
+  })
+  await page.mouse.click(line.x, line.y)
+  const arrow = board.getByRole('toolbar', { name: 'The arrow' })
+  await expect(arrow).toBeVisible()
+  for (const menu of ['Colour', 'Its ends', 'Its line'] as const) {
+    await arrow.getByRole('button', { name: menu, exact: true }).click()
+    await look(page, `canvas, a chosen arrow, ${menu}`)
+    await page.keyboard.press('Escape')
+  }
   // The stroke recorder.
   await page.goto('/?record=strokes')
   await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
@@ -286,8 +316,9 @@ const PERSON: { why: string; name?: RegExp; cls?: RegExp; within?: RegExp }[] = 
   { why: "A flowchart's code is typed by the person, and copied by them: the AI draws with board.draw", name: /^(Mermaid code|ShellNote code|Copy the code)$/u },
   { why: 'Where the person looks: a mistake in the code, its message a way to its place', name: /^Go to it in the code$/u },
   { why: 'Reading: pages about ShellNote, opened in the browser', name: /^(The source code, on GitHub|The other projects ShellNote is built with.*|The fonts, and their licences|the guide to the MCP server)$/u },
+  { why: 'Where the person looks: a card of a canvas brought into view', name: /^Zoom to it$/u },
   { why: 'Where the person looks: both rows of tools at once, or the one in hand', name: /^Show both rows$/u },
-  { why: "Opens a menu, a field or a dialog, whose own controls carry the commands (the pen's colours, a bar's places, a card's actions, the name typed, the folder chosen, a step's shapes)", name: /^(New|Actions for .*|Pen settings|Video|Move the tool bar|Colour|More colours|Move to…|Rename|Paste again|Style|Font and size|Align and indent|More|Width|This note|Zoom|Sort and place|Where the video sits|Description|Kind|Page|Paper|Back to This note|Shape)$/u },
+  { why: "Opens a menu, a field or a dialog, whose own controls carry the commands (the pen's colours, a bar's places, a card's actions, the name typed, the folder chosen, a step's shapes, a canvas's switches and its help, an arrow's heads and line)", name: /^(New|Actions for .*|Pen settings|Video|Move the tool bar|Colour|More colours|Move to…|Rename|Paste again|Style|Font and size|Align and indent|More|Width|This note|Zoom|Sort and place|Where the video sits|Description|Kind|Page|Paper|Back to This note|Shape|Canvas settings|What presses and keys do|Its ends|Its line)$/u },
   { why: "The pen and the eraser: a press takes it in hand (tool.choose, from the words' row's Pen); in hand, a press opens its kinds or its ways", name: /^(Pen|Eraser)$/u, within: /Pen|Highlighter|Eraser/u },
   { why: "In Recently deleted a card's click opens its menu, whose Restore and Delete for good carry the commands", name: /^(Folder|Note): .*Deleted /u },
   { why: "The terminal is where the agent's lines run: the person opens and closes it, from the rail or with Ctrl+Shift+P", cls: /rail-terminal/u },

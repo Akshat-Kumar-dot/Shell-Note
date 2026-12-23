@@ -132,7 +132,9 @@ export const FIELDS = {
   chart: z.enum(['chart', 'both', 'code']).describe('How a flowchart shows: the chart alone, its code beside it (both), or the code alone'),
   language: z.enum(['mermaid', 'shellnote']).describe("The code a flowchart shows in: Mermaid, or ShellNote's own"),
   accent: z.enum(['graphite', 'blue', 'teal', 'green', 'amber', 'rose', 'red']).describe("The app's own colour, on its buttons and what is chosen; graphite is no colour"),
-  type: z.enum(['text', 'sketch', 'mixed', 'board']).describe('What a note is for: text (typing), sketch (the pen), mixed (both), or board (flowcharts on an endless page: made as one, never made into one)'),
+  type: z
+    .enum(['text', 'sketch', 'mixed', 'board', 'canvas'])
+    .describe('What a note is for: text (typing), sketch (the pen), mixed (both), board (a flowchart on an endless page), or canvas (cards, pictures, notes and files on an endless page, joined by arrows, as on a pin board); a board or a canvas is made as one, never made into one'),
   sheet: z.enum(['a4', 'a5', 'a6', 'letter']).describe('A page size: a4, a5, a6 or letter'),
   link: name.describe('A YouTube link, or a video id'),
   video: name.describe("One of the note's videos: its id, or its title. Left out: the first"),

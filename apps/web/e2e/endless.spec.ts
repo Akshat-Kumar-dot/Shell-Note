@@ -574,7 +574,7 @@ async function made(page: Page, kind: 'Text note' | 'Sketch' | 'Mixed', way?: Pa
   return { marked, ...sheet, shown }
 }
 
-test('a new note asks how its paper is laid out, the way usual for its kind marked; Escape makes none, and a board is not asked', async ({ page }) => {
+test('a new note asks how its paper is laid out, the way usual for its kind marked; Escape makes none, and a board is asked which it is instead', async ({ page }) => {
   await page.goto('/')
   // Enter: the way marked, a text note endless down, a sketch endless every way on dots, a mixed note A4 pages.
   expect(await made(page, 'Text note')).toMatchObject({ marked: 'A4, endless down', long: true, wide: false, shown: true })
@@ -592,7 +592,8 @@ test('a new note asks how its paper is laid out, the way usual for its kind mark
   await expect(page.getByRole('dialog', { name: /its paper$/u })).toHaveCount(0)
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Board/u }).click()
+  await expect(page.getByRole('dialog', { name: /its paper$/u })).toHaveCount(0)
+  await page.getByRole('dialog', { name: 'A new board' }).getByRole('button', { name: /^Flowchart/u }).click()
   await expect.poll(() => page.evaluate(() => window.__shellnote?.doc.kind)).toBe('board')
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Untitled 7')
-  await expect(page.getByRole('dialog', { name: /its paper$/u })).toHaveCount(0)
 })

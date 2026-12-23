@@ -8,8 +8,8 @@
 // names. For the agent, a command goes where a person would first (the open
 // note closed and kept, then the library), and waits for that screen, so its
 // next line finds it there.
-import type { Layout, NoteKind, SettingsSection } from '@shellnote/core'
-import { commands, inDesktopApp, placesReset, Shared, type AppPlace, type By, type HomePlace, type ItemRef, type LibraryAt, type Places } from '@shellnote/editor'
+import type { NoteKind, SettingsSection, StartKind } from '@shellnote/core'
+import { commands, inDesktopApp, placesReset, Shared, type AppPlace, type By, type HomePlace, type ItemRef, type LibraryAt, type Places, type Start } from '@shellnote/editor'
 import type { Library, LibraryStore } from '@shellnote/library'
 import { deletedItems, folderPath, hidden } from '@shellnote/library/tree'
 import { loadSettings, modelsNow, saveSettings, withModel } from './ai/settings.js'
@@ -186,16 +186,15 @@ export function defineAppCommands(store: LibraryStore): void {
     const all = await list()
     const folder = folderOf(all, into)
     if (by === 'agent' && places.app.reloads()) throw new Error(RELOADS)
-    const kind = type as NoteKind | undefined
-    // A person is asked how its paper is laid out (a board has the one way); the agent's note is laid out as its kind's
-    // are, which note.endless and note.across change.
-    let paper: Layout | undefined
-    if (by === 'person' && kind !== 'board') {
-      paper = await places.app.askPaper(kind)
-      if (paper === undefined) return 'no new note: none was wanted after all'
+    // A person is asked how its paper is laid out, or which board it is; the agent's note is laid out as its kind's are,
+    // which note.endless and note.across change.
+    let start: Start | undefined = { kind: type as StartKind | undefined }
+    if (by === 'person' && type !== 'canvas') {
+      start = await places.app.askStart(start.kind)
+      if (start === undefined) return 'no new note: none was wanted after all'
     }
     const from = places.workspace ?? (await libraryScreen(places, by))
-    const made = await from.newNote(folder?.id ?? null, kind, paper)
+    const made = await from.newNote(folder?.id ?? null, start.kind, start.layout)
     // Named as it is made (a model asks for "a new note called Waves" in one go): renamed once it is open.
     if (by === 'agent' || name !== undefined) await commands.until('workspace', (workspace) => workspace.entry() === made.id && workspace.ready())
     if (name !== undefined) commands.places.workspace!.rename(String(name))

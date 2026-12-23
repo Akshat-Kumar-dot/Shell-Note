@@ -10,8 +10,8 @@
 // (library/penProfile.ts). In the desktop app the library may be a folder the
 // person chose (library/chosen.ts): then what another device writes into it
 // shows on the screens as it arrives.
-import { SETTINGS_SECTIONS, type Layout, type NoteKind, type SettingsSection } from '@shellnote/core'
-import { appLook, commands } from '@shellnote/editor'
+import { SETTINGS_SECTIONS, type SettingsSection, type StartKind } from '@shellnote/core'
+import { appLook, commands, type Start } from '@shellnote/editor'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Home } from './library/Home.js'
@@ -24,7 +24,7 @@ import { SettingsScreen } from './settings/SettingsScreen.js'
 import { sampleDoc } from './samples.js'
 import { Rail } from './shell/Rail.js'
 import { CommandBox } from './shell/CommandBox.js'
-import { PaperChoice } from './shell/PaperChoice.js'
+import { BoardChoice, PaperChoice } from './shell/PaperChoice.js'
 import { SearchColumn } from './shell/SearchColumn.js'
 import { columnMode, commandBox, keepSettingsTab, lastSection, notesHash, openSearch, rememberElsewhere, rememberSection, rememberShown, shownLast, tabsPlace } from './shell/state.js'
 import { Tabs as TabRow } from './shell/Tabs.js'
@@ -102,24 +102,24 @@ export function App() {
   const [where, setWhere] = useState(route)
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState<string>()
-  // A new note's paper, asked as a person makes one (note.new): the kind asked about while the question shows, and
+  // A new note's paper, or which board it is, asked as a person makes one (note.new): the kind asked about while the question shows, and
   // where its answer goes. A question still open when another comes is answered with no note.
-  const [paperFor, setPaperFor] = useState<{ kind: NoteKind | undefined }>()
-  const paperAnswer = useRef<((layout: Layout | undefined) => void) | undefined>(undefined)
-  const askPaper = useCallback(
-    (kind: NoteKind | undefined): Promise<Layout | undefined> =>
+  const [startFor, setStartFor] = useState<{ kind: StartKind | undefined }>()
+  const startAnswer = useRef<((start: Start | undefined) => void) | undefined>(undefined)
+  const askStart = useCallback(
+    (kind: StartKind | undefined): Promise<Start | undefined> =>
       new Promise((answer) => {
-        paperAnswer.current?.(undefined)
-        paperAnswer.current = answer
-        setPaperFor({ kind })
+        startAnswer.current?.(undefined)
+        startAnswer.current = answer
+        setStartFor({ kind })
       }),
     [],
   )
-  const paperChosen = (layout: Layout | undefined): void => {
-    const answer = paperAnswer.current
-    paperAnswer.current = undefined
-    setPaperFor(undefined)
-    answer?.(layout)
+  const startChosen = (start: Start | undefined): void => {
+    const answer = startAnswer.current
+    startAnswer.current = undefined
+    setStartFor(undefined)
+    answer?.(start)
   }
   // The screen shown: the one the address names, but a note is first made ready, the screen before it staying as it is
   // until then, so that nothing is taken down only to be drawn again; a slow one, after a moment, says it is opening.
@@ -176,7 +176,7 @@ export function App() {
   }, [])
 
   // The app at the commands' disposal on every screen (app control): where it is, and the way elsewhere.
-  useEffect(() => commands.provide('app', { where: () => whereLine(route(), sample !== undefined, recording), go, askPaper, reloads: () => location.search !== '' }), [sample, recording, askPaper])
+  useEffect(() => commands.provide('app', { where: () => whereLine(route(), sample !== undefined, recording), go, askStart, reloads: () => location.search !== '' }), [sample, recording, askStart])
 
   useEffect(() => {
     let live = true
@@ -232,7 +232,7 @@ export function App() {
         <div className="shell-screen">{shown()}</div>
       </section>
       {boxOpen ? <CommandBox store={library} /> : null}
-      {paperFor ? <PaperChoice kind={paperFor.kind} onChoose={paperChosen} /> : null}
+      {startFor?.kind === 'board' ? <BoardChoice onChoose={startChosen} /> : startFor ? <PaperChoice kind={startFor.kind} onChoose={(layout) => startChosen(layout && { kind: startFor.kind, layout })} /> : null}
       <UpdateNotice />
     </div>
   )

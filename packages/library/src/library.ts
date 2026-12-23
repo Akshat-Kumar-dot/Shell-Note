@@ -20,7 +20,7 @@
 //
 // The merging knows nothing of files, and the files nothing of notes
 // (files.ts), so a drive reached another way can use both as they are.
-import { apply, become, compare, contentId, createDoc, forWriting, idFrom, includes, lineageText, merge, mergeOptions, newId, pack, parseDoc, PenProfile, sameContent, seenByBoth, settleMerged, startAs, unpack, validateDoc, ValidationError, type Doc, type Lineage, type Layout, type NoteKind, type Opened, type Seen } from '@shellnote/core'
+import { apply, become, compare, contentId, createDoc, forWriting, idFrom, includes, lineageText, merge, mergeOptions, newId, pack, parseDoc, PenProfile, sameContent, seenByBoth, settleMerged, startAs, unpack, validateDoc, ValidationError, type Doc, type Lineage, type Layout, type NoteKind, type Opened, type Seen, type StartKind } from '@shellnote/core'
 import { EXTENSION } from './names.js'
 import { holdsWords, noteSnip, noteWords } from './words.js'
 import { KEPT_DAYS, type Exchanged, type ExchangedNote, type FileState, type FolderEntry, type ItemRef, type Library, type LibraryStore, type NoteEntry, type OpenedNote, type OutsideChange, type SavingNote } from './store.js'
@@ -871,7 +871,7 @@ export class FolderLibrary implements LibraryStore {
     })
   }
 
-  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, layout?: Layout): Promise<NoteEntry> {
+  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: StartKind, layout?: Layout): Promise<NoteEntry> {
     return this.#act(async () => {
       const library = this.#library()
       const home = folder !== null && library.folders.some((f) => f.id === folder && !inBin(this.#folderPath(folder))) ? this.#folderPath(folder) : ''

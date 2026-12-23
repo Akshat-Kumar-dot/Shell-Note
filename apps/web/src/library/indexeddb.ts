@@ -2,7 +2,7 @@
 // action is one transaction over the stores it touches, so it happens whole
 // or not at all, and an error leaves everything as it was. Pictures' bytes are
 // shared by all notes, by hash, and go only when no note uses them any more.
-import { apply, createDoc, forWriting, newId, parseDoc, PenProfile, startAs, type Doc, type Layout, type NoteKind } from '@shellnote/core'
+import { apply, createDoc, forWriting, newId, parseDoc, PenProfile, startAs, type Doc, type Layout, type StartKind } from '@shellnote/core'
 import { loadWorkingCopy, type FileState } from '../storage/cache.js'
 import { get, keys, result, transact, type StoreName } from '../storage/db.js'
 import { migrateOldNote, type MigrationIO, type MigrationResult } from './migrate.js'
@@ -134,7 +134,7 @@ export class BrowserLibrary implements LibraryStore {
     })
   }
 
-  async newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, layout?: Layout): Promise<NoteEntry> {
+  async newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: StartKind, layout?: Layout): Promise<NoteEntry> {
     const now = Date.now()
     return transact(['notes', 'docs', 'assets', 'folders', 'words'], async (store) => {
       const library = await read(store)

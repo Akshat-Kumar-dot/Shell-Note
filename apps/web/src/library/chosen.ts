@@ -3,7 +3,7 @@
 // service may copy between their devices. Which one is decided once, as the
 // app starts; changing it starts the app's page again. Every screen and
 // command holds this one object, and never learns where the notes are.
-import type { Doc, Layout, NoteKind, PenProfile } from '@shellnote/core'
+import type { Doc, Layout, PenProfile, StartKind } from '@shellnote/core'
 import { inDesktopApp } from '@shellnote/editor/host'
 import type { FileState } from '../storage/cache.js'
 import { DesktopFiles, libraryFolder } from './folder/desktopFiles.js'
@@ -78,7 +78,7 @@ export class ChosenLibrary implements LibraryStore {
     return this.#store.save(note)
   }
   /** A new note: of a kind, its paper laid out as asked or as its kind's is (core's startAs), or a document given. */
-  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: NoteKind, layout?: Layout): Promise<NoteEntry> {
+  newNote(folder: string | null, from?: { doc: Doc; assets: Map<string, Blob>; file?: FileState | undefined }, kind?: StartKind, layout?: Layout): Promise<NoteEntry> {
     return this.#store.newNote(folder, from, kind, layout)
   }
   newFolder(parent: string | null): Promise<FolderEntry> {

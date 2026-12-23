@@ -6,7 +6,7 @@
 // button to edit it here instead. A sample note (?sample=…) is never kept. The AI works on what is chosen, through
 // the ✨ button or Ctrl+K; its answers and its log show in a panel beside the pages, and the log is kept beside the
 // note in the library, never in its file.
-import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind } from '@shellnote/core'
+import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind, type StartKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, Find, followCaret, MenuItem, oneSheet, openFind, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
 import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, Search, TriangleAlert } from 'lucide-react'
@@ -613,7 +613,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
   }
 
   /** A new note (note.new) in a folder, this one's for its button, and show it. */
-  const newNote = async (into: string | null, kind?: NoteKind, layout?: Layout): Promise<NewNote> => {
+  const newNote = async (into: string | null, kind?: StartKind, layout?: Layout): Promise<NewNote> => {
     await flush()
     try {
       const entry = await library.newNote(into, undefined, kind, layout)
