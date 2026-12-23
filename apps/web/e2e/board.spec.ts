@@ -815,8 +815,8 @@ test('the pen on a board: a shape held still becomes a step, a line from a step 
   const area = (await board.boundingBox())!
   const hold = (): Promise<void> => page.clock.runFor(700)
 
-  // The pen from the board's row: the pen's row in its place, with the board's Select and Hand, no Type, and a picture
-  // greyed, as in the board's row.
+  // The pen from the board's row: the pen's row in its place, with the board's Select and Hand, no Type, and Picture,
+  // as in the board's row.
   await row.getByRole('button', { name: 'Pen', exact: true }).click()
   const pens = penRow(page)
   await expect(pens).toHaveAccessibleName('Pen')
@@ -824,7 +824,7 @@ test('the pen on a board: a shape held still becomes a step, a line from a step 
   await expect(board).toHaveAttribute('data-tool', 'pen')
   await expect(pens.getByRole('button', { name: 'Move the board', exact: true })).toBeVisible()
   await expect(pens.getByRole('button', { name: 'Type', exact: true })).toHaveCount(0)
-  await expect(pens.getByRole('button', { name: 'Picture', exact: true })).toBeDisabled()
+  await expect(pens.getByRole('button', { name: 'Picture', exact: true })).toBeEnabled()
 
   // A rectangle held still: a box over it, and no ink; one undo gives back the stroke as drawn, redo the box.
   const left = area.x + 220

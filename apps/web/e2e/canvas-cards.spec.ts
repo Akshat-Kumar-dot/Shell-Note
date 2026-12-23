@@ -255,3 +255,57 @@ test('the bar and the AI button stay by what is chosen as the canvas zooms', asy
     expect(Math.min(Math.abs(ai.x - (bar.x + bar.width)), Math.abs(ai.x + ai.width - bar.x))).toBeLessThan(20)
   }).toPass({ timeout: 4000 })
 })
+
+test('a canvas prints whole on one sheet, its notes on their cards; a chosen group alone; a file by its name', async ({ page }) => {
+  const { desk, area } = await board(page, 'canvas', 'note.new type=text name="Bills"', 'text.add role=paragraph\nPay the rent\nend', 'diagram.add\nflowchart TD\nA --> B\nend')
+  await page.evaluate(() => {
+    window.print = () => void ((window as unknown as { printed: number }).printed = 1)
+  })
+  await terminal(page, 'board.note note="Bills"', 'board.add before="Bills"\n# The plan\nend', 'board.area block="The plan" words="Now"')
+  await drop(page, { x: area.x + 200, y: area.y + 600 }, { files: [PDF] })
+  await expect(desk.locator('iframe')).toHaveCount(1)
+  const sheets = page.locator('.nw-print .nw-print-page')
+  const done = async (): Promise<void> => {
+    await page.waitForFunction(() => (window as unknown as { printed?: number }).printed === 1)
+    await page.evaluate(() => {
+      delete (window as unknown as { printed?: number }).printed
+      window.dispatchEvent(new Event('afterprint'))
+    })
+    await expect(page.locator('.nw-print')).toHaveCount(0)
+  }
+  await terminal(page, 'edit.select what=none', 'note.print')
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets.locator('.nw-embed-body')).toContainText('Pay the rent')
+  // The diagram of the note shown is drawn, not its code.
+  await expect(sheets.locator('.nw-embed-body .nw-diagram svg')).toHaveCount(1)
+  await expect(sheets.locator('.nw-embed-over')).toHaveText('Bills')
+  await expect(sheets.locator('.nw-area-name')).toHaveText('Now')
+  await expect(sheets.locator('.nw-embed', { hasText: 'report.pdf' })).toBeAttached()
+  expect(await sheets.locator('iframe').count()).toBe(0)
+  await done()
+  // The group chosen by its name: what lies in it, on a sheet of its own.
+  await page.getByRole('button', { name: 'The whole canvas' }).click()
+  await desk.locator('.nw-area-name').click()
+  await terminal(page, 'note.print')
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets).toContainText('The plan')
+  await expect(sheets.locator('.nw-embed')).toHaveCount(0)
+  await done()
+})
+
+test("find lights a card's words, a group's name, an arrow's words and a note's title, and replaces all but the title", async ({ page }) => {
+  const { desk } = await board(page, 'canvas', 'note.new type=text name="The rent of March"')
+  await terminal(page, 'board.note note="The rent of March"', 'board.add before="The rent of March"\nPay the rent\nend', 'board.link from="Pay the rent" to="The rent of March" label="rent day"', 'board.area block="Pay the rent" words="Rent"')
+  await page.keyboard.press('Control+f')
+  await page.getByRole('textbox', { name: 'Find', exact: true }).fill('rent')
+  await expect(page.locator('.nw-find-count')).toHaveText(/of 4$/u)
+  const lit = (): Promise<number> => page.evaluate(() => ['nw-found', 'nw-found-now'].reduce((sum, name) => sum + (CSS.highlights.get(name)?.size ?? 0), 0))
+  await expect.poll(lit).toBe(4)
+  await page.getByRole('button', { name: 'Replace', exact: true }).first().click()
+  await page.getByRole('textbox', { name: 'Replace with' }).fill('bill')
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(page.locator('.nw-find-count')).toHaveText('3 replaced')
+  await expect(desk.locator('.nw-area-name')).toHaveText('bill')
+  await expect(desk.locator('.nw-link text')).toHaveText('bill day')
+  await expect(desk.locator('.nw-embed-over')).toHaveText('The rent of March')
+})
