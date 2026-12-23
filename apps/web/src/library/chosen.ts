@@ -7,6 +7,7 @@ import type { Doc, Layout, PenProfile, StartKind } from '@shellnote/core'
 import { inDesktopApp } from '@shellnote/editor/host'
 import type { FileState } from '../storage/cache.js'
 import { DesktopFiles, libraryFolder } from './folder/desktopFiles.js'
+import { madeInWorker } from './folder/madeInWorker.js'
 import { FolderLibrary } from '@shellnote/library'
 import { BrowserLibrary } from './indexeddb.js'
 import type { Exchanged, ExchangedNote, FolderEntry, ItemRef, Library, LibraryStore, NoteEntry, OpenedNote, OutsideChange, SavingNote } from '@shellnote/library'
@@ -37,7 +38,7 @@ const word = {
 
 /** A library in the folder chosen on this computer. */
 export function folderLibrary(): FolderLibrary {
-  return new FolderLibrary({ shared: new DesktopFiles('shared'), local: new DesktopFiles('own'), lock: oneAtATime, mark: word })
+  return new FolderLibrary({ shared: new DesktopFiles('shared'), local: new DesktopFiles('own'), lock: oneAtATime, mark: word, making: madeInWorker() })
 }
 
 export class ChosenLibrary implements LibraryStore {

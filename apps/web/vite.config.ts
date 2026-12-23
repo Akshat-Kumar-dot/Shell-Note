@@ -30,9 +30,10 @@ export function desktopPolicy(): string {
 
 /**
  * The website's policy: the app's, in the page itself. The site's host (GitHub Pages) sends no header of the site's
- * own, so the built page carries the policy in a meta tag, before anything else in it. Two things differ from the
+ * own, so the built page carries the policy in a meta tag, before anything else in it. Three things differ from the
  * app's: a meta tag cannot say who may frame the page (`frame-ancestors` is a header's alone; main.tsx refuses to
- * start in another site's frame), and the website has no channel to Rust (`ipc:`).
+ * start in another site's frame), and the website has no channel to Rust (`ipc:`), nor a worker: only a library in a
+ * folder, which is the app's, has one.
  */
 export function websitePolicy(): string {
   const directives = Object.fromEntries(Object.entries(policy()).filter(([directive]) => directive !== 'frame-ancestors'))
@@ -40,7 +41,7 @@ export function websitePolicy(): string {
     .split(/\s+/u)
     .filter((source) => source !== 'ipc:' && source !== 'http://ipc.localhost')
     .join(' ')
-  return asText({ ...directives, 'connect-src': connect })
+  return asText({ ...directives, 'connect-src': connect, 'worker-src': "'none'" })
 }
 
 const underPolicy = process.env.SHELLNOTE_CSP === '1'

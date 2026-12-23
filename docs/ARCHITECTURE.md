@@ -42,7 +42,8 @@ changed since.
    shows. A change from elsewhere (undo, the AI) comes back into Tiptap as the smallest replacement, so the caret stays.
 4. `overflow.ts` moves text that ran past the page's bottom margin onto the next page.
 5. A moment later `apps/web/src/Workspace.tsx` keeps the note through the library (`library/chosen.ts`): in IndexedDB
-   (`library/indexeddb.ts`), or, in the desktop app, in a folder the person chose (`packages/library/src/library.ts`).
+   (`library/indexeddb.ts`; a big note in parts, `library/noteRecord.ts`), or, in the desktop app, in a folder the
+   person chose (`packages/library/src/library.ts`; the note's file made in a worker, `library/folder/worker.ts`).
 
 ### The library in a folder, and sync
 

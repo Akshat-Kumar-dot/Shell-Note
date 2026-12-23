@@ -45,6 +45,11 @@ describe('the content security policy', () => {
     expect(policy.get('connect-src')).toEqual(expect.arrayContaining(['ipc:', 'http://ipc.localhost']))
   })
 
+  it('a worker runs in the desktop app alone, from the app’s own files and never from what a page made', () => {
+    expect(directives(desktopPolicy()).get('worker-src')).toEqual(["'self'"])
+    expect(directives(websitePolicy()).get('worker-src')).toEqual(["'none'"])
+  })
+
   it('the website: what a meta tag cannot say is left out, and there is no channel to Rust', () => {
     const policy = directives(websitePolicy())
     // A browser passes over the whole of frame-ancestors, report-uri and sandbox in a meta tag, and warns of each.
