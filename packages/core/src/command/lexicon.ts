@@ -272,6 +272,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
 
   'screen.zoom': ['zoom', 'zoom in', 'zoom out', 'enlarge', 'magnify', 'bigger', 'smaller', 'shrink', 'scale', 'resize', 'fit', 'actual size', 'grow', 'make bigger', 'make smaller', 'increase', 'decrease', 'larger', 'reduce', 'blow up'],
   'screen.page': ['go to', 'jump to', 'turn to', 'show page', 'open page', 'flip to', 'scroll to', 'move to', 'navigate to', 'skip to', 'take me to', 'see page', 'next', 'previous', 'last', 'first'],
+  'screen.chart': ['flowchart code', 'mermaid code', 'the code', 'code view', 'code beside', 'chart and code', 'chart only', 'code only', 'hide the code', 'source of the chart'],
   'screen.fullscreen': ['full screen', 'fullscreen', 'maximize', 'maximise', 'enter full screen', 'leave full screen', 'exit full screen', 'go full screen', 'whole screen', 'entire screen', 'f11', 'kiosk', 'immersive'],
 
   'panel.show': [...SHOW.filter((word) => word !== 'reveal'), 'reveal', 'unhide', 'switch to', 'go to', 'expand the side'],

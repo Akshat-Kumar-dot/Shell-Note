@@ -13,7 +13,7 @@ import type { Finder } from './finder.js'
 export const ALONE: ReadonlySet<string> = new Set([
   'library.open', 'library.sort', 'library.filter', 'library.look', 'library.column', 'library.findWords', 'bin.open',
   'tool.choose', 'pen.set', 'highlighter.set', 'eraser.set',
-  'screen.zoom', 'screen.page', 'screen.fullscreen',
+  'screen.zoom', 'screen.page', 'screen.chart', 'screen.fullscreen',
   'panel.show', 'panel.hide', 'panel.full', 'panel.dock', 'bar.place', 'bar.float', 'bar.turn', 'bar.button', 'layout.look',
   'video.show', 'video.hide', 'video.play', 'video.pause', 'video.times',
   'output.answers', 'output.made',

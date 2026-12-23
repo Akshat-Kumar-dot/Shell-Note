@@ -129,6 +129,8 @@ export const FIELDS = {
   part: z.enum(['all', 'look', 'tools', 'pen', 'board', 'places']).describe("What goes back as it started: the places of the panels, the bars and the library's column (places), the app's look (look), the bar for typing's buttons (tools), the pen's row's buttons (pen), a board's row's buttons and the points where links join (board), or all of it (all)"),
   show: z.enum(['all', 'text', 'sketch', 'mixed', 'board']).describe('Which notes the library shows: all of them, or only the text notes, the sketches, the mixed notes or the boards'),
   look: z.enum(['system', 'light', 'dark']).describe("The app's appearance; system follows Windows"),
+  chart: z.enum(['chart', 'both', 'code']).describe('How a flowchart shows: the chart alone, its code beside it (both), or the code alone'),
+  language: z.enum(['mermaid', 'shellnote']).describe("The code a flowchart shows in: Mermaid, or ShellNote's own"),
   accent: z.enum(['graphite', 'blue', 'teal', 'green', 'amber', 'rose', 'red']).describe("The app's own colour, on its buttons and what is chosen; graphite is no colour"),
   type: z.enum(['text', 'sketch', 'mixed', 'board']).describe('What a note is for: text (typing), sketch (the pen), mixed (both), or board (flowcharts on an endless page: made as one, never made into one)'),
   sheet: z.enum(['a4', 'a5', 'a6', 'letter']).describe('A page size: a4, a5, a6 or letter'),

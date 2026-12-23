@@ -400,6 +400,13 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     example: { page: 2 },
   },
   {
+    name: 'screen.chart',
+    does: "Show a board's flowchart as the chart, as its code, or both side by side (chart=), its code in Mermaid or in ShellNote's own (language=); typing in the code changes the chart, and a change on the chart its code",
+    says: ['show the code of the flowchart', 'show the code beside the chart', 'show only the chart', 'show the flowchart as {language} code', 'hide the code'],
+    input: inputs([], ['chart', 'language']),
+    example: { chart: 'both' },
+  },
+  {
     name: 'screen.fullscreen',
     does: "Enter or leave full screen: the whole screen, the browser's bars gone (one panel filling the workspace is full view, panel.full)",
     says: ['full screen', 'go full screen', 'enter full screen', 'leave full screen', 'exit full screen'],

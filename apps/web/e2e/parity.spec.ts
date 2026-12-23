@@ -232,6 +232,17 @@ async function walk(page: Page): Promise<void> {
   await board.locator('.nw-link-words', { hasText: 'no' }).locator('rect').click()
   await expect(boardRow.getByRole('textbox', { name: 'Words' })).toBeVisible()
   await look(page, 'board, a chosen link')
+  // Its code beside it, and a mistake in it, then the chart alone again.
+  await page.getByRole('radio', { name: 'Code and chart', exact: true }).click()
+  await look(page, 'board, its code')
+  const code = page.getByRole('textbox', { name: 'Mermaid code' })
+  const right = await code.inputValue()
+  await code.fill(`${right}\n  Lost[`)
+  await expect(page.locator('.nw-code-foot button')).toBeVisible()
+  await look(page, 'board, a mistake in its code')
+  await code.fill(right)
+  await expect(page.locator('.nw-code-foot button')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chart', exact: true }).click()
   // The pen, the highlighter and the eraser on a board: the pen's row in the board's row's place, and back by Select.
   await boardRow.getByRole('button', { name: 'Pen', exact: true }).click()
   await look(page, 'board, pen')
@@ -272,6 +283,8 @@ const PERSON: { why: string; name?: RegExp; cls?: RegExp; within?: RegExp }[] = 
   { why: "The command box is the person's way to open or run anything: each note, folder and command it offers runs its own command", cls: /tree-open/u },
   { why: "The command box's own field: what it offers runs its command", within: /^the command box/u },
   { why: "The person's own: a line copied, for their AI app's settings", name: /^Copy the line$/u },
+  { why: "A flowchart's code is typed by the person, and copied by them: the AI draws with board.draw", name: /^(Mermaid code|ShellNote code|Copy the code)$/u },
+  { why: 'Where the person looks: a mistake in the code, its message a way to its place', name: /^Go to it in the code$/u },
   { why: 'Reading: pages about ShellNote, opened in the browser', name: /^(The source code, on GitHub|The other projects ShellNote is built with.*|The fonts, and their licences|the guide to the MCP server)$/u },
   { why: 'Where the person looks: both rows of tools at once, or the one in hand', name: /^Show both rows$/u },
   { why: "Opens a menu, a field or a dialog, whose own controls carry the commands (the pen's colours, a bar's places, a card's actions, the name typed, the folder chosen, a step's shapes)", name: /^(New|Actions for .*|Pen settings|Video|Move the tool bar|Colour|More colours|Move to…|Rename|Paste again|Style|Font and size|Align and indent|More|Width|This note|Zoom|Sort and place|Where the video sits|Description|Kind|Page|Paper|Back to This note|Shape)$/u },

@@ -1166,3 +1166,249 @@
   color: var(--ui-danger);
   font-size: 12px;
 }
+
+/* ----- a flowchart with its code: the code, a line to drag, the chart, and the buttons that say which ----- */
+.nw-chart {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.nw-chart > .nw-board {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.nw-chart-views {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  right: 14px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sh-surface);
+  box-shadow: var(--sh-shadow);
+}
+.nw-chart-split {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: 9px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.nw-chart-split::before {
+  position: absolute;
+  inset: 0 4px;
+  background: var(--sh-line);
+  content: '';
+}
+.nw-chart-split:hover::before,
+.nw-chart-split:active::before,
+.nw-chart-split:focus-visible::before {
+  inset: 0 3px;
+  background: var(--ui-hue);
+}
+.nw-code {
+  --code-line: 21px;
+  --code-name: #0a6ebd;
+  --code-words: #a4480b;
+  --code-key: #00756a;
+  --code-look: #7a3ea8;
+  --code-dim: #8a8a90;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--code-share);
+  min-width: 0;
+  background: var(--sh-surface);
+  color: var(--sh-text);
+  outline: none;
+}
+:root[data-theme='dark'] .nw-code {
+  --code-name: #8cc8ff;
+  --code-words: #e6a27c;
+  --code-key: #5fd0bd;
+  --code-look: #cfa6f0;
+  --code-dim: #7f7f86;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .nw-code {
+    --code-name: #8cc8ff;
+    --code-words: #e6a27c;
+    --code-key: #5fd0bd;
+    --code-look: #cfa6f0;
+    --code-dim: #7f7f86;
+  }
+}
+.nw-chart[data-view='code'] .nw-code {
+  width: 100%;
+}
+.nw-code-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 10px 0 12px;
+}
+.nw-code-head .sh-seg {
+  margin: 0;
+}
+.nw-code-head .sh-seg button {
+  padding: 0 12px;
+}
+/* The three buttons float over this corner when the code has the whole width. */
+.nw-chart[data-view='code'] .nw-code-head {
+  padding-right: 132px;
+}
+.nw-code-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  font: 13px/var(--code-line) var(--mono-font, 'Cascadia Mono', Consolas, 'SF Mono', 'Courier New', monospace);
+  font-variant-ligatures: none;
+  tab-size: 4;
+}
+.nw-code-numbers {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  width: calc(max(2, var(--digits)) * 1ch + 26px);
+  color: var(--code-dim);
+  text-align: right;
+  user-select: none;
+}
+.nw-code-numbers > div > div {
+  position: absolute;
+  right: 12px;
+}
+.nw-code-numbers [data-caret] {
+  color: var(--sh-text);
+}
+.nw-code-numbers [data-wrong] {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+.nw-code-text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+/* What is drawn lies just under what is typed: the same letters, at the same places. */
+.nw-code-text pre {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  pointer-events: none;
+}
+.nw-code-line {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  min-width: 100%;
+  height: var(--code-line);
+  padding: 0 12px 0 4px;
+  white-space: pre;
+}
+.nw-code-line[data-caret] {
+  background: var(--sh-hover);
+}
+.nw-code-text textarea {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 12px 0 4px;
+  overflow: auto;
+  border: 0;
+  background: none;
+  color: transparent;
+  caret-color: var(--sh-text);
+  font: inherit;
+  font-variant-ligatures: inherit;
+  tab-size: inherit;
+  white-space: pre;
+  outline: none;
+  resize: none;
+}
+.nw-code-text textarea::selection {
+  background: color-mix(in srgb, var(--ui-hue) 30%, transparent);
+  color: transparent;
+}
+.nw-code-line [data-kind='keyword'],
+.nw-code-line [data-kind='flow'] {
+  color: var(--code-key);
+}
+.nw-code-line [data-kind='name'] {
+  color: var(--code-name);
+}
+.nw-code-line :is([data-kind='words'], [data-kind='label']) {
+  color: var(--code-words);
+}
+.nw-code-line :is([data-kind='look'], [data-kind='number'], [data-kind='color'], [data-kind='detail'], [data-kind='class']) {
+  color: var(--code-look);
+}
+.nw-code-line :is([data-kind='comment'], [data-kind='wrap'], [data-kind='rest']) {
+  color: var(--code-dim);
+}
+.nw-code-line :is([data-kind='arrow'], [data-kind='open'], [data-kind='close'], [data-kind='bar'], [data-kind='and'], [data-kind='semi']) {
+  color: var(--sh-text-2);
+}
+.nw-code-line [data-wrong] {
+  text-decoration: underline wavy var(--ui-danger) 1px;
+  text-underline-offset: 3px;
+}
+.nw-code-foot {
+  flex: none;
+  max-height: 88px;
+  overflow: auto;
+  padding: 8px 14px 9px;
+  border-top: 1px solid var(--sh-line);
+  color: var(--sh-text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.nw-code-foot button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-danger);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nw-code-foot button:hover {
+  text-decoration: underline;
+}
+/* Narrow: the chart above, its code below. */
+@media (width < 760px) {
+  .nw-chart[data-view='both'] {
+    flex-direction: column;
+  }
+  .nw-chart[data-view='both'] .nw-code {
+    width: 100%;
+    height: var(--code-share);
+  }
+  .nw-chart-split {
+    width: auto;
+    height: 9px;
+    margin: -4px 0;
+    cursor: row-resize;
+  }
+  .nw-chart-split::before,
+  .nw-chart-split:hover::before {
+    inset: 4px 0;
+  }
+}

@@ -3,6 +3,7 @@
 import { blockDetail, blockOf, blocksList, findIn, type BoardButton, type Box, type Doc, type PenButton, type TypingButton, sized, sizedPage } from '@shellnote/core'
 import { boardScreen } from '../board/active.js'
 import { clampBoardZoom, stepBoardZoom } from '../board/camera.js'
+import { chartView, codeLanguage, setChartView, setCodeLanguage, type ChartView } from '../board/code/view.js'
 import { deskOf } from '../desks.js'
 import { setSmartPunctuation } from '../frame/punctuation.js'
 import { openFind } from '../find/finding.js'
@@ -43,6 +44,15 @@ export function defineView(commands: Commands): void {
     if (!slot) throw new Error('The pages are not on the screen now: open the note first (note.open).')
     slot.scrollIntoView({ block: 'start' })
     return `page ${String(page)} of ${pages.length}`
+  })
+  // How flowcharts are looked at is the person's, kept on this device: every board's from then on.
+  commands.define('screen.chart', ['note'], ({ chart, language }, { note }) => {
+    if (note.store.doc.kind !== 'board') throw new Error('The open note is not a board: only a flowchart has code to show.')
+    if (chart === undefined && language === undefined) throw new Error('Say how to show the flowchart: chart=chart, both or code, or language=mermaid or shellnote.')
+    if (language !== undefined) setCodeLanguage(language === 'shellnote' ? 'own' : 'mermaid')
+    if (chart !== undefined) setChartView(chart as ChartView)
+    const code = codeLanguage.value === 'own' ? "ShellNote's own code" : 'Mermaid'
+    return chartView.value === 'chart' ? `the chart alone${chart === undefined ? `; its code, when shown, in ${code}` : ''}` : chartView.value === 'both' ? `the chart with its code beside it, in ${code}` : `the chart's code alone, in ${code}`
   })
   commands.define('screen.fullscreen', [], async ({ on }) => {
     if (on === false) {
