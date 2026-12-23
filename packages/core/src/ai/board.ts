@@ -436,6 +436,8 @@ const THE_SHAPE = /\bthe\s+(decision|diamond|circle|hexagon|cylinder|database|pi
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
 /** The words that may stand before or after a step's own: "the step Review", "the Review step". */
 const NAMING = '(?:step|box|node|shape|card|group|note)'
+/** What stands between two steps named one after the other: "Test and the step Publish", "Test, Publish". */
+const FOLLOWED = new RegExp(`^(?:,\\s*(?:and\\s+)?|\\s*&\\s*|\\s+and\\s+)(?:(?:the|my)\\s+)?(?:${NAMING}\\s+)?`, 'u')
 /** What a request says just before a step it names only as a place, or as what to leave alone: "after Publish", "to Publish", "other than Publish". */
 const PLACED = /\b(?:after|before|above|below|under|beneath|over|beside|behind|near|next|past|to|from|than|but|except|excluding|unlike|like|between|on|onto|in|into|at|with|without|by|through|until|towards?|as|not)(?:\s+(?:the|my|step|box|node|card|group|note))*\s*$/u
 /** What makes a request more than a change of the step it names: all but it, not it, or an arrow. */
@@ -460,6 +462,8 @@ function namedWhole(doc: Doc, steps: readonly LinkedBlock[], instruction: string
   })
   fits.sort((a, b) => b.words.length - a.words.length)
   const found: { step: LinkedBlock; at: number }[] = []
+  // A step of one word that begins the request, where any word has a capital: a step when another it names follows it.
+  const first: { step: LinkedBlock; at: number; end: number }[] = []
   let left = low
   // The request with "this" for the one step it names; the quotes round other words stay, as they say these are only words.
   let rest = instruction.normalize('NFKC').replace(/\s+/gu, ' ').trim()
@@ -479,9 +483,14 @@ function namedWhole(doc: Doc, steps: readonly LinkedBlock[], instruction: string
       (at > 0 && low.length === flat.length && /^\p{Lu}/u.test(own) && own === writtenName(doc, step))
     // Its words are taken either way, so that a shorter step's words are not found inside them.
     left = left.replace(new RegExp(whole, 'gu'), (found) => ' '.repeat(found.length))
+    if (!twice && !clear && at === 0 && low.length === flat.length && own === writtenName(doc, step)) first.push({ step, at, end: words.length })
     if (twice || !clear) continue
     found.push({ step, at })
     rest = rest.replace(new RegExp(`(?:\\b(?:the|my)\\s+)?(?:\\b${NAMING}\\s+)?["“'‘]?${whole}["”'’]?(?:\\s+${NAMING}\\b)?`, 'iu'), 'this')
+  }
+  for (const { step, at, end } of first) {
+    const next = end + (FOLLOWED.exec(low.slice(end))?.[0].length ?? 0)
+    if (next > end && found.some((other) => other.at === next)) found.push({ step, at })
   }
   if (found.length === 0 && !doc.canvas) {
     const the = THE_SHAPE.exec(low)

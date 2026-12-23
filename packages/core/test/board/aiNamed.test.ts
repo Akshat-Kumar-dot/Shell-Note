@@ -111,6 +111,13 @@ describe('a step named by its whole words', () => {
     for (const said of ['delete the arrow between them', 'unlink these']) expect(instantPreview({ doc: POST, selection: pick(POST, 'Test', 'Publish'), instruction: said, view: VIEW }), said).toBeUndefined()
   })
 
+  it('of one word may begin a request, when another it names follows', async () => {
+    const chosen = async (instruction: string): Promise<string[]> => block((await modelled(POST, instruction, ['{"ops":[{"op":"none","why":"x"}]}'])).prompt, 'SELECTED').split('\n').filter((line) => line !== '').map((line) => line.replace(/^a \w+ |^b \w+ /u, '').replace(/ →.*/u, ''))
+    for (const said of ['Test and Write a draft in blue please', 'Test, Write a draft: in blue', 'Test & the step Write a draft in blue']) expect((await chosen(said)).sort(), said).toEqual(['Test', 'Write a draft'])
+    // A word that begins what is asked, with no other step after it, may be only a word.
+    for (const said of ['Test it in blue', 'Test and paint the walls', 'Test and then a list of steps']) expect(await chosen(said), said).toEqual([])
+  })
+
   it('is not read out of everyday words, a longer name, or two steps alike', async () => {
     const chosen = async (doc: Doc, instruction: string): Promise<string> => block((await modelled(doc, instruction, ['{"ops":[{"op":"none","why":"x"}]}'])).prompt, 'SELECTED')
     expect(await chosen(POST, 'a chart of how to test a bridge')).toBe('')
