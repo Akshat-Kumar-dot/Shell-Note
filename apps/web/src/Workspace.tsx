@@ -9,7 +9,7 @@
 import { apply, boardSheets, docOf, joinAllParts, longPageOf, ValidationError, type Doc, type LogEntry, type PlainDoc, type Selection, type Layout, type NoteKind, type StartKind } from '@shellnote/core'
 import { aiEdit, AiLayer, AskPanel, AssetStore, BarMenu, CHANGED_SINCE, checkDiagram, commands, EditorStore, Find, followCaret, MenuItem, oneSheet, openFind, undoEdit, type By, type NewNote, LogPanel, PageView, PrintView, useUndoKeys, programHost, showSideTab, tabWord, inDesktopApp, workspace, type AiHost, type AskAnswer, type LogItem, type SideParts } from '@shellnote/editor'
 import { openAICompatible } from '@shellnote/providers'
-import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, Search, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, CloudCheck, Ellipsis, FileDown, FileOutput, FilePlus2, FolderOpen, HardDrive, Maximize2, ScrollText, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { assistantLog, withAssistants } from './ai/assistants.js'
@@ -17,6 +17,7 @@ import { loadLog, saveLog } from './ai/log.js'
 import { loadSettings, missing, modelFrom, savedKey } from './ai/settings.js'
 import { countChange, countsOf } from './counts.js'
 import { keepWhenClosing } from './desktop.js'
+import { canvasFile, leftOut } from './library/canvasFile.js'
 import { importNote } from './library/importing.js'
 import { libraryPictures } from './library/pictures.js'
 import { NoteMenu } from './shell/NoteMenu.js'
@@ -26,7 +27,7 @@ import type { Tabs } from './library/tabs.js'
 import { drawCover, drawThumbnail } from './library/thumbnail.js'
 import { unsaved } from '@shellnote/library/tree'
 import { type FileState } from './storage/cache.js'
-import { noteBytes, saveFile } from './storage/files.js'
+import { noteBytes, saveCopyAs, saveFile } from './storage/files.js'
 import { updateHost } from './update.js'
 
 declare global {
@@ -596,19 +597,34 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     }
   }
 
-  /** Open a file into the library (file.open), and show it; a damaged picture told as an alert to a person, in words to the agent. */
+  /** Open a file into the library (file.open), and show it; what it could not keep told as an alert to a person, in words to the agent. */
   const openFile = async (by: By): Promise<string> => {
     await flush()
     try {
       const imported = await importNote(library, folder)
       if (!imported) return 'not opened: the file picker was closed'
       tabs.libraryChanged()
-      const damaged = imported.damaged > 0 ? `${imported.damaged === 1 ? 'One picture' : `${imported.damaged} pictures`} in this file did not match ${imported.damaged === 1 ? 'its' : 'their'} key, so the file was damaged; ${imported.damaged === 1 ? 'it shows' : 'they show'} as a grey box.` : ''
-      if (damaged && by === 'person') window.alert(damaged)
+      if (imported.told && by === 'person') window.alert(imported.told)
       onOpen(imported.id)
-      return `opened the file as note ${imported.id}${damaged ? `. ${damaged}` : ''}`
+      return `opened the file as note ${imported.id}${imported.told ? `. ${imported.told}` : ''}`
     } catch (error) {
       throw new Error(`This file could not be opened. ${hintOf(error)}`, { cause: error })
+    }
+  }
+
+  /** A copy of the open canvas as a `.canvas` file (file.saveCanvas), with what its cards show: says where it went, and what it could not keep. */
+  const saveCanvas = async (by: By): Promise<string> => {
+    if (!store.doc.canvas) throw new Error('Only a canvas is saved as a .canvas file. Any note is kept as a .shellnote file (file: save).')
+    try {
+      await nextFrame()
+      const { name, bytes, left } = await canvasFile(store.doc, store.assets, library)
+      const saved = await saveCopyAs(bytes, name)
+      if (saved === undefined) return 'not saved: the file picker was closed'
+      const told = leftOut(left)
+      if (told && by === 'person') window.alert(`Saved to ${saved}. ${told}`)
+      return `saved to ${saved}${told ? `. ${told}` : ''}`
+    } catch (error) {
+      throw new Error(`The canvas could not be saved. ${hintOf(error)}`, { cause: error })
     }
   }
 
@@ -652,8 +668,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     return 'taking over: the other window keeps its work and becomes read-only; the note is editable here in a moment (look)'
   }
   // A ref, given anew with each draw: the commands below are provided once, and reach this draw's functions through it.
-  const own = useRef({ save, openFile, newNote, leave, rename: (title: string): void => void title, undoAi, takeOver })
-  own.current = { save, openFile, newNote, leave, rename: (title: string) => rename(title), undoAi, takeOver }
+  const own = useRef({ save, saveCanvas, openFile, newNote, leave, rename: (title: string): void => void title, undoAi, takeOver })
+  own.current = { save, saveCanvas, openFile, newNote, leave, rename: (title: string) => rename(title), undoAi, takeOver }
   useEffect(
     () =>
       active
@@ -666,6 +682,7 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
             close: () => own.current.leave(),
             save: (as) => own.current.save(as),
             openFile: (by) => own.current.openFile(by),
+            saveCanvas: (by) => own.current.saveCanvas(by),
             newNote: (into, kind, layout) => own.current.newNote(into, kind, layout),
             rename: (title) => own.current.rename(title),
             editing: () => editingNow.current,
@@ -936,9 +953,23 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
                       Save as a new file
                       <kbd>Ctrl+Shift+S</kbd>
                     </MenuItem>
+                    {store.doc.canvas ? (
+                      <MenuItem
+                        label="Save as .canvas"
+                        title="A copy in the open JSON Canvas format, which Obsidian and other programs open; with pictures, files or notes on it, a zip of them all"
+                        command="file.saveCanvas"
+                        onChoose={() => {
+                          close()
+                          commands.press('file.saveCanvas')
+                        }}
+                      >
+                        <FileOutput size={18} aria-hidden />
+                        Save as a .canvas file…
+                      </MenuItem>
+                    ) : null}
                     <MenuItem
                       label="Open file"
-                      title="Open a .shellnote file into this folder"
+                      title="Open a .shellnote file into this folder, or a .canvas file with the files it shows"
                       command="file.open"
                       onChoose={() => {
                         close()

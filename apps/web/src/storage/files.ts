@@ -7,13 +7,18 @@ import { assetOf, pack, unpack, type Doc, type Opened } from '@shellnote/core'
 import type { AssetStore } from '@shellnote/editor'
 import { EXTENSION, fileName } from '@shellnote/library'
 
-const TYPES = [{ description: 'shellnote note', accept: { 'application/zip': [EXTENSION] } }]
-const OPENS = TYPES
+type FileTypes = { description: string; accept: Record<string, string[]> }[]
+const TYPES: FileTypes = [{ description: 'shellnote note', accept: { 'application/zip': [EXTENSION] } }]
+/** What Open takes: a note, or a canvas of another program's with the files it shows, chosen together or zipped. */
+const OPENS: FileTypes = [
+  { description: 'Notes and canvases', accept: { 'application/zip': [EXTENSION, '.zip'], 'application/json': ['.canvas'] } },
+  { description: 'A canvas and the files it shows', accept: { 'application/json': ['.canvas'], 'text/markdown': ['.md'], 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'], 'application/pdf': ['.pdf'], 'video/*': ['.mp4', '.webm'] } },
+]
 
 /** The parts of the File System Access API this file uses. Only Chromium browsers have it. */
 interface Pickers {
-  showSaveFilePicker?: (options: { suggestedName: string; types: typeof TYPES }) => Promise<FileSystemFileHandle>
-  showOpenFilePicker?: (options: { types: typeof OPENS; multiple: false }) => Promise<FileSystemFileHandle[]>
+  showSaveFilePicker?: (options: { suggestedName: string; types: FileTypes }) => Promise<FileSystemFileHandle>
+  showOpenFilePicker?: (options: { types: FileTypes; multiple: boolean }) => Promise<FileSystemFileHandle[]>
 }
 type Permission = 'granted' | 'denied' | 'prompt'
 interface Permitted {
@@ -56,7 +61,33 @@ export async function saveFile(bytes: Uint8Array, title: string, handle: FileSys
     return { name: target.name, handle: target }
   }
   const name = fileName(title)
-  const url = URL.createObjectURL(zip)
+  download(zip, name)
+  return { name }
+}
+
+/** Save a copy of something under a name the person may change, where they choose, or as a download; what it was called there, or undefined when they closed the dialog. */
+export async function saveCopyAs(bytes: Blob, name: string): Promise<string | undefined> {
+  const pickers = window as unknown as Pickers
+  const ending = /\.[^.]+$/u.exec(name)?.[0] ?? ''
+  if (!pickers.showSaveFilePicker) {
+    download(bytes, name)
+    return name
+  }
+  try {
+    const target = await pickers.showSaveFilePicker({ suggestedName: name, types: [{ description: ending === '.zip' ? 'Canvas and its files' : 'Canvas', accept: { [bytes.type]: [ending] } }] })
+    const stream = await target.createWritable()
+    await stream.write(bytes)
+    await stream.close()
+    return target.name
+  } catch (error) {
+    if (closed(error)) return undefined
+    throw error
+  }
+}
+
+/** Bytes given to the browser to save as a download. */
+function download(bytes: Blob, name: string): void {
+  const url = URL.createObjectURL(bytes)
   const link = document.createElement('a')
   link.href = url
   link.download = name
@@ -64,16 +95,15 @@ export async function saveFile(bytes: Uint8Array, title: string, handle: FileSys
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
-  return { name }
 }
 
-/** A.shellnote file the person picks, or undefined when they close the dialog. */
-export async function pickFile(): Promise<{ file: File; handle?: FileSystemFileHandle } | undefined> {
+/** The files the person picks: a note, or a canvas with what it shows; the first one's handle, to save back to it. Undefined when they close the dialog. */
+export async function pickFiles(): Promise<{ files: File[]; handle?: FileSystemFileHandle } | undefined> {
   const pickers = window as unknown as Pickers
   if (pickers.showOpenFilePicker) {
     try {
-      const [handle] = await pickers.showOpenFilePicker({ types: OPENS, multiple: false })
-      return handle ? { file: await handle.getFile(), handle } : undefined
+      const handles = await pickers.showOpenFilePicker({ types: OPENS, multiple: true })
+      return handles.length > 0 ? { files: await Promise.all(handles.map((handle) => handle.getFile())), handle: handles[0]! } : undefined
     } catch (error) {
       if (closed(error)) return undefined
       throw error
@@ -82,8 +112,9 @@ export async function pickFile(): Promise<{ file: File; handle?: FileSystemFileH
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = EXTENSION
-    input.addEventListener('change', () => resolve(input.files?.[0] ? { file: input.files[0] } : undefined))
+    input.multiple = true
+    input.accept = OPENS.flatMap((type) => Object.values(type.accept).flat()).join(',')
+    input.addEventListener('change', () => resolve(input.files?.[0] ? { files: Array.from(input.files) } : undefined))
     input.addEventListener('cancel', () => resolve(undefined))
     input.click()
   })

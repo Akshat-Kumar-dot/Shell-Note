@@ -15,6 +15,7 @@ import {
   Expand,
   Eye,
   FileMinus,
+  FileOutput,
   FilePlus,
   FileText,
   Flag,
@@ -127,6 +128,7 @@ export const BOX: Readonly<Record<string, BoxLine | readonly BoxLine[]>> = {
   'folder.new': { title: 'New folder', icon: FolderPlus },
   'file.save': { title: 'Save to its file', icon: Save },
   'file.saveAs': { title: 'Save to a new file', icon: Save },
+  'file.saveCanvas': { title: 'Canvas: save as a .canvas file, for Obsidian', icon: FileOutput },
   'file.open': { title: 'Open a file…', icon: FolderOpen },
   // pages
   'page.size': { title: 'Page: change the size (A4, A5, A6, Letter)', icon: Ruler },

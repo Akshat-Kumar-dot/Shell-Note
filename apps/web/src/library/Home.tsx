@@ -448,10 +448,9 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
       const imported = await importNote(store, folder)
       if (!imported) return 'not opened: the file picker was closed'
       tabs.libraryChanged()
-      const damaged = imported.damaged > 0 ? `${imported.damaged === 1 ? 'One picture' : `${imported.damaged} pictures`} in this file did not match ${imported.damaged === 1 ? 'its' : 'their'} key, so the file was damaged; ${imported.damaged === 1 ? 'it shows' : 'they show'} as a grey box.` : ''
-      if (damaged && by === 'person') window.alert(damaged)
+      if (imported.told && by === 'person') window.alert(imported.told)
       onOpen(imported.id)
-      return `opened the file as note ${imported.id}${damaged ? `. ${damaged}` : ''}`
+      return `opened the file as note ${imported.id}${imported.told ? `. ${imported.told}` : ''}`
     } catch (error) {
       throw new Error(`This file could not be opened. ${(error as Error).message}`, { cause: error })
     }
@@ -905,7 +904,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                 </label>
                 <BarMenu
                   label="New"
-                  title="A new note, a folder, or a .shellnote file opened"
+                  title="A new note, a folder, or a file opened"
                   className="sh-b sh-primary lib-new"
                   button={
                     <>
@@ -970,7 +969,7 @@ export function Home({ store, tabs, place, problem, onOpen }: HomeProps) {
                       </MenuItem>
                       <MenuItem
                         command="file.open"
-                        title="Open a .shellnote file into this folder"
+                        title="Open a .shellnote file into this folder, or a .canvas file with the files it shows"
                         onChoose={() => {
                           close()
                           commands.press('file.open')

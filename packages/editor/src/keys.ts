@@ -45,7 +45,7 @@ export const KEYS: readonly KeyGroup[] = [
     keys: [
       { keys: 'Ctrl+P', does: 'Open a note, or run a command: the command box' },
       { keys: 'Ctrl+Shift+F', does: 'Search in every note', command: 'library.findWords' },
-      { keys: 'Ctrl+O', does: 'Open a .shellnote file into the library', command: 'file.open' },
+      { keys: 'Ctrl+O', does: 'Open a file into the library', command: 'file.open' },
       { keys: 'Ctrl+Shift+P', does: 'The terminal: type a command, or ask the model' },
     ],
   },

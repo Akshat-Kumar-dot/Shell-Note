@@ -332,6 +332,7 @@ export function defineAppCommands(store: LibraryStore): void {
 
   commands.define('file.save', ['workspace'], (_, { workspace }, by) => workspace.save(false, by))
   commands.define('file.saveAs', ['workspace'], (_, { workspace }, by) => workspace.save(true, by))
+  commands.define('file.saveCanvas', ['workspace'], (_, { workspace }, by) => workspace.saveCanvas(by))
   commands.define('file.open', ['app', ['workspace', 'home']], (_, places, by) => {
     if (by === 'agent' && places.app.reloads()) throw new Error(RELOADS)
     return (places.workspace ?? places.home)!.openFile(by)

@@ -232,6 +232,7 @@ export const VERBS: Readonly<Record<string, readonly string[]>> = {
 
   'file.save': ['save', 'store', 'keep', 'write', 'write to disk', 'persist', 'back up', 'backup', 'save changes', 'save it', 'save the file', 'save my work', 'record'],
   'file.saveAs': ['save as', 'save a copy', 'save to a new file', 'export', 'save under', 'save elsewhere', 'save it as', 'copy to a file', 'save to a file', 'save as a new file', 'export as'],
+  'file.saveCanvas': ['export the canvas', 'export canvas', 'save as canvas', 'save for obsidian', 'export to obsidian', 'obsidian', 'json canvas', 'canvas file'],
   'file.open': ['open', 'load', 'import', 'read', 'bring in', 'upload', 'open a file', 'add from a file', 'load a file', 'pull in'],
 
   'tool.choose': PICK,

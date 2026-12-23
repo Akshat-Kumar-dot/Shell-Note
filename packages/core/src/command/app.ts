@@ -256,9 +256,16 @@ export const APP_COMMANDS: readonly CommandSpec[] = [
     asks: 'Only when that file already exists: it is replaced.',
   },
   {
+    name: 'file.saveCanvas',
+    does: 'Save a copy of the open canvas as a .canvas file, the open format Obsidian and other programs keep a canvas in; one that shows pictures, files or notes is a zip of it with them',
+    says: ['save the canvas for obsidian', 'export the canvas', 'save as a canvas file', 'save as a json canvas file', 'make an obsidian canvas of this'],
+    input: inputs([]),
+    example: {},
+  },
+  {
     name: 'file.open',
-    does: 'Open a .shellnote file into the library',
-    says: ['open a file', 'open a shellnote file', 'import a note from a file', 'load a note from disk'],
+    does: 'Open a .shellnote file into the library, or a .canvas file (an Obsidian canvas) with the files it shows',
+    says: ['open a file', 'open a shellnote file', 'import a note from a file', 'load a note from disk', 'open an obsidian canvas'],
     input: inputs([], ['path']),
     example: { path: 'D:/Notes/waves.shellnote' },
   },

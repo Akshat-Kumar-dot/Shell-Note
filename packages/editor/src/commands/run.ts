@@ -22,6 +22,8 @@ export interface WorkspacePlace {
   save(as: boolean, by: By): Promise<string>
  /** Open a.shellnote file the person picks, into the library, and show it. */
   openFile(by: By): Promise<string>
+  /** Save a copy of the open canvas as a .canvas file, with what its cards show; says where, and what it could not keep. */
+  saveCanvas(by: By): Promise<string>
   /** A new note in a folder (null: the top of the library), started as a note of `kind` when given, and show it. */
   newNote(into: string | null, kind?: StartKind, layout?: Layout): Promise<NewNote>
   /** The note's title, as typed into its name. */
