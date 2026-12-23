@@ -21,6 +21,7 @@
 // The merging knows nothing of files, and the files nothing of notes
 // (files.ts), so a drive reached another way can use both as they are.
 import { apply, become, compare, contentId, createDoc, forWriting, idFrom, includes, lineageText, merge, mergeOptions, newId, pack, parseDoc, PenProfile, sameContent, seenByBoth, settleMerged, startAs, unpack, validateDoc, ValidationError, type Doc, type Lineage, type Layout, type NoteKind, type Opened, type Seen, type StartKind } from '@shellnote/core'
+import { madeHere, type Making } from './making.js'
 import { EXTENSION } from './names.js'
 import { holdsWords, noteSnip, noteWords } from './words.js'
 import { KEPT_DAYS, type Exchanged, type ExchangedNote, type FileState, type FolderEntry, type ItemRef, type Library, type LibraryStore, type NoteEntry, type OpenedNote, type OutsideChange, type SavingNote } from './store.js'
@@ -90,6 +91,8 @@ export interface FolderLibraryOptions {
    * device's copies sets a new one, so the others know to read them again before they go on.
    */
   mark?: { read(): string | null; write(value: string): void }
+  /** Where what a note is kept as is made: here, unless the app has it made off the screen's thread (making.ts). */
+  making?: Making
 }
 
 const sigOf = (info: FileInfo): string => `${info.size}:${info.modified}`
@@ -135,6 +138,8 @@ export class FolderLibrary implements LibraryStore {
   #device = ''
   readonly #notes = new Map<string, NoteState>()
   readonly #docs = new Map<string, Doc>()
+  /** For a note a screen kept or opened: the note as the screen has it, and this device's copy, known to hold the same. */
+  readonly #agreed = new Map<string, { given: Doc; copy: Doc }>()
   readonly #files = new Map<string, FileSeen>()
   #folders: FileInfo[] = []
   /** Each folder's cover picture, by the folder's path. */
@@ -152,6 +157,7 @@ export class FolderLibrary implements LibraryStore {
   #problem: string | undefined
   #timer: ReturnType<typeof setInterval> | undefined
   readonly #mark: FolderLibraryOptions['mark']
+  readonly #making: Making
   /** The word this window last read or set, and whether it has changed this device's copies since. */
   #word: string | null = null
   #wrote = false
@@ -167,6 +173,7 @@ export class FolderLibrary implements LibraryStore {
     this.#now = options.now ?? Date.now
     this.#lock = options.lock ?? ((work) => work())
     this.#mark = options.mark
+    this.#making = options.making ?? madeHere
   }
 
   // ----- one thing at a time ---------------------------------------------------
@@ -240,6 +247,7 @@ export class FolderLibrary implements LibraryStore {
   async #remember(): Promise<void> {
     this.#notes.clear()
     this.#docs.clear()
+    this.#agreed.clear()
     for (const info of await this.#local.list()) {
       if (info.folder || !/^notes\/[A-Za-z0-9_-]+\.state\.json$/u.test(info.path)) continue
       const state = (await this.#readJson(this.#local, info.path)) as NoteState | undefined
@@ -269,9 +277,11 @@ export class FolderLibrary implements LibraryStore {
 
   /** Keep this device's copy of a note, and what it knows of it. */
   async #keep(state: NoteState, doc: Doc): Promise<void> {
-    Object.assign(state, listing(doc))
     // The note first, then what is known of it: read in that order too, a half-done keep is seen and put right.
-    if (this.#docs.get(state.id) !== doc) await this.#writeJson(this.#local, `notes/${state.id}.doc.json`, forWriting(doc))
+    if (this.#docs.get(state.id) !== doc) {
+      Object.assign(state, listing(doc))
+      await this.#local.write(`notes/${state.id}.doc.json`, await this.#making.copy(doc))
+    }
     await this.#writeJson(this.#local, `notes/${state.id}.state.json`, state)
     this.#notes.set(state.id, state)
     this.#docs.set(state.id, doc)
@@ -321,6 +331,7 @@ export class FolderLibrary implements LibraryStore {
     const state = this.#notes.get(id)
     this.#notes.delete(id)
     this.#docs.delete(id)
+    this.#agreed.delete(id)
     this.#gone.delete(id)
     await this.#local.remove(`notes/${id}.state.json`)
     await this.#local.remove(`notes/${id}.doc.json`)
@@ -377,7 +388,11 @@ export class FolderLibrary implements LibraryStore {
       if (!seen.problem && seen.note !== state.id) state.path = await this.#freePath(folderOf(state.path), state.title)
     }
     const doc = await this.#doc(state.id)
-    await this.#shared.write(state.path, pack(doc, await this.#assetBytes(doc), this.#lineage(state)))
+    const bytes = await this.#making.file(doc, await this.#assetBytes(doc), this.#lineage(state))
+    // A file that arrived while this one was made is not written over: it is taken in first, as above.
+    const still = await this.#shared.info(state.path)
+    if (tries < 3 && still && (!there || sigOf(still) !== sigOf(there))) return this.#write(state, tries + 1)
+    await this.#shared.write(state.path, bytes)
     const written = await this.#shared.info(state.path)
     if (!written) throw new Error('The note was written, but its file is not there.')
     state.file = { sig: sigOf(written), cid: state.cid }
@@ -786,6 +801,7 @@ export class FolderLibrary implements LibraryStore {
       if (!state) throw new Error('This note is not in the library any more.')
       const doc = await this.#doc(id)
       const file: FileState = { name: nameOf(state.path), rev: doc.rev, savedAt: state.edited }
+      this.#agreed.set(id, { given: doc, copy: doc })
       return { entry: this.#entry(state), doc, assets: await this.#blobs(doc), file }
     })
   }
@@ -806,7 +822,7 @@ export class FolderLibrary implements LibraryStore {
 
   /** A change made on this device: counted as its own, and the file named after the title. */
   async #changedHere(state: NoteState, doc: Doc): Promise<void> {
-    state.cid = await contentId(doc)
+    state.cid = await this.#making.fingerprint(doc)
     state.seen = { ...state.seen, [this.#device]: doc.rev }
     state.at = state.edited = this.#now()
     state.dirty = true
@@ -829,7 +845,7 @@ export class FolderLibrary implements LibraryStore {
 
   async #newState(doc: Doc, folder: string): Promise<NoteState> {
     const now = this.#now()
-    return { id: doc.id, path: await this.#freePath(folder, doc.title), ...listing(doc), created: now, edited: now, cid: await contentId(doc), at: now, seen: { [this.#device]: doc.rev }, dirty: true }
+    return { id: doc.id, path: await this.#freePath(folder, doc.title), ...listing(doc), created: now, edited: now, cid: await this.#making.fingerprint(doc), at: now, seen: { [this.#device]: doc.rev }, dirty: true }
   }
 
   save(note: SavingNote): Promise<NoteEntry> {
@@ -860,14 +876,23 @@ export class FolderLibrary implements LibraryStore {
         return { entry: this.#entry(state) }
       }
       const mine = await this.#doc(doc.id)
+      // Where the copy is still what the screen last gave, the two differ only in what the screen changed since: a change
+      // to a big note is then kept by looking at that alone.
+      const agreed = this.#agreed.get(doc.id)
+      const near = agreed?.copy === mine ? doc.block.changedFrom(agreed.given.block) : undefined
       // What the screen holds, merged with what arrived since it last looked; through apply, so this device's count goes on.
-      const arrived = since !== undefined && !sameContent(since, mine)
+      const arrived = since !== undefined && !(near && since === agreed?.given) && !sameContent(since, mine)
       const target = arrived ? settleMerged(doc, merge(doc, mine, { base: since, first: 'mine' }).doc) : doc
-      if (!sameContent(mine, target)) await this.#changedHere(state, become(mine, target).doc)
+      const among = arrived ? undefined : near
+      if (!sameContent(mine, target, among)) await this.#changedHere(state, become(mine, target, among).doc)
       else if (state.dirty) await this.#write(state)
       this.#tell()
       const now = await this.#doc(doc.id)
-      return { entry: this.#entry(state), ...(sameContent(now, doc) ? {} : { merged: { doc: now, assets: await this.#blobs(now) } }) }
+      // Every block compared: what the next change is kept by is never taken on trust.
+      const same = sameContent(now, doc)
+      if (same) this.#agreed.set(doc.id, { given: doc, copy: now })
+      else this.#agreed.delete(doc.id)
+      return { entry: this.#entry(state), ...(same ? {} : { merged: { doc: now, assets: await this.#blobs(now) } }) }
     })
   }
 
