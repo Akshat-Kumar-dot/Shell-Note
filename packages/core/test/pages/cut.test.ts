@@ -279,6 +279,17 @@ describe('the pages of a long note', () => {
     ])
     expect(Object.fromEntries(pageNumbers(doc, pages, lines))).toEqual({ k: 4, f: 1, a: 1, b: 2, c: 3, d: 3, i: 2, j: 4 })
   })
+
+  it('numbers a picture with words beside it by their first line, which it stands a little lower than, on the smallest paper too', () => {
+    const doc = note([{ id: 'p1', w: 21000, h: 100, bg: 'blank', free: [], long: true }], [frame('f', 'p1', 0, ['i', 'b']), { id: 'i', r: 0, type: 'image', parent: 'f', asset: 'ab12', wrap: 'right' } as Block, text('b', 'f')], { ab12: { mime: 'image/png', w: 100, h: 100, bytes: 10 } })
+    const lines: TextLines = () => [
+      { block: 'i', top: 155, bottom: 1000 },
+      { block: 'b', top: 0, bottom: 563 },
+    ]
+    const pages = cutPages(doc, lines)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(Object.fromEntries(pageNumbers(doc, pages, lines))).toEqual({ f: 1, i: 1, b: 1 })
+  })
 })
 
 const PAPERS = [

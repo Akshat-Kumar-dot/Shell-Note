@@ -412,7 +412,8 @@ export function cutPages(doc: Doc, lines: TextLines): CutPage[] {
 /**
  * The page each block of a long note lies on, counted from 1, as `pages` were cut: a break's is the page it begins, a
  * block in a text the page its first line is on, any other block's the page its top is on. A block in a text with no
- * line of its own is on the page of the block before it, or of its text.
+ * line of its own is on the page of the block before it, or of its text. A picture with words beside it, which stands a
+ * little lower than their first line, is on the page of that line.
  */
 export function pageNumbers(doc: Doc, pages: readonly CutPage[], lines: TextLines): Map<Id, number> {
   const out = new Map<Id, number>()
@@ -433,6 +434,12 @@ export function pageNumbers(doc: Doc, pages: readonly CutPage[], lines: TextLine
     out.set(id, now)
     const tops = new Map<Id, number>()
     for (const line of lines(block)) if (!tops.has(line.block)) tops.set(line.block, line.top)
+    block.kids.reduceRight<Id | undefined>((next, kid) => {
+      const picture = doc.block.get(kid)
+      const [own, beside] = [tops.get(kid), next === undefined ? undefined : tops.get(next)]
+      if (picture?.type === 'image' && 'parent' in picture && picture.wrap !== undefined && own !== undefined && beside !== undefined) tops.set(kid, Math.min(own, beside))
+      return kid
+    }, undefined)
     for (const kid of block.kids) {
       const lineTop = tops.get(kid)
       if (lineTop !== undefined) now = at(block.y + lineTop)
