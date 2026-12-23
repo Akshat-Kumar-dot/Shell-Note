@@ -305,6 +305,28 @@ test('far out, the words of steps and links too small to read are thin grey bars
   await expect(board.locator('.nw-link-words text')).toHaveText(['yes', 'no'])
 })
 
+for (const [type, one, kind] of [
+  ['board', '.nw-step', 'step'],
+  ['canvas', '.nw-frame', 'card'],
+] as const)
+  test(`one thing taken out of a ${type} leaves every other as it was drawn, none made again`, async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('.home')).toBeVisible()
+    await terminal(page, `note.new type=${type} name="Kept"`, ...['First', 'Second', 'Third', 'Fourth'].map((words) => `board.add\n${words}\nend`))
+    const drawn = page.locator(`div.nw-board ${one}`)
+    await expect(drawn).toHaveCount(4)
+    // A mark on each element itself, which one made again would not have.
+    await drawn.evaluateAll((all) => all.forEach((element) => Object.assign(element, { marked: true })))
+    const marked = () => drawn.evaluateAll((all) => all.map((element) => (element as unknown as { marked?: true }).marked === true))
+    await terminal(page, `block.remove block="the ${kind} First"`)
+    await expect(drawn).toHaveCount(3)
+    expect(await marked()).toEqual([true, true, true])
+    await page.keyboard.press('Control+z')
+    await expect(drawn).toHaveCount(4)
+    // The one that came back is new; the others are still the same.
+    expect((await marked()).filter(Boolean)).toHaveLength(3)
+  })
+
 test('a board’s commands work from the terminal, and the note menu has no pages for a board', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.home')).toBeVisible()

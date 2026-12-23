@@ -49,7 +49,7 @@
 import { CARD, drawnBox, idTaken, isEndless, isLinked, LABEL_SIZE, labelSize, LEAST_AREA, linkKey, linksOf, newAreaOp, newCardOps, newId, newStepOp, overlaps, preparePointers, roomNear, roundCards, type AreaBlock, type Box, type Doc, type DrawnLink, type FreeBlock, type Id, type InkBlock, type NodeBlock, type Op, type Point, type Side } from '@shellnote/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { flushSync } from 'react-dom'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { FrameView, InkView, PlacedView, type AssetUrls } from '../blocks.js'
 import { commands } from '../commands/index.js'
 import { cardLook } from '../running.js'
@@ -589,25 +589,27 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
         </div>
       )
     }
-    return shown.blocks.map((id) => {
+    // One list, each thing by its id: in a list of its own beside its ink, a step would be known only by its place, and
+    // one taken out before it would have it, and every one after it, made again.
+    return shown.blocks.flatMap((id): ReactNode[] => {
       const block = doc.block.get(id)
       // An area is drawn behind the links, with the others (areasDrawn).
-      if (!block || !('page' in block) || block.type === 'area') return null
-      if (block.type === 'ink') return block.on !== undefined && doc.block.get(block.on) ? null : drawInk(block)
+      if (!block || !('page' in block) || block.type === 'area') return []
+      if (block.type === 'ink') return block.on !== undefined && doc.block.get(block.on) ? [] : [drawInk(block)]
       const box = boxNow(block, live)
       if (block.type === 'node') {
-        if (!overlaps(box, near)) return null
+        if (!overlaps(box, near)) return []
         const held = (live?.kind === 'move' && live.ids.has(block.id)) || (live?.kind === 'size' && live.id === block.id)
         return [<StepView key={block.id} node={block} box={held ? box : undefined} typing={typing === block.id} far={stepsFar} />, ...(inkOn.get(block.id) ?? []).map(drawInk)]
       }
       // A text box being typed in is drawn wherever it is, so its words are never taken away under the caret.
-      if (!overlaps(box, near) && !(block.type === 'frame' && frameEditors.get(block.id)?.isFocused)) return null
+      if (!overlaps(box, near) && !(block.type === 'frame' && frameEditors.get(block.id)?.isFocused)) return []
       if (block.type === 'frame') {
         const sizing = live?.kind === 'size' && live.id === block.id
         const moved = sizing || box.x !== block.x || box.y !== block.y ? { ...block, x: box.x, y: box.y, w: box.w, ...(canvas && sizing ? { h: box.h, least: box.h } : {}) } : block
         const edited = store && (!canvas || block.id === typedCard || store.focusRequest?.frame === block.id)
         const text = edited ? <FrameEditor key={block.id} frame={moved} store={store} /> : canvas ? <CardView key={block.id} frame={moved} doc={doc} assets={pictures} far={stepsFar && !measured.has(block.id)} still={store !== undefined} /> : <FrameView key={block.id} frame={moved} doc={doc} assets={pictures} />
-        return canvas ? [text, ...(inkOn.get(block.id) ?? []).map(drawInk)] : text
+        return [text, ...(canvas ? (inkOn.get(block.id) ?? []).map(drawInk) : [])]
       }
       if (block.type === 'embed') return [<EmbedView key={block.id} block={block} doc={doc} assets={pictures} box={box} far={stepsFar} inside={inside === block.id} />, ...(inkOn.get(block.id) ?? []).map(drawInk)]
       const look = canvas ? cardLook('color' in block ? block.color : undefined) : undefined
@@ -616,7 +618,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
           <PlacedView block={block} doc={doc} assets={pictures} />
         </div>
       )
-      return canvas ? [placed, ...(inkOn.get(block.id) ?? []).map(drawInk)] : placed
+      return [placed, ...(canvas ? (inkOn.get(block.id) ?? []).map(drawInk) : [])]
     })
   }, [shown, doc, live, near, typing, stepsFar, store, pictures, canvas, inside, typedCard, measured])
 
