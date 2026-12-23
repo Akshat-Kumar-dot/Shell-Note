@@ -95,6 +95,32 @@ describe('difference', () => {
     )
   })
 
+  it('told where alone the two may differ, gives the very same operations', () => {
+    fc.assert(
+      fc.property(fixture, transactions, transactions, fc.array(fc.nat(60), { maxLength: 6 }), fc.boolean(), (start, first, second, more, apart) => {
+        const namer = new Namer()
+        const from = after(namer, start, first)
+        // Changed further, or made apart from it.
+        const to = apart ? after(new Namer('y'), start, second) : after(namer, from, second)
+        for (const [a, b] of [
+          [from, to],
+          [to, from],
+        ] as const) {
+          const every = [...new Set([...a.block.ids(), ...b.block.ids()])]
+          const others = more.map((at) => every[at % Math.max(1, every.length)]!).filter((id) => id !== undefined)
+          // What differs, and some that do not, in no order; or the parts the two do not share.
+          const told = [[...new Set([...others, ...every.filter((id) => !sameBlock(a.block.get(id), b.block.get(id))).reverse()])], b.block.changedFrom(a.block)]
+          for (const among of told) {
+            expect(sameContent(a, b, among)).toBe(sameContent(a, b))
+            expect(difference(a, b, among)).toEqual(difference(a, b))
+            expect(content(become(a, b, among).doc)).toStrictEqual(content(b))
+          }
+        }
+      }),
+      { numRuns: 300 },
+    )
+  })
+
   it('turns one version into another made apart from it, from the same start', () => {
     fc.assert(
       fc.property(fixture, transactions, transactions, (start, first, second) => {

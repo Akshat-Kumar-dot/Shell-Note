@@ -48,14 +48,16 @@ export function sameBlock(a: Block | undefined, b: Block | undefined): boolean {
 /** The fields of a document besides its pages, blocks and pictures: `update` sets them on the document's own id. */
 const DOC_FIELDS = ['title', 'kind', 'view', 'cover', 'rules', 'pen', 'media', 'clips', 'programs'] as const
 
-/** True when two notes are the same but for `rev` and each block's `r`. */
-export function sameContent(a: Doc, b: Doc): boolean {
+/**
+ * True when two notes are the same but for `rev` and each block's `r`. With `among`, only those blocks are looked at:
+ * every other is known to be the same in both.
+ */
+export function sameContent(a: Doc, b: Doc, among?: readonly Id[]): boolean {
   if (a === b) return true
   if (a.v !== b.v || a.id !== b.id || a.canvas !== b.canvas || !same(a.pages, b.pages) || !same(a.page, b.page) || !same(a.asset, b.asset)) return false
   for (const field of DOC_FIELDS) if (!same(a[field], b[field])) return false
-  const ids = a.block.ids()
-  if (ids.length !== b.block.size) return false
-  for (const id of ids) if (!b.block.has(id) || !sameBlock(a.block.get(id), b.block.get(id))) return false
+  if (a.block.size !== b.block.size) return false
+  for (const id of among ?? a.block.ids()) if (!sameBlock(a.block.get(id), b.block.get(id))) return false
   return true
 }
 
@@ -141,21 +143,35 @@ function unlong(page: Page): Page {
   return rest as Page
 }
 
+/** A note's blocks, or those of them named, in the note's order. */
+function blocksOf(doc: Doc, among: readonly Id[] | undefined): readonly Block[] {
+  if (!among) return doc.block.list()
+  const blocks = among.flatMap((id) => doc.block.get(id) ?? [])
+  const rank = new Map(blocks.map((block) => [block.id, doc.block.rank(block.id)]))
+  return blocks.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+}
+
 /**
  * The operations that turn `from` into `to`: apply(from, difference(from, to))
  * gives a note with the content of `to`. Both must be valid notes with the
- * same id. Nothing is returned when they are the same already.
+ * same id. Nothing is returned when they are the same already. With `among`,
+ * the blocks outside which the two are known to be the same, only those are
+ * looked at, and the operations are the very ones looking at all would give.
  */
-export function difference(from: Doc, to: Doc): Op[] {
+export function difference(from: Doc, to: Doc, among?: readonly Id[]): Op[] {
   if (from.id !== to.id) throw new ValidationError('bad_doc', `These are two different notes (${from.id} and ${to.id}), not two versions of one.`)
-  if (sameContent(from, to)) return []
+  if (sameContent(from, to, among)) return []
+  // What may differ of each, in its note's own order. A frame's list is part of it, as a page's is of the page: where a
+  // block came, went or moved, the frame it was or is in differs too.
+  const olds = blocksOf(from, among)
+  const news = blocksOf(to, among)
   const ops: Op[] = []
   // Where everything is as the operations so far leave it: each list an index is counted in.
   const pages = [...from.pages]
   const free = new Map<Id, Id[]>(pages.map((id) => [id, [...from.page[id]!.free]]))
   const kids = new Map<Id, Id[]>()
   const here = new Map<Id, Block>()
-  for (const block of from.block.list()) {
+  for (const block of olds) {
     here.set(block.id, block)
     if (block.type === 'frame') kids.set(block.id, [...block.kids])
   }
@@ -209,21 +225,21 @@ export function difference(from: Doc, to: Doc): Op[] {
     free.set(id, [])
   }
   // A frame's continuation that changes is unlinked now and linked last, so no two frames ever continue in one.
-  for (const block of from.block.list()) {
+  for (const block of olds) {
     if (block.type !== 'frame' || block.next === undefined) continue
     const after = to.block.get(block.id)
     if (!after || after.type !== 'frame' || after.next !== block.next) ops.push({ op: 'update', id: block.id, set: { next: null } })
   }
   // Ink that leaves its step or card, or goes to another, is let go of now and given its own last: one taken out takes
   // the ink still on it, and this ink stays.
-  for (const block of from.block.list()) {
+  for (const block of olds) {
     if (block.type !== 'ink' || block.on === undefined) continue
     const after = to.block.get(block.id)
     if (after?.type === 'ink' && after.on !== block.on) ops.push({ op: 'update', id: block.id, set: { on: null } })
     else onNode.set(block.id, block.on)
   }
   // A block never changes its type: one that did is another block with the same id, taken out and added again.
-  for (const block of from.block.list()) {
+  for (const block of olds) {
     const after = to.block.get(block.id)
     if (after && after.type !== block.type) drop(block.id)
   }
@@ -246,7 +262,7 @@ export function difference(from: Doc, to: Doc): Op[] {
     for (const block of blocks) if (block.type !== 'frame' && 'page' in block) add(block)
     for (const block of blocks) if ('parent' in block) add(block)
   }
-  const fresh = to.block.list().filter((block) => !here.has(block.id))
+  const fresh = news.filter((block) => !here.has(block.id))
   // A block that takes the id of a page that goes (a page made a page break) comes once the page is gone, and what
   // sits in it with it.
   const later = new Set<Id>()
@@ -256,7 +272,7 @@ export function difference(from: Doc, to: Doc): Op[] {
 
   // Blocks that are elsewhere now: in another frame, on another page, or at another spot.
   const sized = new Set<Id>()
-  for (const after of to.block.list()) {
+  for (const after of news) {
     if (added.has(after.id) || later.has(after.id)) continue
     const before = here.get(after.id)!
     if ('parent' in after) {
@@ -295,16 +311,17 @@ export function difference(from: Doc, to: Doc): Op[] {
   reorder(pages, to.pages, (id, at) => ops.push({ op: 'page', move: id, to: at }))
   for (const id of to.pages) {
     reorder(free.get(id)!, to.page[id]!.free, (blockId, at) => {
-      const block = here.get(blockId) as Extract<Block, { page: Id }>
+      // One that is the same in both may be what moves in the list, as another took its place.
+      const block = (here.get(blockId) ?? from.block.get(blockId)) as Extract<Block, { page: Id }>
       ops.push({ op: 'move', id: blockId, to: { page: block.page, x: block.x, y: block.y, at } })
     })
   }
-  for (const block of to.block.list()) {
+  for (const block of news) {
     if (block.type === 'frame') reorder(kids.get(block.id)!, block.kids, (kid, at) => ops.push({ op: 'move', id: kid, to: { parent: block.id, at } }))
   }
 
   // What each block holds.
-  for (const after of to.block.list()) {
+  for (const after of news) {
     const before = from.block.get(after.id)
     if (!before || added.has(after.id) || before === after) continue
     // Placed on a page, its size unless a move gave it; in a frame, the room above it (version 8). A picture has fields of its own in each (version 10).
@@ -331,7 +348,7 @@ export function difference(from: Doc, to: Doc): Op[] {
       for (let i = start; i < endb; i++) ops.push({ op: 'stroke', id: after.id, at: i, add: b[i]! })
     }
   }
-  for (const after of to.block.list()) {
+  for (const after of news) {
     if (after.type !== 'frame' || after.next === undefined) continue
     const before = from.block.get(after.id)
     if (added.has(after.id) || before?.type !== 'frame' || before.next !== after.next) ops.push({ op: 'update', id: after.id, set: { next: after.next } })
@@ -353,9 +370,10 @@ export function difference(from: Doc, to: Doc): Op[] {
  * Make `doc` hold what `target` holds, through apply(): one transaction, so
  * `rev` goes up by one and each changed block's `r` with it. Throws a
  * ValidationError, changing nothing, when the two cannot be brought together.
+ * `among` as for difference().
  */
-export function become(doc: Doc, target: Doc): Applied {
-  const result = apply(doc, difference(doc, target))
-  if (!sameContent(result.doc, target)) throw new ValidationError('bad_doc', 'These two versions of the note could not be brought together.')
+export function become(doc: Doc, target: Doc, among?: readonly Id[]): Applied {
+  const result = apply(doc, difference(doc, target, among))
+  if (!sameContent(result.doc, target, among)) throw new ValidationError('bad_doc', 'These two versions of the note could not be brought together.')
   return result
 }
