@@ -12,6 +12,10 @@ export interface BoardScreen {
   view(): { x: number; y: number; w: number; h: number } | undefined
   /** Bring a block of the board to the middle of the view, at the zoom it is; `read`, near enough for its words to be drawn. */
   show(id: Id, read?: boolean): void
+  /** Whether everything on the board is in view. */
+  whole(): boolean
+  /** The whole board shown, zoomed out as far as that takes, when something on it now lies out of view. */
+  keepWhole(): void
 }
 
 let shown: BoardScreen | undefined

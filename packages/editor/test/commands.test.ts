@@ -157,7 +157,7 @@ describe('the view and choosing blocks as commands', () => {
     try {
       expect(() => commands.do('screen.zoom', { step: 'fit' })).toThrow(/Fit width is for one sheet .*, and the whole board for a board/u)
       expect(commands.do('screen.zoom', { percent: 10 })).toBe('zoom 25 %')
-      onScreen({ fit: () => ((fitted += 1), 0.35), middle: () => ({ x: 0, y: 0 }), view: () => undefined, show: () => undefined })
+      onScreen({ fit: () => ((fitted += 1), 0.35), middle: () => ({ x: 0, y: 0 }), view: () => undefined, show: () => undefined, whole: () => true, keepWhole: () => undefined })
       expect(commands.do('screen.zoom', { step: 'fit' })).toBe('zoom 35 %, the whole board in view')
       expect(fitted).toBe(1)
       expect(commands.do('screen.zoom', { percent: 10 })).toBe('zoom 10 %')

@@ -330,7 +330,23 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
 
   // For what acts on the view from outside it: the whole board, the middle, a block brought into view.
   useEffect(() => {
+    const content = (): Box | undefined => {
+      const now = store ? store.doc : docRef.current
+      return contentBox(now, now.page[pageId]?.free ?? [])
+    }
+    const whole = (): boolean => {
+      const [now, box] = [cameraRef.current, content()]
+      if (!now) return false
+      if (!box) return true
+      const view = seen(now, sizeRef.current.w, sizeRef.current.h)
+      return box.x >= view.x && box.y >= view.y && box.x + box.w <= view.x + view.w && box.y + box.h <= view.y + view.h
+    }
     onScreen({
+      whole,
+      keepWhole: () => {
+        const [now, box] = [cameraRef.current, content()]
+        if (now && box && !whole()) zoomTo(fitting(box, sizeRef.current.w, sizeRef.current.h, undefined, now.zoom))
+      },
       fit: () => {
         const box = contentBox(docRef.current, docRef.current.page[pageId]?.free ?? [])
         const { w, h } = sizeRef.current
@@ -361,7 +377,7 @@ export function BoardView({ doc: given, zoom, onZoom, assets = NO_ASSETS, store,
       },
     })
     return () => onScreen(undefined)
-  }, [pageId, setCamera, zoomTo])
+  }, [store, pageId, setCamera, zoomTo])
 
   // A step's words typed in place belong to this board alone: none is typed once it is gone.
   useEffect(() => () => typingStep.set(undefined), [])
