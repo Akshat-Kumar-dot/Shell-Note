@@ -189,6 +189,9 @@ test('a text note shown seamless has no paper; dark paper is a choice in the dar
   await terminal(page, 'settings.theme look=dark', 'settings.paper on=true')
   await expect(page.locator('html')).toHaveAttribute('data-paper', 'dark')
   expect(await page.locator('.nw-page').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(39, 39, 39)')
+  // A table's first row, and the ground under code, are in the paper's own colours, and print in white paper's.
+  const tint = (of: string): Promise<string> => page.locator(of).first().evaluate((el) => getComputedStyle(el).getPropertyValue('--nw-grid-head').trim())
+  expect(await tint('.nw-page')).toBe('#333333')
   // The print window's pages, all of them, are white whatever the screen shows; they go when it closes.
   await page.evaluate(() => {
     window.print = () => undefined
@@ -198,6 +201,7 @@ test('a text note shown seamless has no paper; dark paper is a choice in the dar
   await expect(page.locator('.nw-print .nw-print-page')).toHaveCount(30)
   await page.emulateMedia({ media: 'print' })
   expect(await page.locator('.nw-print .nw-page').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
+  expect(await tint('.nw-print .nw-page')).toBe('#f1f4f8')
   await page.emulateMedia({ media: 'screen' })
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
   await expect(page.locator('.nw-print')).toHaveCount(0)

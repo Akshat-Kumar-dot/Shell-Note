@@ -406,6 +406,12 @@ p.nw-board {
   --nw-highlight: #fff1a1;
   /* How the highlighter lies under the ink: multiplied on white paper, lightening on dark. */
   --nw-under-blend: multiply;
+  /* A table's lines and its tinted rows, and the ground under a line of code. */
+  --nw-grid-line: #c9d0d9;
+  --nw-grid-head: #f1f4f8;
+  --nw-grid-band: #eef2f7;
+  --nw-grid-band-line: #dde2e8;
+  --nw-code-ground: rgb(0 0 0 / 0.05);
   --nw-page-shadow:
     0 1px 3px rgb(0 0 0 / 0.16),
     0 6px 18px rgb(0 0 0 / 0.07);
@@ -445,6 +451,11 @@ p.nw-board {
   --nw-rule: rgb(255 255 255 / 0.17);
   --nw-highlight: rgb(255 214 10 / 0.32);
   --nw-under-blend: screen;
+  --nw-grid-line: #4b4b4b;
+  --nw-grid-head: #333333;
+  --nw-grid-band: #303030;
+  --nw-grid-band-line: #3f3f3f;
+  --nw-code-ground: rgb(255 255 255 / 0.09);
   --nw-page-shadow: 0 0 0 1px rgb(255 255 255 / 0.07);
 }
 @media (prefers-color-scheme: dark) {
@@ -464,6 +475,11 @@ p.nw-board {
     --nw-rule: rgb(255 255 255 / 0.17);
     --nw-highlight: rgb(255 214 10 / 0.32);
     --nw-under-blend: screen;
+    --nw-grid-line: #4b4b4b;
+    --nw-grid-head: #333333;
+    --nw-grid-band: #303030;
+    --nw-grid-band-line: #3f3f3f;
+    --nw-code-ground: rgb(255 255 255 / 0.09);
     --nw-page-shadow: 0 0 0 1px rgb(255 255 255 / 0.07);
   }
 }
@@ -886,7 +902,7 @@ p.nw-board {
 .nw-page code {
   font-family: var(--nw-mono);
   font-size: 0.92em;
-  background: rgb(0 0 0 / 0.05);
+  background: var(--nw-code-ground);
   padding: 0 0.2em;
   border-radius: 0.6mm;
 }
@@ -1070,39 +1086,39 @@ body > div[id^='dnw-diagram-'] {
 .nw-table td,
 .nw-table th {
   padding: 1mm 1.5mm;
-  border: 0.3mm solid #c9d0d9;
+  border: 0.3mm solid var(--nw-grid-line);
   vertical-align: top;
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .nw-table th {
-  background: #f1f4f8;
+  background: var(--nw-grid-head);
   font-weight: 600;
 }
-/* The looks besides the grid. The paper is white in every theme, so these colours are fixed. */
+/* The looks besides the grid, in the paper's own colours: white paper, dark paper and a dark canvas each have theirs. */
 .nw-grid[data-look='lines'] td,
 .nw-grid[data-look='lines'] th {
   border-width: 0 0 0.3mm;
   background: none;
 }
 .nw-grid[data-look='lines'] tr:first-child > * {
-  border-top: 0.5mm solid #1d1d22;
+  border-top: 0.5mm solid var(--nw-ink);
 }
 .nw-grid[data-look='lines'] tr:last-child > * {
-  border-bottom: 0.5mm solid #1d1d22;
+  border-bottom: 0.5mm solid var(--nw-ink);
 }
 .nw-grid[data-look='banded'] td,
 .nw-grid[data-look='banded'] th {
-  border-color: #dde2e8;
+  border-color: var(--nw-grid-band-line);
 }
 .nw-grid[data-look='banded'] tr:nth-child(even) > * {
-  background: #eef2f7;
+  background: var(--nw-grid-band);
 }
 .nw-grid[data-look='header'] td,
 .nw-grid[data-look='header'] th {
   border-width: 0 0 0.3mm;
-  border-color: #c9d0d9;
+  border-color: var(--nw-grid-line);
 }
 .nw-grid[data-look='header'] tr:first-child > * {
   border-color: #1f4e8c;
@@ -5076,11 +5092,16 @@ button.nw-ai-instant:hover {
     --nw-yellow: #a88400;
     --nw-green: #2e7d32;
     --nw-blue: #1f5fbf;
-  --nw-link: var(--nw-blue);
+    --nw-link: var(--nw-blue);
     --nw-purple: #7a3db8;
     --nw-rule: #c9d7e8;
     --nw-highlight: #fff1a1;
     --nw-under-blend: multiply;
+    --nw-grid-line: #c9d0d9;
+    --nw-grid-head: #f1f4f8;
+    --nw-grid-band: #eef2f7;
+    --nw-grid-band-line: #dde2e8;
+    --nw-code-ground: rgb(0 0 0 / 0.05);
   }
   .nw-print-page {
     break-after: page;
