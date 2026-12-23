@@ -115,6 +115,10 @@ describe('a mistake', () => {
 
   it('of a bracket or a quote says which', () => {
     expect(wrong('A[open --> B')).toMatchObject({ marks: 'A[open --> B', why: 'A[… is not closed with ]' })
+    // While its bracket is missing, a step must not take the next one's for its own.
+    expect(wrong('A[One --> B[Two]')).toMatchObject({ marks: 'A[One --> B[Two', why: 'A[… is not closed with ]' })
+    expect(wrong('A(One -->|yes| B(Two) --> C(Three)')).toMatchObject({ why: expect.stringContaining('A(… is not closed') })
+    expect(wrong('A[One & B[Two]')).toMatchObject({ why: 'A[… is not closed with ]' })
     expect(wrong('A["open] --> B')).toMatchObject({ why: "the quote in A's words is not closed" })
     expect(wrong('A["words" --> B')).toMatchObject({ marks: 'A["words"', why: 'A["…" is not closed with ]' })
     expect(wrong('A[/open')).toMatchObject({ why: 'A[/… is not closed with /] or \\]' })

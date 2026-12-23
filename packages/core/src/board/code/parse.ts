@@ -98,6 +98,25 @@ function linkOf(first: string, last: string | undefined): Omit<LinkRef, 'from' |
   }
 }
 
+/** A link, then a step's name, and a bracket opened right after it. */
+const LINKED_ON = /(?:--|==|-\.|->|~~~|&).*[\p{L}\p{M}\p{N}_]$/su
+const PAIRS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
+
+/**
+ * Whether words not in quotes run on into the next step, A[One --> B[Two]: a link in them, and a step after it whose
+ * bracket nothing in them closes, since the one that would has been taken as theirs.
+ */
+function runsOn(words: string): boolean {
+  if (words.startsWith('"')) return false
+  const open: { at: number; close: string }[] = []
+  for (let i = 0; i < words.length; i++) {
+    const close = PAIRS[words[i]!]
+    if (close !== undefined) open.push({ at: i, close })
+    else if (words[i] === open.at(-1)?.close) open.pop()
+  }
+  return open.some(({ at }) => LINKED_ON.test(words.slice(0, at)))
+}
+
 const unquoted = (words: string): { words: string; quoted?: true } => (words.length > 1 && words.startsWith('"') && words.endsWith('"') ? { words: words.slice(1, -1), quoted: true } : { words })
 
 /** One statement of steps and links, from its tokens without their spaces. `end`: where the statement ends in the text. */
@@ -133,7 +152,7 @@ function chain(src: string, tokens: readonly Token[], end: number): { groups: St
       const whole = { from: ref.from, to: words ? words.at + words.text.length : next.at + next.text.length }
       const quote = words?.text.startsWith('"') ?? false
       if (quote && (words!.text.length < 2 || !words!.text.endsWith('"'))) return wrong(`the quote in ${ref.key}'s words is not closed`, whole)
-      if (close?.kind !== 'close') return wrong(`${ref.key}${next.text}${quote ? '"…"' : '…'} is not closed with ${closers.map((each) => each.close).join(' or ')}`, whole)
+      if (close?.kind !== 'close' || (words && runsOn(words.text))) return wrong(`${ref.key}${next.text}${quote ? '"…"' : '…'} is not closed with ${closers.map((each) => each.close).join(' or ')}`, whole)
       ref.shape = closers.find((each) => each.close === close.text)!.shape
       if (words) Object.assign(ref, unquoted(words.text))
       grow(close)
