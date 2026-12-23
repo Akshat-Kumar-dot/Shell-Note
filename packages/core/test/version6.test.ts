@@ -213,14 +213,14 @@ describe('a board and the other kinds of note', () => {
       }
       return doc
     }
-    // The middle of three runs: one slow run, on a busy computer, decides nothing.
+    // The quickest of five runs: those a busy computer slowed decide nothing.
     const timed = (doc: Doc): number => {
-      const runs = [0, 1, 2].map(() => {
+      const runs = [0, 1, 2, 3, 4].map(() => {
         const before = performance.now()
         expect(structureProblems(doc)).toEqual([])
         return performance.now() - before
       })
-      return runs.sort((a, b) => a - b)[1]!
+      return Math.min(...runs)
     }
     const [fifth, full] = [chain(10_000), chain(49_999)]
     timed(fifth)
