@@ -6,7 +6,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
-use shellnote_lib::release::{fetched, newest, Source, NOT_FETCHED, NOT_OURS, RELEASES};
+use shellnote_lib::release::{fetched, newest, Source, NO_ANSWER, NOT_OURS, RELEASES};
 use tauri::Url;
 
 // A stand-in for an installer, signed by the Tauri command line with keys made for these tests and thrown away:
@@ -98,7 +98,7 @@ fn a_server_that_does_not_answer_is_said_plainly() {
     // A port just let go: nothing listens there.
     let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let home = format!("http://{free}/");
-    assert_eq!(outcome(&Source { list: Url::parse(&format!("{home}latest.json")).unwrap(), key: KEY.into(), files: home }), Err(NOT_FETCHED.into()));
+    assert_eq!(outcome(&Source { list: Url::parse(&format!("{home}latest.json")).unwrap(), key: KEY.into(), files: home }), Err(NO_ANSWER.into()));
 }
 
 #[test]

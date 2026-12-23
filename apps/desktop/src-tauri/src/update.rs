@@ -25,6 +25,8 @@ use crate::release::{fetched, newest, words, Source};
 /// How long the pages have to keep their notes, at most. Without every page's word, nothing is installed.
 const KEEP_WAIT: Duration = Duration::from_secs(10);
 
+/// Said by a copy built without the key's public half, and in development: it could trust no answer.
+const NOWHERE: &str = "This copy has nowhere to look for a new version.";
 const NOT_KEPT: &str = "A note could not be kept, so nothing was installed. Save it to a file, then try again.";
 
 /// A new version, as the page tells it.
@@ -44,10 +46,11 @@ fn installed() -> bool {
     std::env::current_exe().ok().and_then(|exe| exe.parent().map(installed_in)).unwrap_or(false)
 }
 
-/// Whether there is a version newer than this one. Nothing is fetched but the small file that says so.
+/// Whether there is a version newer than this one. Nothing is fetched but the small file that says so. It fails when
+/// there is no telling, so that "the newest" is only said of a copy that is.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<Option<Found>, String> {
-    let Some(source) = Source::of(&app) else { return Ok(None) };
+    let source = Source::of(&app).ok_or(NOWHERE)?;
     Ok(newest(&app, &source).await?.map(|update| Found { version: update.version, installs: installed() }))
 }
 
@@ -60,7 +63,7 @@ pub async fn update_install(app: AppHandle, progress: Channel<u8>) -> Result<(),
     if !installed() {
         return Err("This copy was not put here by the installer, so it cannot replace itself.".into());
     }
-    let source = Source::of(&app).ok_or("This copy has nowhere to look for a new version.")?;
+    let source = Source::of(&app).ok_or(NOWHERE)?;
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("The new version is on its way already.".into());
     }

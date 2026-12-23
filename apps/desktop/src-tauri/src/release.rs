@@ -15,7 +15,9 @@ const SILENCE: Duration = Duration::from_secs(30);
 
 /// Said when an installer or its address is not ShellNote's.
 pub const NOT_OURS: &str = "What was fetched does not carry ShellNote's signature for this version, so it was thrown away. Nothing was installed.";
-/// Said when the network, or the server, did not give it.
+/// Said when no list of versions came.
+pub const NO_ANSWER: &str = "GitHub gave no answer about newer versions. Check your connection, then try again.";
+/// Said when the network, or the server, did not give the installer.
 pub const NOT_FETCHED: &str = "The new version could not be fetched. Check your connection, then try again.";
 
 /// Where a copy looks for a new version.
@@ -62,7 +64,10 @@ pub async fn newest<R: Runtime>(app: &AppHandle<R>, source: &Source) -> Result<O
         .map_err(words)?
         .check()
         .await
-        .map_err(words)?;
+        .map_err(|error| match words(error) {
+            why if why == NOT_FETCHED => NO_ANSWER.into(),
+            why => why,
+        })?;
     match found {
         Some(update) if !update.download_url.as_str().starts_with(&source.files) => Err(NOT_OURS.into()),
         found => Ok(found),
