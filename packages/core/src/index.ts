@@ -94,6 +94,7 @@ export { become, difference, same, sameBlock, sameContent } from './sync/diff.js
 export { idFrom, merge, type Merged, type MergeOptions } from './sync/merge.js'
 export { mergeList, mergeText } from './sync/text.js'
 export { rebase } from './sync/rebase.js'
+export { Unkept, unkept, withUnkept } from './sync/unkept.js'
 export { compare, contentId, includes, Lineage, lineageText, mergeOptions, readLineage, Seen, seenByBoth } from './sync/lineage.js'
 export {
   emptyHistory,
