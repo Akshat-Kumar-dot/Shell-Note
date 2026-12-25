@@ -24,6 +24,8 @@ const caret = (page: Page): Promise<{ line: string | undefined; at: number }> =>
     const { anchorNode, anchorOffset } = getSelection()!
     return { line: anchorNode?.parentElement?.closest<HTMLElement>('.nw-text')?.dataset.id, at: anchorOffset }
   })
+/** Wait until the library keeps the note as it is now, a moment after its last change: loaded again before, it is the one from before. */
+const noteKept = (page: Page) => page.waitForFunction(() => window.__shellnote !== undefined && window.__shellnote.keptRev === window.__shellnote.doc.rev)
 /** What is kept of it, once written down. */
 const written = (page: Page): Promise<string> => page.evaluate(() => localStorage.getItem('shellnote:caret-places') ?? '')
 
@@ -42,6 +44,7 @@ test('a note opened again has the caret where it was, far down and in sight, and
   await expect(page.locator('.nw-text[data-id="line0140"]')).toHaveText('Line! 140 of the note')
   // And after the page itself is loaded again.
   await expect.poll(() => written(page)).toContain('"line0140",6]')
+  await noteKept(page)
   await page.reload()
   await expect.poll(() => caret(page)).toEqual({ line: 'line0140', at: 5 })
   await expect(page.locator('.nw-text[data-id="line0140"]')).toBeInViewport()
@@ -102,6 +105,7 @@ test.describe('on a touch screen', () => {
     await page.getByText('Line 100 of the note').scrollIntoViewIfNeeded()
     await page.getByText('Line 100 of the note').tap()
     await expect.poll(() => written(page)).toContain('line0100')
+    await noteKept(page)
     await page.reload()
     await expect(page.locator('.nw-last-caret')).toBeInViewport()
     await expect(page.locator('.nw-text[data-id="line0100"]')).toBeInViewport()
