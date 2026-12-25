@@ -74,6 +74,58 @@ test('on a page held up as a line is clicked into, the key pressed next moves th
   }
 })
 
+test('a key pressed as a text takes the focus, or a press at its start, puts the caret there for good', async ({ page }) => {
+  await startTyping(page)
+  await page.keyboard.type('One line of words')
+  const words = page.locator('.nw-frame .ProseMirror')
+  const line = (await words.locator('> *').first().boundingBox())!
+  const middle = line.y + line.height / 2
+  const text = async (): Promise<string> => (await blocks(page)).map((block) => block.md).join('|')
+  // How the focus comes back, on a page held up just then for so long; every way leads to the start of the line.
+  const ways: [string, number, () => Promise<void>][] = [
+    ['by itself, then Home', 0, () => words.evaluate((el: HTMLElement) => el.focus()).then(() => page.keyboard.press('Home'))],
+    ['by itself, then Ctrl+Home', 0, () => words.evaluate((el: HTMLElement) => el.focus()).then(() => page.keyboard.press('Control+Home'))],
+    ['by a press in the line, then Home', 400, () => page.mouse.click(line.x + 60, middle).then(() => page.keyboard.press('Home'))],
+    ['by a press at the start', 400, () => page.mouse.click(line.x + 1, middle)],
+    ['by a press in the line, then Home between two waits', 0, async () => {
+      // On a busy page the key can come between any two things that wait a moment after the focus. So all but the first
+      // wait here for the key, and come right after it, before the browser says where the caret went.
+      await page.evaluate(() => {
+        const wait = window.setTimeout
+        let waits = 0
+        window.setTimeout = ((act: () => void, long?: number, ...more: unknown[]) => {
+          if (long !== 20 || waits++ === 0) return wait(act, long, ...more)
+          const turn = new MessageChannel()
+          turn.port1.onmessage = act
+          window.addEventListener('keydown', () => turn.port2.postMessage(''), { once: true, capture: true })
+          return 0
+        }) as typeof setTimeout
+        wait(() => (window.setTimeout = wait), 60)
+      })
+      await page.mouse.click(line.x + 60, middle)
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Home')
+    }],
+  ]
+  for (const [way, held, back] of ways) {
+    // The caret in the middle of the line, where the text last knows it; and long enough ago to be no part of what follows.
+    await page.mouse.click(line.x + 60, middle)
+    await settled(page)
+    await page.waitForTimeout(350)
+    await words.evaluate((el: HTMLElement, held) => {
+      el.blur()
+      if (held) window.addEventListener('focus', () => { for (const till = performance.now() + held; performance.now() < till; ); }, { once: true, capture: true })
+    }, held)
+    await page.waitForTimeout(350)
+    await back()
+    await page.waitForTimeout(100)
+    await page.keyboard.type('!')
+    await expect.poll(text, way).toBe('!One line of words')
+    await page.keyboard.press('Backspace')
+    await expect.poll(text).toBe('One line of words')
+  }
+})
+
 test('typing goes back with one Undo; after a press elsewhere, however soon, what is typed is a step of its own', async ({ page }) => {
   await startTyping(page)
   // No time passes, as for the fastest of hands.

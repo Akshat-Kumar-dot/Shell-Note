@@ -31,29 +31,68 @@ const BACK = 600
 function readCaret(view: EditorView, event: KeyboardEvent): void {
   if (view.composing || event.isComposing || event.keyCode === 229) return
   hearCaret(view)
+  movedByHand(view)
 }
 
-/** The view's own hearing of a moved caret, which has no public name. */
-const hearCaret = (view: EditorView): void => (view as unknown as { domObserver: { onSelectionChange(): void } }).domObserver.onSelectionChange()
+/** What the view keeps of the focus and the caret, which has no public name. */
+interface Inner {
+  focused: boolean
+  input: { lastFocus: number }
+  domObserver: { start(): void; stop(): void; onSelectionChange(): void; currentSelection: { eq(range: unknown): boolean } }
+  domSelectionRange(): unknown
+}
+const inner = (view: EditorView): Inner => view as unknown as Inner
+
+/** The view's own hearing of a moved caret. */
+const hearCaret = (view: EditorView): void => inner(view).domObserver.onSelectionChange()
+
+/**
+ * A browser may put the caret at the start of a text as it takes the focus, so for a moment the view takes a caret come
+ * there for that, and puts it back. From a key or a press on, it is the person who puts it there: Home on the first
+ * line, or a click at its start.
+ */
+const movedByHand = (view: EditorView): void => void (inner(view).input.lastFocus = 0)
+
+/** The editors pressed just now that had no focus: the press gives it to them. */
+const pressed = new WeakSet<EditorView>()
+
+function pressedIn(view: EditorView): void {
+  actedOn(view)
+  if (view.hasFocus()) return
+  pressed.add(view)
+  setTimeout(() => pressed.delete(view))
+}
 
 /** The editors given the focus a moment ago, and whether a key or a press has come since. */
 const focused = new WeakMap<EditorView, boolean>()
+const actedOn = (view: EditorView): void => void (focused.has(view) && focused.set(view, true))
 
 /**
  * A moment after it is given the focus, the view puts the caret where it last knew it to be. On a page busy just then a
  * key has moved it in the meantime, and would be undone: a click, Home and a letter would put the letter where the click
- * was. So what a key or a press did since is taken in first; this comes before the view's own, set later for as long.
+ * was. So the view's own part is done here, and what a key or a press did since is taken in instead. Both in one turn: a
+ * key can come between any two.
  */
-function keepCaretMoved(view: EditorView): void {
+function takeFocus(view: EditorView): void {
+  const own = inner(view)
+  // Once the view has noted the time of the focus itself.
+  if (pressed.has(view)) queueMicrotask(() => movedByHand(view))
+  if (own.focused) return
+  own.domObserver.stop()
+  view.dom.classList.add('ProseMirror-focused')
+  own.domObserver.start()
+  own.focused = true
   focused.set(view, false)
   setTimeout(() => {
-    if (focused.get(view) && !view.isDestroyed && !view.composing) hearCaret(view)
+    const acted = focused.get(view)
     focused.delete(view)
+    if (view.isDestroyed || !view.hasFocus()) return
+    if (acted && !view.composing) hearCaret(view)
+    else if (!own.domObserver.currentSelection.eq(own.domSelectionRange())) view.focus()
   }, FOCUS_WAIT)
 }
 /** How long the view waits before it puts the caret back, in milliseconds (prosemirror-view's). */
 const FOCUS_WAIT = 20
-const actedOn = (view: EditorView): void => void (focused.has(view) && focused.set(view, true))
 
 /** The text before a place in a line, as the signs are looked for in it, and where it begins in the line. */
 function textBefore($at: ResolvedPos): { text: string; cut: number } {
@@ -216,11 +255,11 @@ function typedPlugin(editor: Editor): Plugin {
       },
       handleDOMEvents: {
         focus(view) {
-          keepCaretMoved(view)
+          takeFocus(view)
           return false
         },
         mousedown(view) {
-          actedOn(view)
+          pressedIn(view)
           return false
         },
         keydown(view, event) {
