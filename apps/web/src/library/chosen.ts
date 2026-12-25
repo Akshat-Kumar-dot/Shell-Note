@@ -10,6 +10,7 @@ import { DesktopFiles, libraryFolder } from './folder/desktopFiles.js'
 import { madeInWorker } from './folder/madeInWorker.js'
 import { FolderLibrary } from '@shellnote/library'
 import { BrowserLibrary } from './indexeddb.js'
+import { notesLeft, takeIn } from './unkept.js'
 import type { Exchanged, ExchangedNote, FolderEntry, ItemRef, Library, LibraryStore, NoteEntry, OpenedNote, OutsideChange, SavingNote } from '@shellnote/library'
 
 /** One piece of work on the folder at a time, across every window of the app. */
@@ -72,8 +73,18 @@ export class ChosenLibrary implements LibraryStore {
   list(): Promise<Library> {
     return this.#store.list()
   }
-  open(id: string): Promise<OpenedNote> {
+  /** A note, with what a page left of it as it went put in first (unkept.ts), as in every way it is read or changed. */
+  async open(id: string): Promise<OpenedNote> {
+    await this.takeIn(id)
     return this.#store.open(id)
+  }
+  /** Put what a page left of a note into it. Returns whether the note changed. */
+  takeIn(id: string): Promise<boolean> {
+    return takeIn(this.#store, id)
+  }
+  /** The same for every note something was left of. */
+  async takeInAll(): Promise<void> {
+    for (const note of notesLeft()) await this.takeIn(note)
   }
   save(note: SavingNote): Promise<NoteEntry> {
     return this.#store.save(note)
@@ -85,7 +96,8 @@ export class ChosenLibrary implements LibraryStore {
   newFolder(parent: string | null): Promise<FolderEntry> {
     return this.#store.newFolder(parent)
   }
-  rename(item: ItemRef, name: string): Promise<void> {
+  async rename(item: ItemRef, name: string): Promise<void> {
+    if (item.kind === 'note') await this.takeIn(item.id)
     return this.#store.rename(item, name)
   }
   move(item: ItemRef, to: string | null): Promise<void> {
@@ -122,7 +134,8 @@ export class ChosenLibrary implements LibraryStore {
     return this.#store.setFolderCover ? this.#store.setFolderCover(id, picture) : Promise.reject(new Error('This library keeps no folder covers.'))
   }
   /** A note's document alone, without its pictures. */
-  read(id: string): Promise<Doc> {
+  async read(id: string): Promise<Doc> {
+    await this.takeIn(id)
     return this.#store.read ? this.#store.read(id) : this.#store.open(id).then((opened) => opened.doc)
   }
   /** A library kept by the app or the browser has no server to reach it: nothing to switch. */

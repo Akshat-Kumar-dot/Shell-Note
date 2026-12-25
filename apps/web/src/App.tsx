@@ -5,7 +5,8 @@
 // a folder), and #/settings/<section> Settings, as a tab of its own. ?sample=mixed, physics, long, parts or endless opens a sample note, which is never
 // kept; ?record=strokes the stroke recorder (record/Recorder.tsx); ?endless and
 // ?endless=off turn the endless sheet's switch on and off (library/endless.ts). On start,
-// the note storage version 1 kept moves into the library once, safely, items
+// the note storage version 1 kept moves into the library once, safely, what a page left of a note as it went goes into it
+// (library/unkept.ts), items
 // past their 30 days in Recently deleted go, and the pen profile is read
 // (library/penProfile.ts). In the desktop app the library may be a folder the
 // person chose (library/chosen.ts): then what another device writes into it
@@ -19,6 +20,7 @@ import { library } from './library/chosen.js'
 import { libraryNotes } from './library/notes.js'
 import { loadPenProfile } from './library/penProfile.js'
 import { Tabs } from './library/tabs.js'
+import { whenLeft } from './library/unkept.js'
 import { Recorder } from './record/Recorder.js'
 import { SettingsNav } from './settings/SettingsNav.js'
 import { SettingsScreen } from './settings/SettingsScreen.js'
@@ -86,6 +88,19 @@ function startOnce(): Promise<string | undefined> {
     } catch (error) {
       problem = (error as Error).message
     }
+    await library.takeInAll()
+    // Another tab that closes while this one is open: what it left goes into its note too, and shows wherever the note
+    // does. One that was only hidden keeps it itself, well within this wait.
+    whenLeft((note) => {
+      setTimeout(() => {
+        if (tabs.editedElsewhere().has(note)) return
+        void library.takeIn(note).then((changed) => {
+          if (!changed) return
+          tabs.saved(note)
+          tabs.told({ t: 'saved', from: 'left', note })
+        })
+      }, 1000)
+    })
     try {
       await library.purgeExpired(Date.now())
     } catch (error) {

@@ -44,6 +44,9 @@ changed since.
 5. A moment later `apps/web/src/Workspace.tsx` keeps the note through the library (`library/chosen.ts`): in IndexedDB
    (`library/indexeddb.ts`; a big note in parts, `library/noteRecord.ts`), or, in the desktop app, in a folder the
    person chose (`packages/library/src/library.ts`; the note's file made in a worker, `library/folder/worker.ts`).
+6. A page that closes before that leaves the changes not kept yet in `localStorage`, which is written at once
+   (`library/unkept.ts`, and `core/src/sync/unkept.ts` for what they are). They go into the note when the app next
+   starts or the note is next opened, merged with anything that changed in it since.
 
 ### The library in a folder, and sync
 

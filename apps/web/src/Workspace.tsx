@@ -25,6 +25,7 @@ import { noteScreen, tabsEnd } from './shell/state.js'
 import type { LibraryStore } from '@shellnote/library'
 import type { Tabs } from './library/tabs.js'
 import { drawCover, drawThumbnail } from './library/thumbnail.js'
+import { kept as keptUnkept, leave as leaveUnkept } from './library/unkept.js'
 import { unsaved } from '@shellnote/library/tree'
 import { type FileState } from './storage/cache.js'
 import { noteBytes, saveCopyAs, saveFile } from './storage/files.js'
@@ -121,6 +122,16 @@ function nextFrame(): Promise<void> {
       }),
     )
   })
+}
+
+/** How long after the last change a note is kept, and how long after the first one not kept yet at most, in milliseconds: typing without a pause is kept too. */
+const KEEP_AFTER = 400
+const KEEP_WITHIN = 2000
+
+/** What is typed in a box that puts it in the note only once it is left, such as a link's words, goes in. */
+function endBox(): void {
+  const box = document.activeElement
+  if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.blur()
 }
 
 /** How long after the last change the thumbnail is drawn again. */
@@ -257,7 +268,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     }
   }, [doc.title, active])
 
-  // Keeping the note in the library a moment after each change, at once when the page is hidden, and when leaving.
+  // Keeping the note in the library a moment after each change, at once when the page is hidden, and when leaving. What is
+  // not kept yet as the page goes is left for the library to take in (library/unkept.ts).
   const keepNow = useRef<() => Promise<unknown>>(async () => {})
   const drawNow = useRef<() => Promise<void>>(async () => {})
   /** Set when this tab steps back because another tab saved the same note: then it must not save its own copy over that one. */
@@ -270,14 +282,29 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     let timer: ReturnType<typeof setTimeout> | undefined
     let drawTimer: ReturnType<typeof setTimeout> | undefined
     let queue: Promise<unknown> = Promise.resolve()
+    /** A write asked for that has not begun. */
+    let next: Promise<boolean> | undefined
+    /** The note as the write under way keeps it. */
+    let writing: Doc | undefined
+    /** When the first of the changes not kept yet was made. */
+    let changedAt: number | undefined
     let drawn = store.doc.rev
     /** Whether the note, as it is now, is kept. */
     const write = (): Promise<boolean> => {
       clearTimeout(timer)
-      const now = store.doc
-      const file = fileRef.current
-      // One write at a time, in order, and a failed one, told here, does not stop the next.
-      const done = queue
+      changedAt = undefined
+      // One write at a time, and a failed one, told here, does not stop the next. Each keeps the note as it is when the
+      // write begins, with all that the one before it brought in from other devices.
+      next ??= queue.then(() => {
+        next = undefined
+        return keep(store.doc, fileRef.current)
+      })
+      queue = next
+      return next
+    }
+    const keep = (now: Doc, file: FileState | undefined): Promise<boolean> => {
+      writing = now
+      return Promise.resolve()
         .then(async () => {
           const blob = (hash: string): Blob | undefined => store.assets.blob(hash)
           if (!library.exchange) {
@@ -305,6 +332,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
         })
         .then(
           () => {
+            writing = undefined
+            keptUnkept(note, now.rev)
             kept.current = now.rev
             setKeptRev(now.rev)
             setProblem(undefined)
@@ -312,13 +341,14 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
             return true
           },
           (error: unknown) => {
+            writing = undefined
             setProblem(`${inDesktopApp() ? 'The app' : 'This browser'} could not keep the latest changes: ${hintOf(error)} Save the note to a file to keep them.`)
             return false
           },
         )
-      queue = done
-      return done
     }
+    /** Leave what is not kept yet where the library finds it, as the page may go. Returns whether that is all of it. */
+    const leaveIt = (): boolean => steppingBack.current || leaveUnkept([agreed.current.get(store)!, ...(writing ? [writing] : []), store.doc])
     // The thumbnail is a small picture of page 1, drawn from the note's blocks once edits have settled; or its cover.
     const draw = async (): Promise<void> => {
       clearTimeout(drawTimer)
@@ -337,30 +367,48 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
     drawNow.current = draw
     // In the desktop app, the note is kept before its window goes (desktop.ts).
     const unkeep = keepWhenClosing(async () => {
+      endBox()
       const safe = await write()
       await draw()
       return safe
     })
     const later = (): void => {
       clearTimeout(timer)
-      timer = setTimeout(() => void write(), 400)
+      changedAt ??= performance.now()
+      timer = setTimeout(() => void write(), Math.max(0, Math.min(KEEP_AFTER, changedAt + KEEP_WITHIN - performance.now())))
       clearTimeout(drawTimer)
       drawTimer = setTimeout(() => void draw(), THUMB_AFTER)
     }
     const stop = store.subscribe(later)
     const hidden = (): void => {
       if (document.visibilityState === 'hidden') {
+        leaveIt()
         void write()
         void draw()
       }
     }
     document.addEventListener('visibilitychange', hidden)
+    // The page goes: closed, loaded again, or another address. It is asked about only where something would be lost: with
+    // no room for what is left, or a picture put in a moment ago, whose bytes the library does not have yet.
+    const going = (event: BeforeUnloadEvent): void => {
+      if (leaveIt()) return
+      void write()
+      event.preventDefault()
+    }
+    const gone = (): void => {
+      endBox()
+      leaveIt()
+    }
+    window.addEventListener('beforeunload', going)
+    window.addEventListener('pagehide', gone)
     void write()
     return () => {
       stop()
       clearTimeout(timer)
       clearTimeout(drawTimer)
       document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('beforeunload', going)
+      window.removeEventListener('pagehide', gone)
       unkeep()
       // Anything not kept yet is kept now, on the way out; not when stepping back for another tab's copy.
       if (steppingBack.current) return
@@ -423,6 +471,8 @@ export function Workspace({ library, tabs, session: first, onHome, onOpen, place
       } else {
         tabs.editing(note)
         steppingBack.current = false
+        // Read-only until the other tab closed: no longer, and no longer said to be.
+        if (modeRef.current === 'view') setNotice(undefined)
         setMode('edit')
       }
     })
