@@ -31,6 +31,12 @@ export const inApp = app !== undefined
 export const underPolicy = process.env.SHELLNOTE_CSP === '1' || (inApp && process.env.SHELLNOTE_CSP !== '0')
 
 /**
+ * File pickers caught from the start. Playwright begins to only as a test first waits for one, which a key pressed in
+ * the same moment can beat: the app opened its picker, and the test never heard of it (one time in three).
+ */
+const watchPickers = (page: Page): void => void page.on('filechooser', () => undefined)
+
+/**
  * Write down whatever the policy refuses on any page the test opens, and in its frames of the same origin, as
  * "directive: what (where)". A frame of another site (YouTube's player, a web page) has a policy of its own, not the
  * app's. A test fails when anything was refused; one that refuses something on purpose takes it out of the list.
@@ -102,6 +108,7 @@ const apart = base.extend<{ refused: string[]; libraryInFolder: boolean; folder:
   refused: async ({}, use) => use([]),
   page: async ({ page, refused }, use) => {
     await page.route('http://127.0.0.1:1234/**', (route) => route.abort())
+    watchPickers(page)
     if (underPolicy) await watchPolicy(page, refused)
     await use(page)
     expect(refused, 'refused by the content security policy').toEqual([])
@@ -166,6 +173,7 @@ export const test = !app
       page: async ({ context, refused }, use) => {
         const page = context.pages()[0]!
         await page.route('http://127.0.0.1:1234/**', (route) => route.abort())
+        watchPickers(page)
         if (underPolicy) await watchPolicy(page, refused)
         await use(page)
         expect(refused, 'refused by the content security policy').toEqual([])
