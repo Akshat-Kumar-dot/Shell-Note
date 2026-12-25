@@ -67,6 +67,15 @@ export function record(history: History, ops: Op[], inverse: Op[], options: Reco
   return { done: done.slice(-(options.limit ?? HISTORY_LIMIT)), undone: [] }
 }
 
+/** Let the last step take nothing more in by its key: what comes next is a step of its own. */
+export function endRun(history: History): History {
+  const last = history.done.at(-1)
+  if (last?.key === undefined) return history
+  const ended = { ...last }
+  delete ended.key
+  return { done: [...history.done.slice(0, -1), ended], undone: history.undone }
+}
+
 export interface Moved {
   doc: Doc
   history: History

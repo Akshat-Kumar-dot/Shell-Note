@@ -97,6 +97,7 @@ export { rebase } from './sync/rebase.js'
 export { compare, contentId, includes, Lineage, lineageText, mergeOptions, readLineage, Seen, seenByBoth } from './sync/lineage.js'
 export {
   emptyHistory,
+  endRun,
   HISTORY_LIMIT,
   MERGE_WINDOW_MS,
   record,

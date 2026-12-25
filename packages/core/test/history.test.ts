@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, emptyHistory, record, redo, undo, validateDoc, type Doc, type History, type Op } from '../src/index.js'
+import { apply, emptyHistory, endRun, record, redo, undo, validateDoc, type Doc, type History, type Op } from '../src/index.js'
 import physics from './fixtures/physics.json' with { type: 'json' }
 import { content, deepFreeze } from './helpers.js'
 
@@ -60,6 +60,19 @@ describe('merging', () => {
     state = edit(state, [{ op: 'update', id: 't1', set: { role: 'h1' } }], undefined, 5200)
     state = edit(state, [{ op: 'update', id: 't2', set: { role: 'quote' } }], undefined, 5300)
     expect(state.history.done).toHaveLength(5)
+  })
+
+  it('a run that was ended takes nothing more in, however soon it comes', () => {
+    let state = { doc: base, history: emptyHistory() }
+    expect(endRun(state.history)).toBe(state.history)
+    state = edit(state, [type(0, 'a')], 'type:t1', 0)
+    state = edit({ doc: state.doc, history: endRun(state.history) }, [type(1, 'b')], 'type:t1', 100)
+    state = edit(state, [type(2, 'c')], 'type:t1', 200)
+    expect(state.history.done).toHaveLength(2)
+    const back = undo(state.history, state.doc)!
+    expect(md(back.doc, 't1')).toBe("aNewton's laws")
+    // What was undone can still be done again.
+    expect(md(redo(endRun(back.history), back.doc)!.doc, 't1')).toBe("abcNewton's laws")
   })
 
   it('a change that follows from the last step joins it, so one undo takes back both', () => {
