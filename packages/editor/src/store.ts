@@ -3,7 +3,7 @@
 // it comes from typing, the toolbar, undo, or later an AI edit, and each
 // listener hears which blocks changed and who made the change, so the frame
 // being typed in does not redraw what it already shows.
-import { apply, become, emptyHistory, merge, rebase, record, redo, settle, settleMerged, undo, withPlaces, withTies, type Applied, type Doc, type History, type Id, type NodeShape, type Op, type PlacedSpot, type Selection } from '@shellnote/core'
+import { apply, become, emptyHistory, endRun, merge, rebase, record, redo, settle, settleMerged, undo, withPlaces, withTies, type Applied, type Doc, type History, type Id, type NodeShape, type Op, type PlacedSpot, type Selection } from '@shellnote/core'
 import { AssetStore } from './assets.js'
 
 export interface Change {
@@ -212,6 +212,11 @@ export class EditorStore {
     })
     this.#emit(result.changed, options.origin, true)
     return result
+  }
+
+  /** What is typed next is an undo step of its own, however soon it comes. A colour or a move being tried stays one step. */
+  endTyping(): void {
+    if (/^(?:type|title):/u.test(this.#history.done.at(-1)?.key ?? '')) this.#history = endRun(this.#history)
   }
 
   undo(): boolean {

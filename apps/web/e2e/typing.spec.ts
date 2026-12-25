@@ -74,6 +74,41 @@ test('on a page held up as a line is clicked into, the key pressed next moves th
   }
 })
 
+test('typing goes back with one Undo; after a press elsewhere, however soon, what is typed is a step of its own', async ({ page }) => {
+  await startTyping(page)
+  // No time passes, as for the fastest of hands.
+  await page.evaluate(() => {
+    const now = Date.now()
+    Date.now = () => now
+  })
+  const text = async (): Promise<string> => (await blocks(page)).map((block) => block.md).join('|')
+  await page.keyboard.type('Words of')
+  await page.keyboard.type(' a line')
+  const line = (await page.locator('.nw-frame .ProseMirror > *').first().boundingBox())!
+  await page.mouse.click(line.x + 2, line.y + line.height / 2)
+  await page.keyboard.press('Home')
+  await page.keyboard.type('The ')
+  await expect.poll(text).toBe('The Words of a line')
+  await page.keyboard.press('Control+z')
+  await expect.poll(text).toBe('Words of a line')
+  // Gone to the find bar and back, with no press.
+  await page.keyboard.press('End')
+  await page.keyboard.type(' here')
+  await page.keyboard.press('Control+f')
+  const find = page.getByRole('search').getByRole('textbox').first()
+  await expect(find).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(find).toHaveCount(0)
+  await page.keyboard.type(' again')
+  await expect.poll(text).toBe('Words of a line here again')
+  await page.keyboard.press('Control+z')
+  await expect.poll(text).toBe('Words of a line here')
+  await page.keyboard.press('Control+z')
+  await expect.poll(text).toBe('Words of a line')
+  await page.keyboard.press('Control+z')
+  await expect.poll(text).toBe('')
+})
+
 test('Markdown-style shortcuts make headings, lists, to-dos and quotes', async ({ page }) => {
   await startTyping(page)
   const keys = page.keyboard

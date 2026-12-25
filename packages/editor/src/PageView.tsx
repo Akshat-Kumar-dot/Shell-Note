@@ -43,6 +43,7 @@ import { drawnLay, frameStyle, rowGap, sheetAt } from './running.js'
 import { TitleHead } from './TitleHead.js'
 import { removeChosen, type ScreenRect } from './selection.js'
 import type { EditorStore } from './store.js'
+import { useTypingRuns } from './typingRuns.js'
 
 export interface PageViewProps {
   /** The note to show. With a store, the store's own note is shown as it changes, so what holds the view need not
@@ -177,6 +178,7 @@ function insertPage(store: EditorStore, at: number, desk: HTMLElement | null): v
  */
 export function PageView(props: PageViewProps) {
   const { store, doc: given } = props
+  useTypingRuns(store)
   const doc = useSyncExternalStore(store?.subscribe ?? NO_STORE, () => (store ? store.doc : given))
   // A board is one endless page under a camera, which the view of pages cannot draw (board/BoardView.tsx, its code beside it).
   if (doc.kind === 'board') return <BoardWithCode doc={props.doc} zoom={props.zoom} onZoom={props.onZoom} assets={props.assets} store={store} active={props.active} />
