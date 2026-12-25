@@ -90,6 +90,11 @@ All notable changes to ShellNote are listed here. The format follows
   and Endless every way. An endless note made pages is cut exactly as it prints, made smaller to fit when it is wider
   than its paper; pages made endless go one below another with nothing on them moved. Each is one change, which Undo
   takes back; the commands `note.endless` and `note.across` do the same.
+- Boards: one endless page, of one of two kinds, asked as it is made. A flowchart has steps joined by arrows, with text
+  boxes, pictures and handwriting anywhere on it, Tidy to lay it out again, and areas that each print on a page of their
+  own. A canvas has cards put anywhere, which hold words, pictures, files (a PDF is read and a video played on its card)
+  and your other notes, with arrows between them and groups round them. It opens and saves `.canvas` files, the open
+  format Obsidian uses ([docs/canvas-files.md](docs/canvas-files.md)).
 - On a board, the arrow does what is under it. Pointing at a step shows its four points, and a drag from one to another
   step joins the two. A double-click on the bare board makes a step of the shape last used, ready to type in. A step
   chosen with a click takes what you type, at the end of its words. The pointer says what a press will do: a move
@@ -216,3 +221,6 @@ All notable changes to ShellNote are listed here. The format follows
   and shrank from its middle, away from the pen.
 - A key pressed while the app is busy for a moment acts where the caret is. Before, Enter pressed just after Home or a
   click could part the line where the caret had been.
+- What you typed last is kept, however soon its page is closed or loaded again. Before, words typed in the last half
+  second could be lost. Typing without a pause is saved every two seconds, and the browser asks before the page goes only
+  when something could not be kept.
