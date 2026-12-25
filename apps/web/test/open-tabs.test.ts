@@ -21,9 +21,6 @@ async function startWith(saved: unknown): Promise<typeof import('../src/shell/st
   return import('../src/shell/state.js')
 }
 
-/** Each start loads the whole app's state afresh, which a busy computer takes long over. */
-const START = 60_000
-
 describe('the notes open in tabs', () => {
   it('come back with their kinds when the app starts again, a board’s too', async () => {
     const { openNotes } = await startWith([
@@ -38,7 +35,7 @@ describe('the notes open in tabs', () => {
       { id: 'n3', title: 'Old' },
       { id: 'n4', title: 'Plain' },
     ])
-  }, START)
+  })
 
   it('keep a board’s kind from one start to the next', async () => {
     const first = await startWith([])
@@ -46,5 +43,5 @@ describe('the notes open in tabs', () => {
     const written: unknown = JSON.parse(localStorage.getItem(OPEN)!)
     const next = await startWith(written)
     expect(next.openNotes.value).toEqual([{ id: 'n1', title: 'Plan', kind: 'board' }])
-  }, START)
+  })
 })

@@ -345,14 +345,14 @@ describe('big changes', () => {
       const gone = apply(made, [...steps, ...boxes])
       apply(gone.doc, gone.inverse)
     }
-    // The quickest of five runs: those a busy computer slowed decide nothing.
+    // The middle of three runs: one slow run, on a busy computer, decides nothing.
     const timed = (count: number): number => {
-      const runs = [0, 1, 2, 3, 4].map(() => {
+      const runs = [0, 1, 2].map(() => {
         const before = performance.now()
         run(count)
         return performance.now() - before
       })
-      return Math.min(...runs)
+      return runs.sort((a, b) => a - b)[1]!
     }
     timed(400)
     expect(timed(2000) / Math.max(1, timed(400))).toBeLessThan(12)
