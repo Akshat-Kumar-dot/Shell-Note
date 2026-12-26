@@ -21,7 +21,7 @@ async function startWith(saved: unknown): Promise<typeof import('../src/shell/st
   return import('../src/shell/state.js')
 }
 
-describe('the notes open in tabs', () => {
+describe('the notes open in tabs', { tags: ['slow'] }, () => {
   it('come back with their kinds when the app starts again, a board’s too', async () => {
     const { openNotes } = await startWith([
       { id: 'n1', title: 'How a post is published', kind: 'board' },

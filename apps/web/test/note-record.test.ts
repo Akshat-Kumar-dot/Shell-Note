@@ -67,7 +67,7 @@ const same = async (records: NoteRecords, kept: Kept, doc: Doc): Promise<void> =
 }
 
 describe('a note in the browser’s storage', () => {
-  it('is, read back, the note last written, through changes, other tabs and writes that came to nothing', async () => {
+  it('is, read back, the note last written, through changes, other tabs and writes that came to nothing', { tags: ['slow'] }, async () => {
     for (let seed = 1; seed <= 60; seed++) {
       const random = numbers(seed * 7919)
       const kept = new Kept()

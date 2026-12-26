@@ -175,7 +175,7 @@ describe("a flowchart's code beside it", () => {
     expect(code.text()).toBe('flowchart TD\n  A[First] --> B[Two]')
   })
 
-  it('whatever is typed, drawn and undone, says what the board is, and undoes to where it began', () => {
+  it('whatever is typed, drawn and undone, says what the board is, and undoes to where it began', { tags: ['slow'] }, () => {
     const texts = ['flowchart TD', '', 'flowchart LR\n  A --> B', 'flowchart TD\n  A[One] --> B{Two}\n  B -->|yes| C', 'flowchart TD\n  A[One --> B', 'flowchart TD\n  %% said\n  A --> B & C', 'graph TD\n  C --> A', 'flowchart TD\n  D([D])\n  A -.-> D']
     for (let seed = 0; seed < 300; seed++) {
       const random = randomFrom(seed)

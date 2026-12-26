@@ -36,6 +36,7 @@ For the desktop app you also need Windows, the [Rust toolchain](https://rustup.r
    pnpm check      # typecheck, lint and unit tests
    pnpm e2e        # browser tests, for anything people see or touch
    ```
+   While you work, `pnpm test:quick` runs all but the slowest unit tests in under half a minute.
 4. Open a pull request and fill in the template. The checks run again there and must pass before it is merged.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains where things live and how a keystroke, a pen stroke or an AI

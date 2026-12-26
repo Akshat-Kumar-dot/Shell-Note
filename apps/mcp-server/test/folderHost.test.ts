@@ -149,7 +149,7 @@ describe('on a real disk', () => {
     for (const folder of made) rmSync(folder, { recursive: true, force: true })
   })
 
-  it('a server works only in a folder that is a library already, and its change is in the note\'s file', async () => {
+  it('a server works only in a folder that is a library already, and its change is in the note\'s file', { tags: ['slow'] }, async () => {
     const base = fresh('library')
     const folder = path.join(base, 'Notes')
     await NodeFiles.open(folder, 'own') // Made here as a person would make it; the library's files below are its own.

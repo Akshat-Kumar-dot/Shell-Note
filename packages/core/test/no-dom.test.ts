@@ -13,7 +13,7 @@ async function rulesHit(code: string, file = 'packages/core/src/probe.ts'): Prom
   return (result?.messages ?? []).map((m) => m.ruleId ?? m.message)
 }
 
-describe('the no-DOM rule for packages/core', () => {
+describe('the no-DOM rule for packages/core', { tags: ['slow'] }, () => {
   it('rejects DOM globals', async () => {
     expect(await rulesHit('export const t = document.title\n')).toContain('no-restricted-globals')
     expect(await rulesHit('export const w = window.innerWidth\n')).toContain('no-restricted-globals')

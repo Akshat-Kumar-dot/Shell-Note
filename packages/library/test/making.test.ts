@@ -47,7 +47,7 @@ const random = (seed: number): ((below: number) => number) => {
 }
 
 describe('what a note is kept as, made elsewhere', () => {
-  it('is the same to the byte as made here, through changes to several notes', async () => {
+  it('is the same to the byte as made here, through changes to several notes', { tags: ['slow'] }, async () => {
     for (let seed = 1; seed <= 12; seed++) {
       const { making, told } = joined()
       const next = random(seed * 7919)
@@ -129,7 +129,7 @@ describe('what a note is kept as, made elsewhere', () => {
 })
 
 describe('a note kept in a folder again and again', () => {
-  it('is always what the screen gave, whatever changed, here or on another device', async () => {
+  it('is always what the screen gave, whatever changed, here or on another device', { tags: ['slow'], timeout: 60_000 }, async () => {
     for (let seed = 1; seed <= 25; seed++) {
       const clock = new Clock()
       const next = random(seed * 104729)
@@ -193,5 +193,5 @@ describe('a note kept in a folder again and again', () => {
       expect(sameContent(last, await one.read(id))).toBe(true)
       for (const [block, md] of wrote) expect(last.block.get(block), block).toMatchObject({ md })
     }
-  }, 60_000)
+  })
 })

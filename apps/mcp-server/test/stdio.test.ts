@@ -19,7 +19,7 @@ import { Blocks } from '@shellnote/core'
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 /** Starting a program takes a moment, longer on a busy computer. */
-const SLOW = 90_000
+const SLOW = { tags: ['slow'], timeout: 90_000 }
 
 const made: string[] = []
 afterAll(() => {
@@ -96,6 +96,7 @@ const revOf = (reply: Reply): number => Number(/^rev (\d+)/u.exec(text(reply))![
 describe('the server program', () => {
   it(
     'does the whole of the work in the 2025 form: lists, reads, styles a block, inserts a diagram, and refuses a stale rev',
+    SLOW,
     async () => {
       const { folder, own, app, note } = await library()
       const server = new Running(['--library', folder, '--data', own])
@@ -161,11 +162,11 @@ describe('the server program', () => {
       expect(log[0]!.entry).toMatchObject({ source: 'mcp', model: 'test-client 1.2', instruction: 'The exit check.', targets: ['t1'] })
       expect(log[0]!.undo).toBeDefined()
     },
-    SLOW,
   )
 
   it(
     'answers the 2026 form, where nothing is said first and every request stands alone',
+    SLOW,
     async () => {
       const { folder, own, note } = await library()
       const server = new Running(['--library', folder, '--data', own])
@@ -185,11 +186,11 @@ describe('the server program', () => {
       const log = JSON.parse(readFileSync(path.join(own, 'log', `${note}.json`), 'utf8')) as { entry: Record<string, unknown> }[]
       expect(log[0]!.entry.model).toBe('modern-client 3')
     },
-    SLOW,
   )
 
   it(
     'does not start where there is no library, and says why in plain words, on standard error alone',
+    SLOW,
     async () => {
       const base = mkdtempSync(path.join(os.tmpdir(), 'shellnote-stdio-none-'))
       made.push(base)
@@ -210,7 +211,6 @@ describe('the server program', () => {
       expect(await version.ended).toBe(0)
       expect(version.lines).toEqual([`0.${contract().contract}.0`])
     },
-    SLOW,
   )
 })
 
@@ -240,6 +240,7 @@ describe('what the program is told', () => {
 describe('a note kept as it was', () => {
   it(
     'is listed for the person at a terminal, and brought back, which can itself be taken back',
+    SLOW,
     async () => {
       const { folder, own, app, note } = await library()
       const args = ['--library', folder, '--data', own]
@@ -287,6 +288,5 @@ describe('a note kept as it was', () => {
       expect(await unsaid.ended).toBe(2)
       expect(unsaid.stderr).toContain('--restore needs')
     },
-    SLOW,
   )
 })

@@ -16,6 +16,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:quick": "vitest run -c vitest.quick.config.ts",
     "test:watch": "vitest",
     "dev": "vite apps/web",
     "build": "vite build apps/web",

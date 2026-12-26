@@ -46,7 +46,7 @@ describe('the app commands', () => {
     }
   })
 
-  it('are each found from every way they are said, an example in each {field}', () => {
+  it('are each found from every way they are said, an example in each {field}', { tags: ['slow'], timeout: 15_000 }, () => {
     const finder = new Finder(APP_COMMANDS, APP_LIMITS)
     for (const spec of APP_COMMANDS) {
       const shape = shapeOf(spec.name)
@@ -57,7 +57,7 @@ describe('the app commands', () => {
       }
     }
     // Every way of saying every command: about 3 s alone, longer while the other test files run beside it.
-  }, 15_000)
+  })
 
   it('ask first exactly when they cannot be undone', () => {
     const asking = APP_COMMANDS.filter((spec) => spec.asks).map((spec) => spec.name)

@@ -10,7 +10,7 @@ const text = (id: string, parent: string, md: string, at?: number): Op => ({ op:
 const words = (doc: Doc): string[] => doc.block.list().flatMap((block) => (block.type === 'text' ? [block.md] : []))
 
 for (const conflicts of ['copies', 'overwrites'] as const) {
-  it(`ends the same on every device with nothing lost, when the cloud service ${conflicts === 'copies' ? 'keeps conflicted copies' : 'lets the later file overwrite'}`, async () => {
+  it(`ends the same on every device with nothing lost, when the cloud service ${conflicts === 'copies' ? 'keeps conflicted copies' : 'lets the later file overwrite'}`, { tags: ['slow'], timeout: 120_000 }, async () => {
     for (let run = 0; run < 20; run++) {
       const clock = new Clock()
       const cloud = new Cloud(conflicts)
@@ -104,5 +104,5 @@ for (const conflicts of ['copies', 'overwrites'] as const) {
       const files = await Promise.all(devices.map(async (each) => (await each.folder.list()).map((i) => i.path).sort()))
       for (const list of files) expect(list, where).toEqual(files[0])
     }
-  }, 120_000)
+  })
 }
