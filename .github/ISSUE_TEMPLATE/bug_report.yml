@@ -1,5 +1,6 @@
 name: Bug report
 description: Something does not work as it should.
+title: 'Where: what goes wrong'
 labels: [bug]
 body:
   - type: textarea
@@ -39,4 +40,11 @@ body:
     id: more
     attributes:
       label: Anything else
-      description: Screenshots, the AI model you used, error messages from the browser console.
+      description: The AI model you used, error messages from the browser console.
+  - type: upload
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: A picture or a short video of what you see, if it helps.
+    validations:
+      required: false

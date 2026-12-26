@@ -1,5 +1,6 @@
 name: Feature request
 description: An idea to make ShellNote better.
+title: 'Where: what you would like'
 labels: [enhancement]
 body:
   - type: textarea

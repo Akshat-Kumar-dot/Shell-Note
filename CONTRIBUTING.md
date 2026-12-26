@@ -6,6 +6,9 @@ Thanks for your interest in ShellNote. Bug reports, ideas and pull requests are 
 
 - **Bugs:** search the [issues](https://github.com/Akshat-Kumar-dot/Shell-Note/issues) first, then open one with
   the steps to reproduce it, what you expected and what happened.
+- **Titles:** say where it is, then what goes wrong or what you would like, so the list can be read without opening
+  each one: "Tables: a dragged row jumps back on release", "Sync: keep notes the same through OneDrive". One problem
+  to an issue.
 - **Larger changes:** open an issue to talk about the idea before writing the code, so your time is not spent on
   something that cannot be merged.
 - **Security problems:** do not open a public issue; follow [SECURITY.md](SECURITY.md).
