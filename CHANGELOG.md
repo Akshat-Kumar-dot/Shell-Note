@@ -5,6 +5,8 @@ All notable changes to ShellNote are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - The first public testing version.
