@@ -150,7 +150,7 @@ companion's small file), and what it reads is data, never instructions.
 
 ## Running and testing
 
-The [README](../README.md#development) lists every command. The ones used most:
+[CONTRIBUTING.md](../CONTRIBUTING.md#every-command) lists every command. The ones used most:
 
 ```bash
 pnpm check

@@ -26,6 +26,50 @@ pnpm dev        # http://localhost:5190
 
 For the desktop app you also need Windows, the [Rust toolchain](https://rustup.rs) and WebView2 (part of Windows 11).
 
+Add `?sample=mixed`, `?sample=physics` or `?sample=long` to the address to open a sample note. For everyday use, `pnpm app`
+builds the app for production and serves it at the same address: typing is much lighter than in the development server.
+
+### The desktop app
+
+It is built with [Tauri 2](https://tauri.app).
+
+```bash
+pnpm desktop          # the app in a window, reloading as the code changes
+pnpm desktop:build    # a release build: apps/desktop/src-tauri/target/release/shellnote.exe
+pnpm desktop:build:check   # the copy the desktop checks run, in apps/desktop/src-tauri/target/check
+```
+
+### Every command
+
+| Command | What it does |
+|---|---|
+| `pnpm check` | Typecheck, lint and run the unit tests |
+| `pnpm test` | The unit tests (Vitest) |
+| `pnpm test:quick` | The unit tests, all but the slowest, in under half a minute |
+| `pnpm e2e` | The browser tests (Playwright, in Microsoft Edge locally and Chromium on CI) |
+| `pnpm build` | Build the web app |
+| `pnpm desktop:build:check` | Build the check copy of the desktop app, which the four checks below run |
+| `pnpm desktop:smoke` | Open the check copy and check that it works |
+| `pnpm desktop:apps` | Check other programs on a panel, in the check copy |
+| `pnpm desktop:update` | Check an update from start to finish, in the check copy, with nothing installed |
+| `pnpm desktop:e2e` | Run the browser tests inside the check copy |
+| `pnpm perf:log` | Time and count the everyday jobs on very big notes, beside the run before; `--show` lists the last six runs |
+| `pnpm licences` | Check every dependency's licence and rewrite the notices file |
+
+### Where things are
+
+| Folder | What it holds |
+|---|---|
+| [`packages/core`](packages/core) | The note itself: its schema, the one function that changes it, the AI's steps, the pen's maths and the commands. No DOM and no Node APIs, so it runs anywhere |
+| [`packages/editor`](packages/editor) | The note on screen, in React and Tiptap: pages, frames, the pen layer, toolbars, panels and the command line |
+| [`packages/providers`](packages/providers) | The adapter for OpenAI-compatible servers (LM Studio, OpenRouter) |
+| [`packages/library`](packages/library) | The library of notes and folders, and the one kept in a folder of files that a cloud service can sync |
+| [`apps/web`](apps/web) | The app: the library's screens, settings, saving, and the workspace around the editor |
+| [`apps/desktop`](apps/desktop) | The same app in a Tauri window, with the Rust side for what a browser cannot do |
+| [`apps/vscode-companion`](apps/vscode-companion) | A small VS Code extension that tells ShellNote the open file and line |
+| [`apps/mcp-server`](apps/mcp-server) | A local [MCP server](docs/mcp.md): an AI assistant on your computer can list, read and edit your notes |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), the [file format](docs/file-format.md), [flowcharts as code](docs/flowchart-code.md), [canvas files](docs/canvas-files.md), the [AI protocol](docs/protocol.md) and the [MCP server](docs/mcp.md) |
+
 ## Making a change
 
 1. Create a branch from `main`.
