@@ -42,6 +42,15 @@ For the desktop app you also need Windows, the [Rust toolchain](https://rustup.r
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains where things live and how a keystroke, a pen stroke or an AI
 edit travels through the code.
 
+## Speed
+
+A test never judges speed by the clock, since a slow or busy computer would fail it: it counts the work the code does
+(`packages/core/test/steps.ts`), which is the same on every computer.
+
+To see what a change does to speed, run `pnpm perf:log` before it and after it. It times and counts the everyday jobs on
+very big notes and shows them beside the run before; `pnpm perf:log --show` shows the last six runs. The log stays on
+your computer.
+
 ## Code conventions
 
 - **TypeScript in strict mode, ES modules.** Relative imports end in `.js`, even though the file on disk is `.ts`.

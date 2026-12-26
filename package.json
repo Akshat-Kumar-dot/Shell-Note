@@ -30,6 +30,7 @@
     "licences": "node scripts/licences.mjs",
     "perf:ui": "tsx apps/web/perf/ui.ts",
     "perf:board": "tsx apps/web/perf/board.ts",
+    "perf:log": "tsx packages/core/perf/speed.ts",
     "desktop": "node apps/desktop/run.mjs dev",
     "desktop:build": "node apps/desktop/run.mjs build",
     "desktop:build:check": "node apps/desktop/run.mjs build-check",
