@@ -3,6 +3,7 @@
 // chart of many steps takes time in step with its size, and a change on a big board only as long as what it reaches.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import { apply, BoardLinks, boardLinks, createDoc, linkKey, nodeSize, type Block, type Doc, type Link, type NodeBlock, type Op } from '../../src/index.js'
 
 const SHAPES = ['box', 'diamond', 'pill', 'circle'] as const
@@ -173,9 +174,11 @@ describe('a board’s links kept from one change to the next', () => {
 
 /** One chart running down, `count` steps long: every fifth a decision whose "no" leads two steps back. */
 function longChart(count: number, charts = 1): Doc {
+  // Made directly, as a file would hold it: thousands of steps added by one change take seconds.
   const doc = createDoc({ board: true })
   const page = doc.pages[0]!
-  const ops: Op[] = []
+  const blocks = doc.block.edit()
+  const free: string[] = []
   for (let c = 0; c < charts; c++)
     for (let i = 0; i < count; i++) {
       const n = c * count + i
@@ -185,43 +188,30 @@ function longChart(count: number, charts = 1): Doc {
       const to: Link[] = []
       if (i + 1 < count) to.push(decision ? { node: `n${n + 1}`, label: 'yes' } : { node: `n${n + 1}` })
       if (decision && i >= 2) to.push({ node: `n${n - 2}`, label: 'no' })
-      ops.push({ op: 'add', block: { id: `n${n}`, r: 0, type: 'node', page, x: (c % 30) * 9000 + Math.round((5000 - size.w) / 2), y: Math.floor(c / 30) * (count * 3600 + 6000) + i * 3600, w: size.w, h: size.h, shape, md, ...(to.length > 0 ? { to } : {}) } as Block })
+      blocks.set(`n${n}`, { id: `n${n}`, r: 0, type: 'node', page, x: (c % 30) * 9000 + Math.round((5000 - size.w) / 2), y: Math.floor(c / 30) * (count * 3600 + 6000) + i * 3600, w: size.w, h: size.h, shape, md, ...(to.length > 0 ? { to } : {}) } as Block)
+      free.push(`n${n}`)
     }
-  return apply(doc, ops).doc
-}
-
-/** The fastest of five runs: a slow run or two, on a busy computer such as a shared test machine, decides nothing. */
-function timed(run: () => void): number {
-  let fastest = Infinity
-  for (let i = 0; i < 5; i++) {
-    const before = performance.now()
-    run()
-    fastest = Math.min(fastest, performance.now() - before)
-  }
-  return fastest
+  return { ...doc, block: blocks.freeze(), page: { [page]: { ...doc.page[page]!, free } } }
 }
 
 describe('a board’s links, on a big board', () => {
-  it('take time in step with the size of one long chart: eight times the steps, some eight times as long', () => {
+  it('take time in step with the size of one long chart: eight times the steps, some eight times as long', { tags: ['slow'] }, () => {
     // A way back was given every other step of its chart, and looked through them all: eight times the steps took
     // some sixty-four times as long.
     const [small, big] = [longChart(1000), longChart(8000)]
     const page = (doc: Doc): string => doc.pages[0]!
-    timed(() => boardLinks(small, page(small)))
-    expect(timed(() => boardLinks(big, page(big))) / Math.max(1, timed(() => boardLinks(small, page(small))))).toBeLessThan(20)
+    expect(stepsOf(() => boardLinks(big, page(big))) / stepsOf(() => boardLinks(small, page(small)))).toBeLessThan(20)
   })
 
-  it('take, after a change, only as long as what the change reaches: a step moved on a board of 10,000', () => {
+  it('take, after a change, only as long as what the change reaches: a step moved on a board of 10,000', { tags: ['slow'] }, () => {
     const doc = longChart(10, 1000)
     const page = doc.pages[0]!
     const kept = new BoardLinks()
-    const build = timed(() => new BoardLinks().update(doc, page))
+    const build = stepsOf(() => new BoardLinks().update(doc, page))
     kept.update(doc, page)
     const step = doc.block.get('n4005') as NodeBlock
-    // One move for each of timed's five runs.
     const moves = [1, 2, 3, 4, 5].map((i) => apply(doc, [{ op: 'move', id: step.id, to: { page, x: step.x + i * 300, y: step.y } }]).doc)
-    let i = 0
-    const change = timed(() => kept.update(moves[i++]!, page))
+    const change = Math.max(...moves.map((moved) => stepsOf(() => kept.update(moved, page))))
     expect(kept.update(moves[2]!, page)).toEqual(boardLinks(moves[2]!, page))
     expect(change * 10).toBeLessThan(build)
   })

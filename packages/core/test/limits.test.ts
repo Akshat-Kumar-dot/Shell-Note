@@ -2,6 +2,7 @@
 // would hold the app for seconds or minutes, on every device that looks at the folder it lies in: such a file is
 // refused before any block is checked, and a note is never grown past what its own file may hold.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from './steps.js'
 import { apply, createDoc, fromFiles, MAX_BLOCKS, toFiles, ValidationError, type Block, type Doc, type Op } from '../src/index.js'
 import { expectError } from './helpers.js'
 import { Blocks } from '../src/blocks.js'
@@ -28,18 +29,18 @@ describe('the most blocks a note holds', () => {
   it('a file with more is refused, with words a person can read, before its blocks are checked', () => {
     const files = filesWith(MAX_BLOCKS + 1)
     let refused: unknown
-    const before = performance.now()
-    try {
-      fromFiles(files)
-    } catch (error) {
-      refused = error
-    }
-    const took = performance.now() - before
+    const steps = stepsOf(() => {
+      try {
+        fromFiles(files)
+      } catch (error) {
+        refused = error
+      }
+    })
     expect(refused).toBeInstanceOf(ValidationError)
     expect((refused as ValidationError).code).toBe('bad_doc')
     expect((refused as ValidationError).hint).toBe('This note is too large to open: it holds more than 50,000 blocks.')
-    // Refused on the count alone: checking fifty thousand blocks takes seconds, counting them a few milliseconds.
-    expect(took).toBeLessThan(1500)
+    // Refused on the count alone: some 6 steps for each block, where checking one takes more than 150.
+    expect(steps / MAX_BLOCKS).toBeLessThan(20)
   })
 
   it('a note that is full takes no more blocks, so it never outgrows its own file', () => {

@@ -1,6 +1,7 @@
 // Grouping strokes into ink blocks, finding strokes, and erasing them. Every
 // change goes through apply() and undoes exactly (step checks both).
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import { apply, createDoc, type Doc, type Id, type InkBlock, type Stroke } from '../../src/index.js'
 import { cutStroke, eraseOps, cutOps, hull, isScratch, scratchTargets } from '../../src/ink/erase.js'
 import { editInk, JOIN_GAP, JOIN_TIME, placeStroke, shifted, type LastStroke } from '../../src/ink/group.js'
@@ -175,10 +176,11 @@ describe('finding strokes', () => {
       }
     }
     expect(inkBlocks(big, page)).toHaveLength(40)
-    const start = performance.now()
-    for (let i = 0; i < 100; i++) strokesAlong(big, page, [{ x: 2000 + i * 100, y: 5000 }, { x: 2050 + i * 100, y: 5100 }], 100)
-    // A hundred eraser moves; each is far under a frame.
-    expect((performance.now() - start) / 100).toBeLessThan(4)
+    // A hundred eraser moves, none looking at every stroke of the page.
+    const steps = stepsOf(() => {
+      for (let i = 0; i < 100; i++) strokesAlong(big, page, [{ x: 2000 + i * 100, y: 5000 }, { x: 2050 + i * 100, y: 5100 }], 100)
+    })
+    expect(steps / 100).toBeLessThan(2000)
   })
 })
 

@@ -2,6 +2,7 @@
 // found across many hands (seeds), and curves, handwriting and scribbles are
 // left alone.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import { pathLength } from '../../src/ink/geometry.js'
 import { drawShape, pulledKey, recognise, straightLine } from '../../src/ink/shapes.js'
 import { around, cursive, drawn, zigzag } from './strokes.js'
@@ -75,9 +76,11 @@ describe('shapes, when the pen is held', () => {
 
   it('is quick enough to run as the pen lifts', () => {
     const strokes = SEEDS.flatMap((seed) => [drawn(around(3000, 3000, 2000, 2000, seed), { seed, wobble: 0.02 }), cursive(0, 0, 6, seed)])
-    const start = performance.now()
-    for (const stroke of strokes) recognise(stroke)
-    expect((performance.now() - start) / strokes.length).toBeLessThan(5)
+    const steps = stepsOf(() => {
+      for (const stroke of strokes) recognise(stroke)
+    })
+    // Some 18,000 steps for a stroke: far less than a millisecond.
+    expect(steps / strokes.length).toBeLessThan(100_000)
   })
 
   it('never smooths a sharp corner into a curve', () => {

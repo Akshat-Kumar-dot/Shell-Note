@@ -3,6 +3,7 @@
 // exactly those a walk through every block gives, in the same order.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import { apply, moveOps, type Doc, type Id, type Op } from '../../src/index.js'
 import { Namer, planTransaction, transactions } from '../arbitraries.js'
 import { BOARD } from '../fixtures/index.js'
@@ -55,15 +56,12 @@ describe('a step moved, with the ink on it', () => {
     let doc: Doc = { ...BOARD, block: blocks.freeze(), page: { ...BOARD.page, [page]: { ...BOARD.page[page]!, free } } }
     // The first move makes what points to what; each change after hands it on.
     doc = apply(doc, moveOps(doc, ['s25000'], 100, 0)).doc
-    let took = 0
-    for (let i = 0; i < 100; i++) {
-      const before = performance.now()
-      const ops = moveOps(doc, ['s25000'], 100, 0)
-      took += performance.now() - before
+    for (let i = 0; i < 20; i++) {
+      let ops: Op[] = []
+      // Some 50 steps of work; one walk through every block takes 50,000 and more.
+      expect(stepsOf(() => void (ops = moveOps(doc, ['s25000'], 100, 0)))).toBeLessThan(500)
       doc = apply(doc, ops).doc
     }
-    // A hundred moves in what one walk through every block took before.
-    expect(took).toBeLessThan(30)
     expect(moveOps(doc, ['s25000'], 1, 0).map((op) => (op.op === 'move' ? op.id : op.op))).toEqual(['s25000', 'k50'])
   })
 })

@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import { ALL_TIDY_RULES, bandOf, baselineOf, changes, createDoc, finish, isWriting, letterShifts, levelShifts, newStepOp, spacingShifts, tidyBoxOps, tidyStroke, penPoints, placeStroke, Recording, samePoints, tidied, tidyNoteOps, tidyOps, tidyWord, rowsOf, writingOn, type Doc, type Id, type LastStroke, type Stroke } from '../../src/index.js'
 import { dist, MM, pointsOf, triplesOf, type Pt } from '../../src/ink/geometry.js'
 import { step } from '../helpers.js'
@@ -87,11 +88,8 @@ describe.skipIf(recordings.length === 0).each(recordings)('tidying the writing i
 
   it('keeps every stroke, in order; moves no point; takes off or adds at most 1 mm; and a second tidy changes nothing', () => {
     let changed = 0
-    const times: number[] = []
     for (const word of words) {
-      const t0 = performance.now()
       const tidy = tidyWord(word)
-      times.push(performance.now() - t0)
       expect(tidy).toHaveLength(word.length)
       const after = word.map((s, i) => tidied(s, tidy[i]!))
       word.forEach((s, i) => {
@@ -108,10 +106,13 @@ describe.skipIf(recordings.length === 0).each(recordings)('tidying the writing i
       })
       expect(tidyWord(after).every((t, i) => !changes(t, after[i]!.length))).toBe(true)
     }
-    times.sort((a, b) => a - b)
     // Small fixes: most strokes stay exactly as written.
     expect(changed / words.flat().length).toBeLessThan(0.35)
-    expect(times[times.length >> 1]!).toBeLessThan(2)
+    // Some 20,000 steps for a word: far less than a millisecond.
+    const steps = stepsOf(() => {
+      for (const word of words) tidyWord(word)
+    })
+    expect(steps / words.length).toBeLessThan(80_000)
   })
 
   it('finds the words of a name and a sentence on one line', () => {

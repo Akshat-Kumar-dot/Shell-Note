@@ -1,5 +1,6 @@
 // A card's Markdown read into its paragraphs, line by line.
 import { describe, expect, it } from 'vitest'
+import { growthOf, TOO_FAST } from '../steps.js'
 import { cardTextOps } from '../../src/index.js'
 import { Namer } from '../arbitraries.js'
 import { CANVAS } from '../fixtures/index.js'
@@ -58,10 +59,6 @@ describe('a card read from Markdown', () => {
       const words = said.split('word').length - 1
       expect(JSON.stringify(read(said)).split('word').length - 1, JSON.stringify(said)).toBe(words)
     }
-    const from = performance.now()
-    read('- [ '.repeat(50_000))
-    read('`'.repeat(100_000))
-    read('> a\n'.repeat(20_000))
-    expect(performance.now() - from).toBeLessThan(3000)
+    for (const piece of ['- [ ', '`', '> a\n']) expect(growthOf(read, piece), piece).toBeLessThan(TOO_FAST)
   })
 })

@@ -3,6 +3,7 @@
 // copy as plain data goes through JSON, never quietly through the browser's own copying.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from './steps.js'
 import { arrayIndex, Blocks, createDoc, plainOf, writtenVersion, type Block } from '../src/index.js'
 
 const text = (id: string, md = id): Block => ({ id, r: 0, type: 'text', parent: 'f1', role: 'p', indent: 0, md })
@@ -79,11 +80,13 @@ describe('a note’s blocks in parts', () => {
     expect(one.get('b25000')).toEqual(text('b25000', 'changed'))
     expect(many.get('b25000')).toEqual(text('b25000'))
     expect(one.get('b0')).toBe(many.get('b0'))
-    // A thousand changes, each its own version, in far less time than copying the blocks a thousand times would take.
-    const before = performance.now()
+    // A thousand changes, each its own version, in some 50,000 steps; copying the blocks a thousand times takes 1,500,000,
+    // however quick the copy.
     let blocks = many
-    for (let i = 0; i < 1000; i++) blocks = blocks.with(text(`b${(i * 37) % 50_000}`, `${i}`))
-    expect(performance.now() - before).toBeLessThan(500)
+    const steps = stepsOf(() => {
+      for (let i = 0; i < 1000; i++) blocks = blocks.with(text(`b${(i * 37) % 50_000}`, `${i}`))
+    })
+    expect(steps).toBeLessThan(500_000)
     expect(blocks.size).toBe(50_000)
   })
 
@@ -110,10 +113,8 @@ describe('a note’s blocks in parts', () => {
     const many = Blocks.from(Array.from({ length: 50_000 }, (_, i) => text(`b${i}`)))
     const one = many.edit().set('b25000', text('b25000', 'changed')).set('new', text('new')).delete('b7').freeze()
     expect(one.changedFrom(many).sort()).toEqual(['b25000', 'b7', 'new'])
-    const before = performance.now()
-    for (let i = 0; i < 200; i++) one.changedFrom(many)
-    // Some 0.02 ms each; looking at every block takes 2 ms and more.
-    expect((performance.now() - before) / 200).toBeLessThan(0.5)
+    // Some 1,400 steps; looking at every block takes 50,000 and more.
+    expect(stepsOf(() => one.changedFrom(many))).toBeLessThan(5000)
   })
 
   it('are kept in lists that are the very same ones where nothing changed, in the note’s order', () => {

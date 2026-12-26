@@ -5,6 +5,7 @@
 // reply says, with its words. On a note of pages, nothing of it is there. And what code does on a board with no model
 // at all: a shape, a colour, a step taken away, a link between steps named in words, a new empty step.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import {
   apply,
   BOARD_SHOWN,
@@ -58,26 +59,18 @@ const asked = (model: { asked: CompleteRequest[] }, n: number): string => model.
 
 /** One chart running down, `count` steps long, each linked to the next. */
 function chain(count: number): Doc {
+  // Made directly, as a file would hold it: fifty thousand steps added by one change take seconds.
   const doc = createDoc({ board: true })
   const page = doc.pages[0]!
-  const ops: Op[] = []
+  const blocks = doc.block.edit()
+  const free: string[] = []
   for (let i = 0; i < count; i++) {
     const md = `Step ${i}`
     const size = nodeSize('box', md)
-    ops.push({ op: 'add', block: { id: `n${i}`, r: 0, type: 'node', page, x: 0, y: i * 3600, w: size.w, h: size.h, shape: 'box', md, ...(i + 1 < count ? { to: [{ node: `n${i + 1}` }] as Link[] } : {}) } as Block })
+    blocks.set(`n${i}`, { id: `n${i}`, r: 0, type: 'node', page, x: 0, y: i * 3600, w: size.w, h: size.h, shape: 'box', md, ...(i + 1 < count ? { to: [{ node: `n${i + 1}` }] as Link[] } : {}) } as Block)
+    free.push(`n${i}`)
   }
-  return apply(doc, ops).doc
-}
-
-/** The fastest of five runs: a slow run or two, on a busy computer, decides nothing. */
-function timed(run: () => void): number {
-  let fastest = Infinity
-  for (let i = 0; i < 5; i++) {
-    const before = performance.now()
-    run()
-    fastest = Math.min(fastest, performance.now() - before)
-  }
-  return fastest
+  return { ...doc, block: blocks.freeze(), page: { [page]: { ...doc.page[page]!, free } } }
 }
 
 describe('what the model is told on a board', () => {
@@ -153,7 +146,7 @@ describe('what the model is shown of a board', () => {
     expect(makeAliases(BOARD, { blocks: ['f1', 'n1'] }).selected.map((s) => s.id)).toEqual(['n1', 't1'])
   })
 
-  it(`never more than ${BOARD_SHOWN} steps: the same request reads the same, and as quickly, on 100 steps or 50,000`, () => {
+  it(`never more than ${BOARD_SHOWN} steps: the same request reads the same, and as quickly, on 100 steps or 50,000`, { tags: ['slow'] }, () => {
     const [small, big] = [chain(100), chain(50_000)]
     // As the board's screen does in a quiet moment, before any request.
     for (const doc of [small, big]) preparePointers(doc.block)
@@ -162,8 +155,7 @@ describe('what the model is shown of a board', () => {
     expect(makeAliases(big, { blocks: ['n25000'] }).near).toHaveLength(BOARD_SHOWN - 1)
     expect(many.split('\n')).toHaveLength(few.split('\n').length)
     expect(many.length).toBeLessThan(few.length * 1.2)
-    timed(() => read(small, 'n50'))
-    expect(timed(() => read(big, 'n25000'))).toBeLessThan(10 * Math.max(1, timed(() => read(small, 'n50'))))
+    expect(stepsOf(() => read(big, 'n25000'))).toBeLessThan(10 * stepsOf(() => read(small, 'n50')))
   })
 })
 

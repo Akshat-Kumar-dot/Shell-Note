@@ -1,6 +1,7 @@
 // ShellNote's own code: each line read on its own, all a flowchart holds said, and read back as itself.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { growthOf, TOO_FAST } from '../../steps.js'
 import type { CodeChart } from '../../../src/board/code/change.js'
 import { lexOwn, readOwn, writeOwn } from '../../../src/board/code/own.js'
 import { AnyColor, NodeShape } from '../../../src/index.js'
@@ -152,11 +153,6 @@ describe('a chart written in ShellNote code', () => {
   })
 
   it('is read in time whatever it holds', () => {
-    for (const piece of ['"', '""', 'step A "', '#', '-', '1x', 'a.', 'step A at 1,1\n', '<-> ']) {
-      const src = piece.repeat(Math.ceil(100_000 / piece.length))
-      const from = performance.now()
-      readOwn(src)
-      expect(performance.now() - from, piece).toBeLessThan(3000)
-    }
+    for (const piece of ['"', '""', 'step A "', '#', '-', '1x', 'a.', 'step A at 1,1\n', '<-> ']) expect(growthOf(readOwn, piece), piece).toBeLessThan(TOO_FAST)
   })
 })

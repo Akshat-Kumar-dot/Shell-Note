@@ -1,6 +1,7 @@
 // Unit tests for apply(). Every successful case goes through step(), which
 // also checks that the result is valid and that the inverse restores the input.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from './steps.js'
 import { apply, createDoc, validateDoc, type Block, type Doc, type Op } from '../src/index.js'
 import physics from './fixtures/physics.json' with { type: 'json' }
 import { deepFreeze, expectError, step } from './helpers.js'
@@ -319,7 +320,7 @@ describe('transactions', () => {
 })
 
 describe('big changes', () => {
-  it('take time in step with their size: a board of steps with their ink and links, and text boxes, made, taken away and put back', () => {
+  it('take time in step with their size: a board of steps with their ink and links, and text boxes, made, taken away and put back', { tags: ['slow'] }, () => {
     // One change makes the board, one takes all of it away, and its undo puts it back. Were the whole note looked
     // through for each block added or taken away, five times the blocks would take some twenty-five times as long.
     const run = (count: number): void => {
@@ -345,17 +346,8 @@ describe('big changes', () => {
       const gone = apply(made, [...steps, ...boxes])
       apply(gone.doc, gone.inverse)
     }
-    // The middle of three runs: one slow run, on a busy computer, decides nothing.
-    const timed = (count: number): number => {
-      const runs = [0, 1, 2].map(() => {
-        const before = performance.now()
-        run(count)
-        return performance.now() - before
-      })
-      return runs.sort((a, b) => a - b)[1]!
-    }
-    timed(400)
-    expect(timed(2000) / Math.max(1, timed(400))).toBeLessThan(12)
+    run(400)
+    expect(stepsOf(() => run(2000)) / stepsOf(() => run(400))).toBeLessThan(12)
   })
 })
 

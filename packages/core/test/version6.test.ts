@@ -2,6 +2,7 @@
 // words in it and the nodes it points to; ink that belongs to a node. A link is kept on the node it leaves, so it is
 // made and taken away by `update`, and no operation is new. Nothing in an older note changes.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from './steps.js'
 import { apply, createDoc, fromFiles, isEndless, outline, parseDoc, readBlocks, SCHEMA_VERSION, settle, startAs, structureProblems, toFiles, validateDoc, writtenVersion, type Block, type Doc, type Op } from '../src/index.js'
 import { BOARD, PHYSICS } from './fixtures/index.js'
 import { asJson, cloneDoc, expectError, step } from './helpers.js'
@@ -213,20 +214,11 @@ describe('a board and the other kinds of note', () => {
       }
       return doc
     }
-    // The middle of three runs: one slow run, on a busy computer, decides nothing.
-    const timed = (doc: Doc): number => {
-      const runs = [0, 1, 2].map(() => {
-        const before = performance.now()
-        expect(structureProblems(doc)).toEqual([])
-        return performance.now() - before
-      })
-      return runs.sort((a, b) => a - b)[1]!
-    }
     const [fifth, full] = [chain(10_000), chain(49_999)]
-    timed(fifth)
-    // Five times the nodes take about five times as long. Were each link looked up among all the nodes, it would
+    expect(structureProblems(full)).toEqual([])
+    // Five times the nodes take about five times the steps. Were each link looked up among all the nodes, it would
     // be twenty-five times.
-    expect(timed(full) / Math.max(1, timed(fifth))).toBeLessThan(12)
+    expect(stepsOf(() => structureProblems(full)) / stepsOf(() => structureProblems(fifth))).toBeLessThan(12)
   })
 })
 

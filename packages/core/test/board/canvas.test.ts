@@ -1,6 +1,7 @@
 // A canvas (version 11): what it may hold, its arrows from side to side, its groups, the order it is read in, and what a
 // hand makes on it.
 import { describe, expect, it } from 'vitest'
+import { stepsOf } from '../steps.js'
 import {
   alongWith, apply, arrowRoute, become, besideCard, canvasOrder, CanvasLinks, CARD, cardAt, cardUnder, colourOps, createDoc, drawArrowOps, facing, fromFiles, heldBy, linksOf, merge, moveArrowOps, moveCardOps,
   newCardOps, outline, parseDoc, penOnBoard, plainOf, readBlocks, roomNear, roundCards,
@@ -210,11 +211,15 @@ describe('groups', () => {
     expect(canvasOrder(doc, doc.page[PAGE]!).map((block) => block.id)).toEqual(['g1', 'g2', 'g3', 'a'])
   })
 
-  it('by the thousand are read in a moment', () => {
-    const many = canvas(...Array.from({ length: 6000 }, (_, i) => group(`g${i}`, i, i, 100_000 - 2 * i, 100_000 - 2 * i)))
-    const from = performance.now()
-    expect(canvasOrder(many, many.page[PAGE]!)).toHaveLength(6000)
-    expect(performance.now() - from).toBeLessThan(2000)
+  it('by the thousand are read in a moment', { tags: ['slow'] }, () => {
+    // Each inside the one before it; and side by side, where every one of them is looked at for each before it lies in none.
+    const nested = (i: number): Op => group(`g${i}`, i, i, 100_000 - 2 * i, 100_000 - 2 * i)
+    const apart = (i: number): Op => group(`g${i}`, (i % 100) * 3000, Math.floor(i / 100) * 3000, 2000, 2000)
+    for (const made of [nested, apart]) {
+      const [fifth, many] = [1200, 6000].map((count) => canvas(...Array.from({ length: count }, (_, i) => made(i)))) as [Doc, Doc]
+      expect(canvasOrder(many, many.page[PAGE]!)).toHaveLength(6000)
+      expect(stepsOf(() => canvasOrder(many, many.page[PAGE]!)) / stepsOf(() => canvasOrder(fifth, fifth.page[PAGE]!))).toBeLessThan(12)
+    }
   })
 })
 

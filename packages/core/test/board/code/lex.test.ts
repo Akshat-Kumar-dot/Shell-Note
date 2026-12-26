@@ -2,6 +2,7 @@
 // right place, whatever the text.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { growthOf, TOO_FAST } from '../../steps.js'
 import { lexFlowchart, type Token } from '../../../src/board/code/lex.js'
 
 /** A line's tokens but its spaces, as kind:text. */
@@ -134,23 +135,11 @@ describe('any text', () => {
     fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 60 }), (src) => covers(src, lexFlowchart(src))), { numRuns: 1000 })
   })
 
-  it('costs what its length asks, however it is made', () => {
-    // The quickest of three: a computer busy with other tests stops any one of them for a while.
-    const timed = (src: string): number =>
-      Math.min(
-        ...[0, 0, 0].map(() => {
-          const from = performance.now()
-          lexFlowchart(src)
-          return performance.now() - from
-        }),
-      )
+  it('costs what its length asks, however it is made', { tags: ['slow'] }, () => {
     const parts = ['A -- ', 'A[(', 'A((x) ', 'A["', '-', '=', '<', 'A -- "', 'A( () & ', 'A[x & ', 'A@{', '|', 'A -. x == y -- ', '%%', '&', ';A--B', 'x.', ' ', 'o--', 'click A "', '[[[', 'A]']
     for (const part of parts) {
-      const [fifth, full] = [20_000, 100_000].map((length) => part.repeat(Math.ceil(length / part.length))) as [string, string]
-      timed(fifth)
-      // Five times the length takes about five times as long; were what follows looked through again for each piece, it
-      // would be twenty-five times.
-      expect(timed(full) / Math.max(5, timed(fifth)), part).toBeLessThan(12)
+      const full = part.repeat(Math.ceil(100_000 / part.length))
+      expect(growthOf(lexFlowchart, part), part).toBeLessThan(TOO_FAST)
       expect(covers(full, lexFlowchart(full)), part).toBe(true)
     }
   })

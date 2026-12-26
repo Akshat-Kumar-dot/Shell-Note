@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { growthOf, TOO_FAST } from './steps.js'
 import { checkInline, normalize, parseInline, plainText, serializeInline, type Inline } from '../src/index.js'
 
 const text = (v: string): Inline => ({ t: 'text', v })
@@ -164,10 +165,8 @@ describe('reading and writing md, on random input', () => {
 })
 
 describe('text full of signs that never close', () => {
-  it('is read in time that grows with its length', () => {
-    const from = performance.now()
-    for (const signs of ['[', '- [ ', '[x](', '$a ', '[[x](y)](z', '*[', '\\[[']) parseInline(signs.repeat(50_000))
-    expect(performance.now() - from).toBeLessThan(5000)
+  it('is read in time that grows with its length', { tags: ['slow'] }, () => {
+    for (const signs of ['[', '- [ ', '[x](', '$a ', '[[x](y)](z', '*[', '\\[[']) expect(growthOf(parseInline, signs), signs).toBeLessThan(TOO_FAST)
   })
 
   it('has every bracket that closes found where it closes', () => {
