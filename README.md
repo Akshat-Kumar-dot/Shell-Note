@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://shellnote.app"><img src="docs/images/button-browser.svg" alt="Open in your browser" height="32"></a>
+  <a href="https://github.com/Akshat-Kumar-dot/Shell-Note/releases/latest/download/ShellNote-Setup.exe"><img src="docs/images/button-windows.svg" alt="Download for Windows" height="32"></a>
   <a href="docs/features.md"><img src="docs/images/button-features.svg" alt="See all features" height="32"></a>
   <a href="LICENSE"><img src="docs/images/button-licence.svg" alt="Licence: Apache 2.0" height="32"></a>
 </p>
@@ -107,8 +108,9 @@ There is nothing to install for the browser version. Open [shellnote.app](https:
 kept in that browser, and clearing the browser's data removes it, so press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save the notes
 that matter as files.
 
-The Windows app has no installer to download yet. Until its first release you can build it yourself, as
-[CONTRIBUTING.md](CONTRIBUTING.md#the-desktop-app) describes.
+For Windows, download [the installer](https://github.com/Akshat-Kumar-dot/Shell-Note/releases/latest/download/ShellNote-Setup.exe).
+It isn't signed yet, so Windows may warn you the first time. Click *More info*, then *Run anyway*. When there is a new
+version the app tells you, and it installs when you click *Update now*.
 
 ### Setting up the AI
 
