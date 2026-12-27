@@ -5,6 +5,15 @@ All notable changes to ShellNote are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A main page at [shellnote.app](https://shellnote.app), with the terms and the privacy policy.
+
+### Changed
+
+- The app in the browser is at [shellnote.app/app](https://shellnote.app/app/). Your notes are there as before, and old
+  links and bookmarks open the same note.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

@@ -12,6 +12,7 @@ actions through the code, from the hand to the saved note.
 | `packages/providers` | The adapter that talks to OpenAI-compatible servers, such as LM Studio and OpenRouter (`openai.ts`) | |
 | `packages/library` | The library of notes and folders behind one interface (`store.ts`), and the one kept in a folder of files (`library.ts`) | Touch a browser, Node or Tauri: it reaches files only through the `Files` it is given |
 | `apps/web` | The app itself: the library's screens, settings, saving, and the workspace around the editor | |
+| `apps/web/landing` | The website's main page, at `/` where the app is at `/app/` | Reach another site: it shares the app's address, so a script on it could read the notes |
 | `apps/desktop` | The same app in a Tauri window, and the Rust side, chiefly other programs on a panel (`src-tauri/src`) | |
 | `apps/vscode-companion` | A small VS Code extension that tells ShellNote the open file and line | |
 | `apps/mcp-server` | A program an AI app starts to list, read and edit the notes of a library kept in a folder ([the MCP server](mcp.md)) | Reach anything but that folder and its own place; open a port; print anything but the protocol on standard output |

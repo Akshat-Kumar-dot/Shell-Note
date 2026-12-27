@@ -47,7 +47,10 @@ pnpm desktop:build:check   # the copy the desktop checks run, in apps/desktop/sr
 | `pnpm test` | The unit tests (Vitest) |
 | `pnpm test:quick` | The unit tests, all but the slowest, in under half a minute |
 | `pnpm e2e` | The browser tests (Playwright, in Microsoft Edge locally and Chromium on CI) |
-| `pnpm build` | Build the web app |
+| `pnpm build` | Build the website: the main page, and the app at `/app/` |
+| `pnpm site` | Build the website and serve it at http://localhost:5190 |
+| `pnpm dev:landing` | The main page alone, reloading as its code changes, at http://localhost:5195 |
+| `pnpm e2e:site` | Build the website and test it as a whole: the main page, the app, and old links |
 | `pnpm desktop:build:check` | Build the check copy of the desktop app, which the four checks below run |
 | `pnpm desktop:smoke` | Open the check copy and check that it works |
 | `pnpm desktop:apps` | Check other programs on a panel, in the check copy |
@@ -65,6 +68,7 @@ pnpm desktop:build:check   # the copy the desktop checks run, in apps/desktop/sr
 | [`packages/providers`](packages/providers) | The adapter for OpenAI-compatible servers (LM Studio, OpenRouter) |
 | [`packages/library`](packages/library) | The library of notes and folders, and the one kept in a folder of files that a cloud service can sync |
 | [`apps/web`](apps/web) | The app: the library's screens, settings, saving, and the workspace around the editor |
+| [`apps/web/landing`](apps/web/landing) | The website's main page, with the terms and the privacy policy: plain HTML, CSS and JavaScript |
 | [`apps/desktop`](apps/desktop) | The same app in a Tauri window, with the Rust side for what a browser cannot do |
 | [`apps/vscode-companion`](apps/vscode-companion) | A small VS Code extension that tells ShellNote the open file and line |
 | [`apps/mcp-server`](apps/mcp-server) | A local [MCP server](docs/mcp.md): an AI assistant on your computer can list, read and edit your notes |

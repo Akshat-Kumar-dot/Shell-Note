@@ -8,7 +8,7 @@
 <p align="center">Shell Note is an AI-native note-taking workspace where humans and AI work together.</p>
 
 <p align="center">
-  <a href="https://shellnote.app"><img src="docs/images/button-browser.svg" alt="Open in your browser" height="32"></a>
+  <a href="https://shellnote.app/app/"><img src="docs/images/button-browser.svg" alt="Open in your browser" height="32"></a>
   <a href="https://github.com/Akshat-Kumar-dot/Shell-Note/releases/latest/download/ShellNote-Setup.exe"><img src="docs/images/button-windows.svg" alt="Download for Windows" height="32"></a>
   <a href="docs/features.md"><img src="docs/images/button-features.svg" alt="See all features" height="32"></a>
   <a href="LICENSE"><img src="docs/images/button-licence.svg" alt="Licence: Apache 2.0" height="32"></a>
@@ -104,7 +104,7 @@ The full list of what it does is in [docs/features.md](docs/features.md), with t
 
 ## Install
 
-There is nothing to install for the browser version. Open [shellnote.app](https://shellnote.app) and start a note. It is
+There is nothing to install for the browser version. Open [shellnote.app/app](https://shellnote.app/app/) and start a note. It is
 kept in that browser, and clearing the browser's data removes it, so press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save the notes
 that matter as files.
 
