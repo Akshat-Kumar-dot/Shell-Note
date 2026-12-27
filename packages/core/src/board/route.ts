@@ -46,7 +46,8 @@ const SIDES: Readonly<Record<Flow, { far: Side; near: Side; plus: Side; minus: S
   left: { far: 'left', near: 'right', plus: 'bottom', minus: 'top' },
 }
 
-const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
+/** In whole units. The + 0 makes −0, which a chart running up or to the left can give, the 0 that any other gives. */
+const round = (point: Point): Point => ({ x: Math.round(point.x) + 0, y: Math.round(point.y) + 0 })
 
 /** The point halfway along a line of straight pieces. */
 function halfway(points: readonly Point[]): Point {

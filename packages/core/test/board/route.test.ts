@@ -24,6 +24,15 @@ describe('a link’s path', () => {
     expect(route.label).toEqual({ x: 2500, y: 2800 })
   })
 
+  it('of a chart that runs up or to the left turns at 0, never at −0', () => {
+    const up = routeLink(box(0, 3000), box(1000, -4600), 'up')
+    expect(up.points).toEqual([{ x: 2000, y: 3000 }, { x: 2000, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: -3000 }])
+    expect(up.label).toEqual({ x: 2500, y: 0 })
+    const left = routeLink(box(3000, 0), box(-7000, 600), 'left')
+    expect(left.points).toEqual([{ x: 3000, y: 800 }, { x: 0, y: 800 }, { x: 0, y: 1400 }, { x: -3000, y: 1400 }])
+    expect(left.label).toEqual({ x: 0, y: 1100 })
+  })
+
   it('to a node ahead and clear to one side, as a decision’s branch, leaves by the side that faces it and bends once', () => {
     const right = routeLink(box(0, 0), box(6000, 4000))
     expect(right.points).toEqual([{ x: 4000, y: 800 }, { x: 8000, y: 800 }, { x: 8000, y: 4000 }])
