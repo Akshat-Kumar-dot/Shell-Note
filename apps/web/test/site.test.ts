@@ -1,8 +1,12 @@
-// The check the website's workflow runs on the built page before publishing it (scripts/check-site.mjs): the page
+// The check the website's workflow runs on every built page before publishing it (scripts/check-site.mjs): a page
 // must say its encoding once and early, carry its content security policy before anything that loads or runs, take
 // scripts from the site alone, and hold no script of its own but JSON-LD, data that a browser never runs.
-import { describe, expect, it } from 'vitest'
-import { problemsOf } from '../../../scripts/check-site.mjs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { PAGES, problemsOf, problemsOfSite } from '../../../scripts/check-site.mjs'
+import { LANDING_POLICY } from '../landing/vite.config.js'
 import { websitePolicy } from '../vite.config.js'
 
 const encoding = '<meta charset="UTF-8">'
@@ -60,4 +64,73 @@ describe('the built website, before it is published', () => {
     expect(problemsOf(page(`${policy()}${app}`, '<div id="root" onclick="x()"></div>'))).toEqual(['a tag of the page has a handler written into it'])
     expect(problemsOf(page(`${policy()}<base href="https://example.com/">${app}`))).toContain('the page sets a base address')
   })
+})
+
+describe('the pages beside the app, which share its address and so could read the notes', () => {
+  it('pass with the main page’s own policy, or with one that refuses everything', () => {
+    expect(problemsOf(page(`${policy(LANDING_POLICY)}${app}`), { closed: true })).toEqual([])
+    expect(problemsOf(page(policy("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'"), ''), { closed: true })).toEqual([])
+  })
+
+  it('are refused with the app’s policy, or any that lets another site in', () => {
+    expect(problemsOf(page(`${policy()}${app}`), { closed: true })).toEqual(expect.arrayContaining([expect.stringMatching(/^connect-src is/u), expect.stringMatching(/^frame-src is/u)]))
+    const wider = LANDING_POLICY.replace("default-src 'self'", "default-src 'self'; img-src 'self' https://example.com")
+    expect(problemsOf(page(`${policy(wider)}${app}`), { closed: true })).toEqual(['the policy of a page beside the notes lets in https://example.com'])
+  })
+})
+
+describe('the built site as a whole', () => {
+  let folder = ''
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+  /** A small site with every page it must have, and the files changed as asked (undefined: left out). */
+  const site = (changed: Record<string, string | undefined> = {}): string => {
+    folder = mkdtempSync(join(tmpdir(), 'shellnote-site-'))
+    const plain = page(policy(LANDING_POLICY), '<a href="/">Home</a>')
+    const files: Record<string, string | undefined> = {
+      ...Object.fromEntries(PAGES.map((name) => [name, plain])),
+      'index.html': page(`${policy(LANDING_POLICY)}<script src="/old-links.js"></script>`, '<a href="/app/">Open</a>'),
+      'app/index.html': page(policy()),
+      'old-links.js': '',
+      ...changed,
+    }
+    for (const [name, text] of Object.entries(files)) {
+      if (text === undefined) continue
+      mkdirSync(dirname(join(folder, name)), { recursive: true })
+      writeFileSync(join(folder, name), text)
+    }
+    return folder
+  }
+
+  it('passes with every page in place, and checks the app’s page by the app’s rules', () => {
+    expect(problemsOfSite(site())).toEqual([])
+  })
+
+  it('says which page is missing, or which is not safe', () => {
+    expect(problemsOfSite(site({ 'terms.html': undefined }))).toEqual(['terms.html: the page is missing'])
+    rmSync(folder, { recursive: true, force: true })
+    expect(problemsOfSite(site({ 'more/index.html': page('') }))).toEqual(['more/index.html: the page has no content security policy'])
+  })
+
+  it('says when a page asks for a file that is not there', () => {
+    expect(problemsOfSite(site({ 'terms.html': page(policy(LANDING_POLICY), '<a href="/gone.html">x</a><a href="/privacy.html#a">y</a>') }))).toEqual(['terms.html: /gone.html is not there'])
+  })
+
+  it('says when a style asks for a picture or a font that is not there', () => {
+    expect(problemsOfSite(site({ 'assets/a.css': 'a{background:url(/pictures/gone.webp)}@font-face{src:url("a/b.woff2")}b{background:url(../old-links.js)}' }))).toEqual([
+      'assets/a.css: /pictures/gone.webp is not there',
+      'assets/a.css: a/b.woff2 is not there',
+    ])
+  })
+
+  it('wants the old links sent on before anything else of the main page', () => {
+    const late = page(`${policy(LANDING_POLICY)}<script defer src="/old-links.js"></script>`)
+    expect(problemsOfSite(site({ 'index.html': late }))).toEqual(['index.html: the first script must be /old-links.js, run at once'])
+  })
+})
+
+it('the main page asks for the open notes by the name the app keeps them under', () => {
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const name = /const OPEN = '([^']+)'/u.exec(read('../src/shell/state.ts'))![1]!
+  expect(read('../landing/public/visitor.js')).toContain(`kept('${name}')`)
 })

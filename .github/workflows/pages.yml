@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build the web app
+    name: Build the website
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -33,7 +33,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: The built page carries its content security policy
+      - name: Every built page carries its content security policy
         run: node scripts/check-site.mjs apps/web/dist
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

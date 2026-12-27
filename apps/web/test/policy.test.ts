@@ -3,6 +3,7 @@
 // These check what the policy must always say, whatever else changes: scripts from the app alone, none made at run
 // time, no plug-ins, no base address, no form sent anywhere.
 import { describe, expect, it } from 'vitest'
+import { LANDING_POLICY } from '../landing/vite.config.js'
 import { desktopPolicy, forWebsite, websitePolicy } from '../vite.config.js'
 
 const directives = (policy: string): Map<string, string[]> => new Map(policy.split(';').map((part) => part.trim().split(/\s+/u)).map(([name, ...sources]) => [name!, sources]))
@@ -73,5 +74,21 @@ describe('the content security policy', () => {
     expect(tags[1]).toEqual({ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: websitePolicy() }, injectTo: 'head-prepend' })
     // Then Zod is told not to make code at run time, which the policy refuses (public/no-compiled-checks.js).
     expect(tags[2]).toMatchObject({ tag: 'script', attrs: { src: '/no-compiled-checks.js' }, injectTo: 'head-prepend' })
+  })
+
+  it('the app at /app/ finds the script that comes first beside it', () => {
+    const learn = forWebsite.configResolved as unknown as (config: { base: string }) => void
+    const build = forWebsite.transformIndexHtml as unknown as (html: string) => { tags: { attrs: Record<string, unknown> }[] }
+    learn({ base: '/app/' })
+    expect(build('<head></head>').tags[2]!.attrs.src).toBe('/app/no-compiled-checks.js')
+    learn({ base: '/' })
+    expect(build('<head></head>').tags[2]!.attrs.src).toBe('/no-compiled-checks.js')
+  })
+
+  it('the main page, which shares its address with the notes, reaches no other site at all', () => {
+    const policy = directives(LANDING_POLICY)
+    for (const name of ['connect-src', 'frame-src', 'worker-src', 'object-src', 'base-uri', 'form-action']) expect(policy.get(name), name).toEqual(["'none'"])
+    expect(policy.get('script-src')).toEqual(["'self'"])
+    expect(LANDING_POLICY).not.toMatch(/https?:|data:|blob:|\*|["<>]/u)
   })
 })
