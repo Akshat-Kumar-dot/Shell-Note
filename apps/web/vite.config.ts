@@ -46,22 +46,28 @@ export function websitePolicy(): string {
 
 const underPolicy = process.env.SHELLNOTE_CSP === '1'
 
-/** Under a policy, the page first tells Zod not to make code at run time (public/no-compiled-checks.js says why). */
-const noCompiledChecks = { tag: 'script', attrs: { defer: true, src: '/no-compiled-checks.js' }, injectTo: 'head-prepend' } as const
+/** Under a policy, the page first tells Zod not to make code at run time (public/no-compiled-checks.js says why). It is where the app is: at `/`, or at `/app/` on the website. */
+const noCompiledChecks = () => ({ tag: 'script', attrs: { defer: true, src: `${base}no-compiled-checks.js` }, injectTo: 'head-prepend' }) as const
+let base = '/'
+const learnBase: Plugin['configResolved'] = (config) => {
+  base = config.base
+}
 
 /** The desktop app and the tests under its policy: the policy comes as a header (Tauri's, or the test server's). */
 const forDesktop: Plugin = {
   name: 'shellnote:no-compiled-checks',
-  transformIndexHtml: () => [noCompiledChecks],
+  configResolved: learnBase,
+  transformIndexHtml: () => [noCompiledChecks()],
 }
 
 /**
- * The website as built (`pnpm build`): the page's encoding, then the policy, as its first tags. Not while developing:
+ * The app as built for a browser (`pnpm app`, and at `/app/` on the website: `pnpm build`): the page's encoding, then the policy, as its first tags. Not while developing:
  * the dev server writes a script of its own into the page to reload it as code changes, which the policy would refuse.
  */
 export const forWebsite: Plugin = {
   name: 'shellnote:website-policy',
   apply: 'build',
+  configResolved: learnBase,
   // Tags asked for the same place go in as listed. The encoding first, moved from its place in index.html: HTML wants
   // it whole within the page's first 1024 bytes, and the policy is long. Then the policy, so it holds for everything
   // after it (scripts/check-site.mjs checks both).
@@ -70,7 +76,7 @@ export const forWebsite: Plugin = {
     tags: [
       { tag: 'meta', attrs: { charset: 'UTF-8' }, injectTo: 'head-prepend' },
       { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: websitePolicy() }, injectTo: 'head-prepend' },
-      noCompiledChecks,
+      noCompiledChecks(),
     ],
   }),
 }
