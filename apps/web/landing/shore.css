@@ -1,0 +1,507 @@
+/* The first screen: the bar, the beach, the words on it and the picture of the app. --u is the page's unit: the scene, the
+   words and the picture are all sized by it, so they keep together in every window. */
+@import './font.css';
+
+:root {
+  --u: max(min(100vw/1440,100svh/800),100vw/2560);
+  --ink: #07293a;
+  --soft: #0a3646;
+  --bar: #ffffffe8;
+  --page: #5fd0d2;
+  color-scheme: light;
+}
+
+:root.night {
+  --ink: #eef7fb;
+  --soft: #c0dbe8;
+  --bar: #0b2233d9;
+  --page: #04121f;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  font-family: Lexend,system-ui,sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid #0a84ff;
+  outline-offset: 3px;
+}
+
+.night :focus-visible {
+  outline-color: #7fd4ff;
+}
+
+.first {
+  position: relative;
+  height: 100svh;
+  min-height: calc(800*var(--u));
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.first canvas,
+.still {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.still {
+  background: 50% 0/calc(2560*var(--u)) calc(1200*var(--u)) no-repeat;
+}
+
+.day {
+  background-image: url('/pictures/still-day.webp');
+}
+
+.moon {
+  background-image: url('/pictures/still-night.webp');
+  opacity: 0;
+  transition: opacity 1.4s;
+}
+
+.night .moon {
+  opacity: 1;
+}
+
+.first canvas {
+  opacity: 0;
+  transition: opacity .7s;
+}
+
+.first.live canvas {
+  opacity: 1;
+}
+
+nav {
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  top: calc(24*var(--u));
+  transform: translateX(-50%);
+  width: calc(1000*var(--u));
+  height: max(50px,60*var(--u));
+  border-radius: calc(20*var(--u));
+  display: flex;
+  align-items: center;
+  gap: max(18px,28*var(--u));
+  padding: 0 max(9px,10*var(--u)) 0 max(16px,22*var(--u));
+  font-size: max(14px,15*var(--u));
+}
+
+nav:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 14px 34px -20px #06404e90;
+  will-change: opacity;
+  transition: background-color 1.4s,box-shadow 1.4s,opacity .5s;
+}
+
+.night nav:before {
+  box-shadow: inset 0 0 0 1px #9fdcff24,0 14px 34px -20px #000;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: max(9px,11*var(--u));
+  font-weight: 600;
+  font-size: max(16px,18*var(--u));
+  letter-spacing: -.02em;
+  margin-right: auto;
+}
+
+.logo svg {
+  height: max(23px,27*var(--u));
+  width: auto;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: max(9px,11*var(--u));
+  font-weight: 500;
+  white-space: nowrap;
+  background: #07293a;
+  color: #fff;
+  border-radius: max(12px,14*var(--u));
+  transition: background-color 1.4s,color 1.4s,transform .18s;
+}
+
+.button:hover {
+  transform: translateY(-1px);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.night .button {
+  background: #eafaff;
+  color: #062133;
+}
+
+.button svg {
+  width: max(14px,17*var(--u));
+  height: max(14px,17*var(--u));
+}
+
+nav .button {
+  height: max(36px,40*var(--u));
+  padding: 0 max(14px,17*var(--u));
+  border-radius: max(10px,12*var(--u));
+  font-size: max(13.5px,14.5*var(--u));
+}
+
+.words {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(108*var(--u));
+  text-align: center;
+  z-index: 2;
+  transition: color 1.4s;
+  pointer-events: none;
+}
+
+.words a {
+  pointer-events: auto;
+}
+
+h1 {
+  font-weight: 600;
+  letter-spacing: -.05em;
+  line-height: 1;
+  font-size: calc(93*var(--u));
+}
+
+.words p {
+  margin-top: calc(21*var(--u));
+  font-size: max(15.5px,19.5*var(--u));
+  line-height: 1.44;
+  letter-spacing: -.01em;
+  color: var(--soft);
+  transition: color 1.4s;
+  text-wrap: balance;
+}
+
+.go {
+  margin-top: calc(19*var(--u));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: max(20px,26*var(--u));
+}
+
+.go .button {
+  height: max(44px,56*var(--u));
+  padding: 0 max(20px,27*var(--u));
+  font-size: max(15px,17*var(--u));
+}
+
+/* no longer than the screen: a part that is never seen would still be painted, in the middle of the scroll */
+.app {
+  position: absolute;
+  left: 50%;
+  top: calc(522*var(--u));
+  width: calc(740*var(--u));
+  height: min(493.33*var(--u),max(100svh,800*var(--u)) - 506*var(--u));
+  transform: translateX(-50%);
+  border-radius: calc(15*var(--u));
+  overflow: hidden;
+  background: #f1f1f1;
+  box-shadow: 0 0 0 1px #3b1f1024,3px 5px 8px #4a230c5c,10px 18px 34px #4a230c59,26px 44px 80px #4a230c4d;
+  transition: box-shadow 1.4s,background-color 1.4s;
+  z-index: 3;
+}
+
+.app img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+  transition: opacity 1.4s;
+}
+
+.app img + img {
+  opacity: 0;
+}
+
+.night .app img + img {
+  opacity: 1;
+}
+
+.night .app {
+  background: #1b1b1b;
+  box-shadow: 0 0 0 1px #bfe9ff38,0 -8px 60px #1596ff26,14px 26px 60px #000000c0;
+}
+
+/* the switch: a sun that sets into its own small sea, and a moon that comes up */
+.sky {
+  position: relative;
+  flex: none;
+  width: max(50px,56*var(--u));
+  height: max(28px,31*var(--u));
+  border-radius: 99px;
+  overflow: hidden;
+  background: #a9e6ec;
+  box-shadow: inset 0 0 0 1px #07293a1f;
+  transition: background-color 1.2s,box-shadow 1.2s;
+}
+
+.sky i {
+  position: absolute;
+  border-radius: 50%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform-origin: 50% 50%;
+  transition: transform .95s cubic-bezier(.6,.05,.25,1);
+}
+
+.sky i {
+  width: max(15px,17*var(--u));
+  top: 16%;
+}
+
+.sky .sun {
+  left: 15%;
+  background: #ffb62e;
+  box-shadow: 0 0 0 max(2px,2.4*var(--u)) #ffcf6b80;
+}
+
+.sky .moon {
+  right: 15%;
+  background: #f2f9ff;
+  transform: translateY(170%);
+}
+
+.sky .moon:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 38%,#c3d8e6 0 13%,#0000 14%),radial-gradient(circle at 64% 60%,#cbdeea 0 17%,#0000 18%),radial-gradient(circle at 62% 24%,#d3e4ee 0 9%,#0000 10%);
+}
+
+.sky b {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  bottom: -6%;
+  height: 38%;
+  background: #2aa9b6;
+  transition: background-color 1.2s;
+  -webkit-mask: url('/pictures/ripple.svg') 0 0/26px 100%;
+  mask: url('/pictures/ripple.svg') 0 0/26px 100%;
+}
+
+.night .sky {
+  background: #0a2a44;
+  box-shadow: inset 0 0 0 1px #9fdcff40;
+}
+
+.night .sky .sun {
+  transform: translateY(170%);
+}
+
+.night .sky .moon {
+  transform: none;
+}
+
+.night .sky b {
+  background: #1490dc;
+}
+
+.rest {
+  position: absolute;
+  right: max(14px,18*var(--u));
+  bottom: max(14px,18*var(--u));
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  color: #4a2f1d;
+  opacity: .72;
+  transition: opacity .2s,color 1.4s;
+}
+
+.rest:before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff8f0b8;
+  z-index: -1;
+  transition: background-color 1.4s;
+}
+
+.rest:hover {
+  opacity: 1;
+}
+
+.night .rest {
+  color: #d6ecf8;
+}
+
+.night .rest:before {
+  background: #0c273ac9;
+}
+
+.rest svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rest .go-on {
+  display: none;
+}
+
+.paused .rest .go-on {
+  display: block;
+}
+
+.paused .rest .stop {
+  display: none;
+}
+
+.first:not(.can) .rest {
+  display: none;
+}
+
+.sand,
+.writing {
+  cursor: url('/pictures/stick.svg') 3 27,crosshair;
+}
+
+.writing {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 899px), (max-height: 479px), (max-aspect-ratio: 6/5) {
+  :root {
+    --u: min(100vw/390,100svh/390,1.55px);
+  }
+  .first {
+    height: auto;
+    min-height: max(100svh,1008*var(--u));
+  }
+  nav {
+    top: calc(10*var(--u));
+    width: calc(100% - 20*var(--u));
+    height: max(50px,54*var(--u));
+    border-radius: max(16px,18*var(--u));
+  }
+  nav > a:not(.logo) {
+    display: none;
+  }
+  .words {
+    top: calc(88*var(--u));
+    padding: 0 calc(18*var(--u));
+  }
+  h1 {
+    font-size: calc(57*var(--u));
+  }
+  .words p {
+    font-size: max(15.5px,16.5*var(--u));
+    margin-top: calc(14*var(--u));
+    max-width: calc(370*var(--u));
+    margin-inline: auto;
+  }
+  .words p br {
+    display: none;
+  }
+  .go {
+    flex-direction: column;
+    gap: calc(4*var(--u));
+    margin-top: calc(16*var(--u));
+  }
+  .go .button {
+    height: max(48px,50*var(--u));
+    font-size: max(16px,16.5*var(--u));
+  }
+  .still {
+    background-size: max(100vw,620*var(--u)) max(167.75vw,1040*var(--u));
+  }
+  .day {
+    background-image: url('/pictures/still-day-tall.webp');
+  }
+  .moon {
+    background-image: url('/pictures/still-night-tall.webp');
+  }
+  .app {
+    top: calc(684*var(--u));
+    width: calc(354*var(--u));
+    aspect-ratio: auto;
+    height: calc(334*var(--u));
+    border-radius: calc(14*var(--u)) calc(14*var(--u)) 0 0;
+  }
+  .app img {
+    width: auto;
+    height: auto;
+    inset: auto;
+    top: 0;
+    left: calc(-146*var(--u));
+    width: calc(560*var(--u));
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    transition: none!important;
+  }
+}
+
+/* the shapes the page draws more than once (the mark, the buttons' pictures) */
+.shapes {
+  display: none;
+}
+
+/* a button that opens the app says so to someone new, and "Open your notes" to someone who has written here before */
+.for-known,
+.has-notes .for-new {
+  display: none;
+}
+
+.has-notes .for-known {
+  display: inline;
+}

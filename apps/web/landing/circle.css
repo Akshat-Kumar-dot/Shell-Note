@@ -1,0 +1,528 @@
+/* The features: the circle of windows, and the one that is open. */
+/* over a plain page the bar is gone: its two ends slide to the corners (--out and --down are measured by the script) */
+nav .logo,
+nav .sky,
+nav .button {
+  will-change: translate;
+  transition: translate .8s cubic-bezier(.3,.8,.2,1),transform .18s;
+}
+
+nav .more {
+  will-change: opacity;
+  transition: opacity .4s;
+}
+
+.turning nav,
+.turning nav .button {
+  transition: color .9s,background-color .9s,translate .8s cubic-bezier(.3,.8,.2,1),transform .18s;
+}
+
+.turning nav .sky {
+  transition: background-color 1.2s,box-shadow 1.2s,translate .8s cubic-bezier(.3,.8,.2,1);
+}
+
+nav.plain {
+  color: #0a0b0c;
+  pointer-events: none;
+}
+
+.night nav.plain {
+  color: #fff;
+}
+
+nav.plain:before {
+  opacity: 0;
+  transition: background-color 1.4s,box-shadow 1.4s,opacity .18s;
+}
+
+nav.plain .more {
+  opacity: 0;
+  visibility: hidden;
+}
+
+nav.plain .logo {
+  translate: calc(-1px*var(--out)) calc(1px*var(--down));
+}
+
+nav.plain .sky,
+nav.plain .button {
+  translate: calc(1px*var(--out)) calc(1px*var(--down));
+}
+
+nav.plain .logo,
+nav.plain .sky,
+nav.plain .button {
+  pointer-events: auto;
+}
+
+nav.plain .button {
+  background: #0a0b0c;
+  color: #fff;
+}
+
+.night nav.plain .button {
+  background: #fff;
+  color: #000;
+}
+
+.stage,
+.round {
+  --page: #fbfaf7;
+  --ink: #0d1114;
+  --soft: #646970;
+  --faint: #dcdfe3;
+  --key: #f1f2f4;
+  --u: min(100vw/1440,100svh/800);
+}
+
+.night .stage,
+.night .round {
+  --page: #090d12;
+  --ink: #f1f5f8;
+  --soft: #9ba1a9;
+  --faint: #3a3d42;
+  --key: #1c1e21;
+}
+
+/* what is on this page stands still on the screen from the first moment, over page 1 too, and comes when it is its turn; behind it only
+   the plain ground goes by. The ground begins where page 1 ends */
+.faint {
+  opacity: .004;
+}
+
+/* the sand gives way to the plain ground softly, and only once the page moves: at rest page 1 is as it was */
+.melt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52%;
+  z-index: 1;
+  pointer-events: none;
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+html:not(.flies) .melt {
+  z-index: 4;
+}
+
+/* one rule changes the ground and the fade that runs out into it, so that no line shows between them while day turns into night */
+@property --fade {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #fbfaf7;
+}
+
+.melt,
+.round {
+  --fade: #fbfaf7;
+  transition: --fade .9s;
+}
+
+.night .melt,
+.night .round {
+  --fade: #090d12;
+}
+
+.melt {
+  background: linear-gradient(to bottom,color-mix(in srgb,var(--fade) 0%,transparent) 0%,color-mix(in srgb,var(--fade) 3%,transparent) 12%,color-mix(in srgb,var(--fade) 12%,transparent) 25%,color-mix(in srgb,var(--fade) 28%,transparent) 38%,color-mix(in srgb,var(--fade) 50%,transparent) 50%,color-mix(in srgb,var(--fade) 72%,transparent) 62%,color-mix(in srgb,var(--fade) 88%,transparent) 75%,color-mix(in srgb,var(--fade) 97%,transparent) 88%,var(--fade) 100%);
+}
+
+@supports not (color:color-mix(in srgb,red,blue)) {
+  .melt {
+    background: linear-gradient(to bottom,transparent,var(--fade));
+  }
+}
+
+/* the edge often falls between two rows of the screen, where a hair of sand would show: a thin strip of the ground lies over it */
+.round.over:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  height: 4px;
+  background: inherit;
+}
+
+/* on its way the window closes in on the open page: the list and the bars fade first, so that no half letter is ever seen */
+.veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.veil i {
+  position: absolute;
+  background: #fff;
+  transition: background-color 1.4s;
+}
+
+.veil i:nth-child(1) {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 17.4%;
+}
+
+.veil i:nth-child(2) {
+  left: 0;
+  top: 17.3%;
+  bottom: 0;
+  width: 29.4%;
+}
+
+.veil i:nth-child(3) {
+  right: 0;
+  top: 17.3%;
+  bottom: 0;
+  width: 2.9%;
+}
+
+.veil i:nth-child(4) {
+  left: 0;
+  right: 0;
+  top: 97%;
+  bottom: 0;
+}
+
+.veil i:nth-child(5) {
+  right: 2.8%;
+  top: 87.5%;
+  width: 6.4%;
+  bottom: 2.9%;
+}
+
+.night .veil i {
+  background: #262626;
+}
+
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 100svh;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  color: var(--ink);
+  transition: color .9s;
+}
+
+.flies .stage {
+  bottom: 0;
+}
+
+.round {
+  position: relative;
+  z-index: 1;
+  margin-top: -100svh;
+  background: var(--fade);
+}
+
+h2 {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 600;
+  letter-spacing: -.055em;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: center;
+  will-change: transform,opacity;
+}
+
+h2 i {
+  display: inline-block;
+  font-style: normal;
+  will-change: transform,opacity;
+}
+
+h2 b {
+  display: block;
+  font-weight: 600;
+  transition: opacity .16s,transform .3s cubic-bezier(.2,.8,.2,1);
+}
+
+h2.turn b {
+  opacity: 0;
+  transform: translateY(.12em);
+}
+
+h2 span {
+  display: block;
+  font-weight: 400;
+  letter-spacing: -.025em;
+  font-size: .225em;
+  margin-top: .62em;
+  color: var(--soft);
+  transition: opacity .2s,color .9s;
+}
+
+h2.named span {
+  opacity: 0;
+}
+
+/* a hair under 1 keeps the films on the page's own layer: moved to one of the screen's, they would stop the motion for a moment */
+.wins,
+.others {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  will-change: opacity;
+}
+
+.wins {
+  opacity: .999;
+}
+
+.one {
+  z-index: 2;
+}
+
+/* a window is drawn once, at its largest, and only moved and scaled from then on */
+.win {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  transform-origin: 0 0;
+  will-change: transform;
+  border-radius: var(--r);
+  box-shadow: 0 0 0 1px #0a0b0c1a;
+  transition: box-shadow .9s;
+}
+
+/* its shadow is a picture: a soft one of this size is too slow for the browser to draw at the moment a window comes in */
+.win:not(.one):before,
+.soft {
+  content: "";
+  position: absolute;
+  left: -15.5556%;
+  right: -15.5556%;
+  top: -16.6667%;
+  bottom: -31.6667%;
+  background: url('/pictures/shade.webp') 0 0/100% 100% no-repeat;
+}
+
+.win:not(.one):before {
+  transition: opacity .9s;
+}
+
+.night .win:not(.one):before {
+  opacity: 0;
+}
+
+/* the first window is the picture on the beach: there it shows the whole app and throws the shadow of page 1 on the sand */
+.aloft .app {
+  visibility: hidden;
+}
+
+.soft,
+.cast {
+  will-change: opacity;
+}
+
+.night .soft {
+  opacity: 0!important;
+}
+
+.turning .soft {
+  transition: opacity .9s;
+}
+
+.cast {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 3px 5px 8px #4a230c5c,10px 18px 34px #4a230c59,26px 44px 80px #4a230c4d;
+  transition: box-shadow 1.4s;
+}
+
+.night .cast {
+  box-shadow: 0 -8px 60px #1596ff26,14px 26px 60px #000000c0;
+}
+
+.whole {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  aspect-ratio: 3/2;
+  transform-origin: 0 0;
+  will-change: transform,opacity;
+}
+
+.whole img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 1.4s;
+}
+
+.whole img + img {
+  opacity: 0;
+}
+
+.night .whole img + img {
+  opacity: 1;
+}
+
+.night .win {
+  box-shadow: 0 0 0 1px #ffffff2e;
+}
+
+.rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  will-change: opacity;
+  pointer-events: none;
+  box-shadow: 0 0 0 calc(var(--hair)*1px) #0a0b0c14;
+  transition: box-shadow .9s;
+}
+
+.night .rim {
+  box-shadow: 0 0 0 calc(var(--hair)*1px) #ffffff26;
+}
+
+.win:focus-visible {
+  outline: calc(9*var(--u)) solid #0a84ff;
+  outline-offset: calc(9*var(--u));
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #fff;
+  transition: background-color .9s;
+}
+
+.night .pane {
+  background: #262626;
+}
+
+.pane video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  object-fit: cover;
+}
+
+.pane .set {
+  position: absolute;
+  inset: 0;
+  transition: opacity .8s;
+}
+
+.pane .set.gone {
+  opacity: 0;
+}
+
+.said {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.said div {
+  position: absolute;
+  opacity: 0;
+  left: 0;
+  top: 0;
+  will-change: transform,opacity;
+}
+
+.said h3 {
+  font-weight: 600;
+  letter-spacing: -.055em;
+  line-height: .98;
+  font-size: calc(92*var(--u));
+  text-wrap: balance;
+}
+
+.said p {
+  margin-top: calc(26*var(--u));
+  font-size: max(13.5px,23*var(--u));
+  line-height: 1.45;
+  letter-spacing: -.015em;
+  color: var(--soft);
+  max-width: 20em;
+  text-wrap: pretty;
+  transition: color .9s;
+}
+
+.said kbd {
+  font: inherit;
+  font-size: .8em;
+  color: var(--ink);
+  background: var(--key);
+  border-radius: .45em;
+  padding: .2em .55em;
+  margin: 0 .05em;
+}
+
+.dial {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(92*var(--u));
+  height: calc(46*var(--u));
+  will-change: transform,opacity;
+  overflow: visible;
+}
+
+.dial rect {
+  fill: var(--faint);
+  transition: fill .45s,transform .45s cubic-bezier(.2,.9,.25,1.2);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.dial .now {
+  fill: var(--ink);
+  transform: scale(1.32);
+}
+
+/* upright: the words stand under the open window. A phone held sideways has the room to set them beside it */
+@media (max-width: 899px) and (min-height: 480px), (max-aspect-ratio: 6/5) {
+  .stage,
+  .round {
+    --u: min(100vw/390,100svh/700);
+  }
+  h2 {
+    white-space: normal;
+    width: 4.4em;
+    line-height: .94;
+  }
+  h2 span {
+    font-size: .24em;
+    letter-spacing: -.02em;
+    margin-top: .8em;
+  }
+  .said h3 {
+    font-size: calc(60*var(--u));
+  }
+  .said p {
+    font-size: max(16px,17*var(--u));
+    margin-top: calc(14*var(--u));
+  }
+  .dial {
+    width: calc(80*var(--u));
+    height: calc(40*var(--u));
+  }
+}
+
+.stage:not(.out) .win {
+  cursor: default;
+}

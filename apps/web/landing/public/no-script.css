@@ -1,0 +1,48 @@
+/* Without JavaScript nothing moves, and the features stand below the beach as a plain list. */
+.stage {
+  position: static !important;
+  height: auto !important;
+  overflow: visible !important;
+  contain: none !important;
+  padding: 90px 24px 0;
+  background: #fbfaf7;
+}
+
+.stage h2 {
+  position: static;
+  white-space: normal;
+  font-size: clamp(44px, 8vw, 90px);
+}
+
+.stage .said,
+.stage .said div {
+  position: static;
+  opacity: 1;
+}
+
+.stage .said {
+  width: min(980px, 100%);
+  margin: 60px auto 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 44px 60px;
+}
+
+.stage .said h3 {
+  font-size: 30px;
+}
+
+.stage .said p {
+  margin-top: 10px;
+  font-size: 17px;
+}
+
+.stage .dial,
+.first .rest,
+.sky {
+  display: none;
+}
+
+.round {
+  margin-top: 0 !important;
+}

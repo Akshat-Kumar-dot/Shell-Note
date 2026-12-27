@@ -65,8 +65,13 @@ export default defineConfig(
   },
   {
     // The app's configs and end-to-end tests run in Node.
-    files: ['apps/web/*.ts', 'apps/web/e2e/**/*.ts'],
+    files: ['apps/web/*.ts', 'apps/web/landing/*.ts', 'apps/web/e2e/**/*.ts', 'apps/web/e2e-site/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The website's main page runs in the browser.
+    files: ['apps/web/landing/**/*.js'],
+    languageOptions: { globals: globals.browser },
   },
   {
     // The MCP server runs in Node. What it prints on stdout is the protocol itself, so nothing else may print there.

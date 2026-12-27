@@ -1,0 +1,434 @@
+/* The end of the page: "Your turn.", the links, and the name at the water's edge. */
+/* the live app stands beside the download wherever one can choose */
+.go .open,
+.go .get {
+  transition: background-color 1.4s,color 1.4s,box-shadow 1.4s,transform .18s;
+}
+
+.first .go {
+  gap: max(12px,14*var(--u));
+}
+
+.first .go .open {
+  background: #ffffffe0;
+  color: #07293a;
+  box-shadow: inset 0 0 0 1px #07293a1c;
+}
+
+.night .first .go .open {
+  background: #0b2233d9;
+  color: #eaf8ff;
+  box-shadow: inset 0 0 0 1px #9fdcff52;
+}
+
+body > nav .open {
+  background: #07293a14;
+  color: inherit;
+  margin-right: calc(-1*max(8px,17*var(--u)));
+}
+
+.night > body > nav .open {
+  background: #dff3ff1f;
+  color: inherit;
+}
+
+body > nav.plain .open {
+  background: #0a0b0c12;
+  color: #0a0b0c;
+}
+
+.night > body > nav.plain .open {
+  background: #ffffff21;
+  color: #fff;
+}
+
+.yours,
+.end {
+  --fade: #fbfaf7;
+  --ink: #0d1114;
+  --soft: #5c6269;
+  --faint: #dcdfe3;
+  --u: min(100vw/1440,100svh/800);
+  position: relative;
+  z-index: 2;
+  color: var(--ink);
+  background: var(--fade);
+  transition: --fade .9s,color .9s;
+}
+
+.night .yours,
+.night .end {
+  --fade: #090d12;
+  --ink: #f1f5f8;
+  --soft: #a3a9b1;
+  --faint: #30343a;
+}
+
+.yours {
+  text-align: center;
+  padding: calc(170*var(--u)) 24px calc(190*var(--u));
+}
+
+.yours h2 {
+  position: static;
+  white-space: normal;
+  font-size: clamp(64px,calc(148*var(--u)),190px);
+  will-change: auto;
+}
+
+.yours > p {
+  font-size: max(17px,calc(23*var(--u)));
+  line-height: 1.45;
+  letter-spacing: -.015em;
+  color: var(--soft);
+  margin: calc(28*var(--u)) auto 0;
+  max-width: 30em;
+  text-wrap: balance;
+  transition: color .9s;
+}
+
+.yours .go {
+  margin: max(30px,calc(40*var(--u))) auto 0;
+  gap: 14px;
+}
+
+.yours .button {
+  background: #0a0b0c;
+  color: #fff;
+}
+
+.night .yours .button {
+  background: #fff;
+  color: #000;
+}
+
+.yours .get {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.night .yours .get {
+  background: none;
+  color: var(--ink);
+}
+
+/* the footer: where everything is, and the name, which the waves run over and do not take */
+.end {
+  overflow: hidden;
+}
+
+.end .in {
+  width: min(max(1240px,86vw),100% - 80px);
+  margin: auto;
+  padding-top: 56px;
+  border-top: 1.5px solid var(--faint);
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 40px 100px;
+  transition: border-color .9s;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font-weight: 600;
+  font-size: max(21px,1.2vw);
+  letter-spacing: -.02em;
+}
+
+.mark svg {
+  height: 1.42em;
+  width: auto;
+}
+
+.who p {
+  color: var(--soft);
+  font-size: max(16px,.88vw);
+  line-height: 1.5;
+  margin-top: 14px;
+  text-wrap: balance;
+}
+
+.mark svg {
+  margin-left: -5px;
+}
+
+.links {
+  display: grid;
+  grid-template-columns: repeat(3,auto);
+  gap: 36px clamp(48px,7vw,120px);
+}
+
+.links h3 {
+  font-size: max(15px,.84vw);
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.links ul {
+  list-style: none;
+  padding: 0;
+  margin-top: 12px;
+}
+
+.links a {
+  display: inline-block;
+  padding: 5px 0;
+  font-size: max(15.5px,.86vw);
+  color: var(--soft);
+  letter-spacing: -.01em;
+  transition: color .15s;
+  white-space: nowrap;
+}
+
+.links a:hover {
+  color: var(--ink);
+}
+
+.tide {
+  --u: calc(100vw/1440);
+  position: relative;
+  height: calc(470*var(--u));
+  margin-top: calc(-34*var(--u) + 20px);
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(88*var(--u));
+  text-align: center;
+  font-weight: 600;
+  font-size: calc(289*var(--u));
+  line-height: .72;
+  letter-spacing: -.062em;
+  text-indent: -.05em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.tide canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: auto;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  transform: scaleY(-1);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tide.live:not(.dry) canvas {
+  opacity: 1;
+}
+
+.law {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 40px;
+  height: max(56px,calc(62*var(--u)));
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  font-size: max(14px,calc(15*var(--u)));
+  color: var(--ink);
+  transition: color .9s;
+}
+
+.live:not(.dry) .law {
+  color: #06303d;
+}
+
+.night .live:not(.dry) .law {
+  color: #e6f6ff;
+}
+
+.law {
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.law span {
+  margin-right: auto;
+}
+
+.law a:hover {
+  text-decoration: underline;
+  text-underline-offset: .3em;
+}
+
+.law .rest {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  color: inherit;
+  width: 36px;
+  height: 36px;
+  margin: 0 -8px 0 -6px;
+}
+
+.law .rest:before {
+  background: #ffffff73;
+}
+
+.night .law .rest {
+  color: inherit;
+}
+
+.night .law .rest:before {
+  background: #ffffff1f;
+}
+
+.tide:not(.live) .rest {
+  display: none;
+}
+
+.tide.dry .rest {
+  visibility: hidden;
+}
+
+.tide .rest .stop {
+  display: block;
+}
+
+.tide .rest .go-on,
+.tide.paused .rest .stop {
+  display: none;
+}
+
+.tide.paused .rest .go-on {
+  display: block;
+}
+
+/* over the words and the links the bar is out of the way */
+.yours .past {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(120*var(--u));
+  bottom: 0;
+  width: 1px;
+}
+
+@media (max-width: 1099px) {
+  .yours .past {
+    display: block;
+  }
+}
+
+body > nav {
+  transition: opacity .3s,visibility .3s;
+}
+
+.reads > body > nav {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (max-width: 899px), (max-aspect-ratio: 6/5) {
+  .yours {
+    --u: min(100vw/390,100svh/700);
+    padding: calc(110*var(--u)) 20px calc(110*var(--u));
+  }
+  .yours h2 {
+    width: auto;
+    font-size: calc(74*var(--u));
+  }
+  .yours .go {
+    width: min(420px,100%);
+    max-width: none;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .yours .button svg {
+    flex: none;
+  }
+  .yours .go .button {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 1099px) {
+  .end .in {
+    grid-template-columns: 1fr;
+    width: calc(100% - 48px);
+    padding-top: 44px;
+  }
+  .links {
+    grid-template-columns: repeat(3,1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .links {
+    grid-template-columns: 1fr 1fr;
+    gap: 34px 24px;
+  }
+  .links a {
+    font-size: 16px;
+    padding: 7px 0;
+  }
+  .tide {
+    --u: calc(100vw/780);
+    height: calc(440*var(--u) + 84px);
+    margin-top: 6px;
+  }
+  .name {
+    font-size: calc(156*var(--u));
+    bottom: calc(120*var(--u) + 72px);
+  }
+  .law {
+    padding: 0 24px 10px;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0 clamp(12px,4.4vw,20px);
+    font-size: clamp(13px,3.7vw,14px);
+  }
+  .law a {
+    padding: 7px 0;
+  }
+  .law span {
+    order: 1;
+    flex: 1 0 60%;
+    margin: 0;
+  }
+  .law .rest {
+    order: 2;
+  }
+}
+
+/* a phone cannot install a Windows app: there the live one comes first */
+@media (max-width: 899px) {
+  .first .go .open {
+    order: -1;
+    background: #07293a;
+    color: #fff;
+    box-shadow: none;
+  }
+  .night .first .go .open {
+    background: #eafaff;
+    color: #062133;
+    box-shadow: none;
+  }
+  .first .go .get {
+    background: #ffffffe0;
+    color: #07293a;
+  }
+  .night .first .go .get {
+    background: #0b2233d9;
+    color: #eaf8ff;
+  }
+  .first .go {
+    gap: 10px;
+  }
+}

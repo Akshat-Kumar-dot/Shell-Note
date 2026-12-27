@@ -1,0 +1,20 @@
+@font-face {
+  font-family: Lexend;
+  src: url('@fontsource/lexend/files/lexend-latin-400-normal.woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: Lexend;
+  src: url('@fontsource/lexend/files/lexend-latin-500-normal.woff2');
+  font-weight: 500;
+  font-display: block;
+}
+
+@font-face {
+  font-family: Lexend;
+  src: url('@fontsource/lexend/files/lexend-latin-600-normal.woff2');
+  font-weight: 600;
+  font-display: block;
+}
