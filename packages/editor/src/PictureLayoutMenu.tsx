@@ -1,6 +1,7 @@
 // The ways a picture may lie, under the button that opened them (pictureLayout.ts): five, each with a little drawing; and
-// on an endless sheet, for one on the page, whether it moves with the words it lies by or stays in its place.
-import { isLong, PICTURE_LAYOUTS, pictureLayoutOf, type Block, type PictureLayout } from '@shellnote/core'
+// for one on the page, whether it moves with the words it lies by or stays in its place. On an A4 page one behind the
+// words always stays.
+import { isLong, mayFasten, PICTURE_LAYOUTS, pictureLayoutOf, type Block, type PictureLayout } from '@shellnote/core'
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useDismiss, type Dismissal } from './dismiss.js'
@@ -113,7 +114,7 @@ function Ways({ store, picture, button }: { store: EditorStore; picture: Picture
           {LAYOUT_NAMES[layout]}
         </button>
       ))}
-      {page && isLong(page)
+      {page && mayFasten(store.doc) && (isLong(page) || lies !== 'behind')
         ? ([false, true] as const).map((stays) => (
             <button key={String(stays)} type="button" role="menuitemradio" aria-checked={stays === fixed} data-first={stays ? undefined : ''} onMouseDown={keep} onClick={choose(() => keepInPlace(store, picture.id, stays))}>
               {stays ? 'Stays in its place' : 'Moves with the text'}

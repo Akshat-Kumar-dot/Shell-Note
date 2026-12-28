@@ -117,14 +117,17 @@ describe('picture.layout', () => {
     expect(run(inText(), { layout: 'text' }).said).toBe('i is in the text, on a line of its own already: nothing changed')
   })
 
-  it('keeps one in its place on an endless sheet, and only there', () => {
+  it('keeps one in its place on the page, where it could move with the words', () => {
     const long = { long: true }
     const stays = run(onPage({}, long), { stay: true })
     expect(pictureOf(stays.doc)).toMatchObject({ fixed: true })
     expect(stays.said).toBe('i stays in its place')
     expect(pictureOf(run(stays.doc, { stay: false }).doc)).not.toHaveProperty('fixed')
     expect(pictureOf(run(inText({}, long), { layout: 'behind', stay: true }).doc)).toMatchObject({ behind: true, fixed: true })
-    expect(() => run(onPage(), { stay: true })).toThrow('endless sheet')
+    // On A4 pages, one in front of the words; one behind them always stays.
+    expect(pictureOf(run(onPage(), { stay: true }).doc)).toMatchObject({ fixed: true })
+    expect(() => run(onPage({ behind: true }), { stay: true })).toThrow('it always stays')
+    expect(() => run(inText(), { layout: 'behind', stay: true })).toThrow('it always stays')
     expect(() => run(inText({}, long), { stay: true })).toThrow('endless sheet')
     expect(() => run(inText(), {})).toThrow('Say how it lies')
   })

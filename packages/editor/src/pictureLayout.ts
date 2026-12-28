@@ -81,7 +81,7 @@ export function layPicture(store: EditorStore, id: Id, layout: PictureLayout): v
   change(store, id, layoutOps(doc, id, layout, drawnLay(doc), () => newId((candidate) => idTaken(doc, candidate)), drawnOnPage(doc, id)))
 }
 
-/** On an endless sheet: a picture on the page stays in its place, or moves with the words it lies by. */
+/** A picture on the page stays in its place, or moves with the words it lies by. */
 export function keepInPlace(store: EditorStore, id: Id, fixed: boolean): void {
   const picture = store.doc.block.get(id)
   if (picture?.type !== 'image' || !('page' in picture) || (picture.fixed === true) === fixed) return

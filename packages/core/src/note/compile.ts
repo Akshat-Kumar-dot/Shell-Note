@@ -10,6 +10,7 @@ import { newId } from '../ids.js'
 import { parseInline, plainText } from '../markdown/inline.js'
 import { isEndless, isLong, sized, type AnyColor, type Block, type BlockType, type Doc, type NodeShape, type Role } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
+import { mayFasten } from '../tie/fasten.js'
 import { MARGIN } from '../units.js'
 import { drawnSize } from '../pages/drawn.js'
 import { estimatedLay, movePageOps, pagesOfKids, partsOf, partTexts, removePageOps, runsOn, textsOn, type Lay } from '../pages/run.js'
@@ -708,13 +709,14 @@ export function compileNote(doc: Doc, command: string, input: NoteInput, context
     }
     case 'picture.layout': {
       const image = blockOfType(doc, input.block, context, 'image', 'picture')
-      if (input.layout === undefined && input.stay === undefined) throw new Error('Say how it lies: layout=text|left|right|behind|front, or stay=on|off on an endless sheet.')
+      if (input.layout === undefined && input.stay === undefined) throw new Error('Say how it lies: layout=text|left|right|behind|front, or stay=on|off for one on the page.')
       const ops = input.layout === undefined ? [] : layoutOps(doc, image.id, input.layout, context.lay ?? estimatedLay(doc), fresh, drawnPlace(doc, image.id, context))
       const said = input.layout === undefined ? [] : [LAYOUT_SAID[input.layout]]
       if (input.stay !== undefined) {
         const onPage = input.layout === undefined ? 'page' in image : input.layout === 'behind' || input.layout === 'front'
         const page = 'page' in image ? image.page : context.drawn?.get(image.id)?.page ?? doc.pages[0]!
-        if (!onPage || !isLong(doc.page[page])) throw new Error('Only a picture on the page of an endless sheet, behind or in front of the text, moves with the words or stays in its place: in the text it is always with them, and on an A4 page it always stays.')
+        const behind = input.layout === undefined ? 'page' in image && image.behind === true : input.layout === 'behind'
+        if (!onPage || !mayFasten(doc) || (behind && !isLong(doc.page[page]))) throw new Error('Only a picture on the page of a text moves with the words or stays in its place, in front of them, or on an endless sheet behind them too: in the text it is always with them, and behind them on an A4 page it always stays.')
         if (('page' in image && image.fixed === true) !== input.stay) ops.push({ op: 'update', id: image.id, set: { fixed: input.stay ? true : null } })
         said.push(input.stay ? 'stays in its place' : 'moves with the words it lies by')
       }
