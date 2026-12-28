@@ -8,11 +8,18 @@ All notable changes to ShellNote are listed here. The format follows
 ### Added
 
 - A main page at [shellnote.app](https://shellnote.app), with the terms and the privacy policy.
+- On A4 pages, a circle, an underline or a highlight drawn over a word goes with that word as you type above it, to the
+  next page too. What you draw in the margin or on open paper stays where it is. ShellNote 0.2.0 says to update when it
+  opens an A4 note with such marks.
 
 ### Changed
 
 - The app in the browser is at [shellnote.app/app](https://shellnote.app/app/). Your notes are there as before, and old
   links and bookmarks open the same note.
+
+### Fixed
+
+- An underline drawn right after a circle on another line is a drawing of its own, and stays with its own words.
 
 ## [0.2.0] - 2026-12-26
 

@@ -128,9 +128,9 @@ g1 group "Before we go"
 { "op": "link", "from": "f1", "to": "g1", "label": "first" }
 ```
 
-## Endless sheets
+## Things at words
 
-A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box stays with the words it was put at. Its outline lists each such thing under the block it belongs to, and says how it lies there:
+A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box stays with the words it was put at; on pages, a picture or handwriting that lies over words does, and everything else stays where it lies on the paper. The outline lists each such thing under the block it belongs to, and says how it lies there:
 
 ```
 Meeting
@@ -142,7 +142,7 @@ f1 frame
     i1 image beside the line of "Bring"
 ```
 
-It goes where those words go, whatever an edit changes, so an assistant never places it. When the block it belongs to is deleted, it stays, by the nearest words left.
+It goes where those words go, whatever an edit changes, so an assistant never places it. When the block it belongs to is deleted, it stays: by the nearest words left on an endless sheet, where it lies on a page.
 
 ## How it reaches your notes
 

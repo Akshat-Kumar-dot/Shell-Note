@@ -34,7 +34,7 @@ A note may be a board instead: one endless page holding a flowchart, its steps (
 
 A board may be a canvas: cards on an endless page (words, pictures, notes and files), some joined by arrows, some in groups. Its outline names blocks "card" and "group". get_guide("canvas") shows how to read and change one.
 
-A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box may belong to words: read_outline lists it under the block it belongs to, and says how it lies there: over "Thursday", beside the line of "Meet", below it. It goes where those words go, whatever you change, so you never place it. When you delete that block, it stays, by the nearest words left.
+A note may be one endless sheet instead of pages. On it, a picture, a piece of handwriting or a small text box may belong to words: read_outline lists it under the block it belongs to, and says how it lies there: over "Thursday", beside the line of "Meet", below it. It goes where those words go, whatever you change, so you never place it. When you delete that block, it stays, by the nearest words left. On pages the same holds for what lies over words, listed so; everything else there stays where it lies on the paper, and so does what lay over a block you delete.
 
 How to work:
 1. list_notes finds the note.

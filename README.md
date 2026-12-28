@@ -29,8 +29,8 @@ can't afford to lose.
 
 ## Handwriting
 
-Take the pen and write anywhere on the page, over the typing too. On an endless sheet, a circle round a word stays round
-that word when you type more above it.
+Take the pen and write anywhere on the page, over the typing too. A circle round a word stays round that word when you
+type more above it.
 
 <p>
   <picture>
