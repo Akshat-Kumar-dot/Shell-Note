@@ -4,15 +4,17 @@
 // out of its way. These changes follow from the person's own, so they join the same undo step: one undo takes back the
 // typing and what came of it together, and the pages are not settled again. A note's long page has no foot: a frame
 // there only grows, and what lies below it in its column, a page break too, moves down as far as it must. There, what is
-// fastened to words goes with them first (fastened.ts), and a drawing is moved out of the way whole.
+// fastened to words goes with them first (fastened.ts), and a drawing is moved out of the way whole. On pages, what lies
+// over words goes with them too, to the page they go to: before the texts' pages are counted, as one it leaves bare can
+// then go, and once more when they came to more.
 //
 // A note as it was opened, or with another device's changes, is set right as it is drawn, with nothing to undo or save
 // (the store's arrange): the boxes of a text made before joined into one, the pages a text needs, heights left behind.
-import { apply, drawingsOf, heightOps, idTaken, isLong, joinAllParts, LEAST_ROOM, longPageOf, newId, pagesNeeded, partsOf, roomOnPage, runningTexts, tieOf, writingArea, type Doc, type Frame, type FreeBlock, type Id, type Op, sized, type SizedPage } from '@shellnote/core'
+import { apply, drawingsOf, heightOps, idTaken, isLong, joinAllParts, LEAST_ROOM, longPageOf, mayFasten, newId, pagesNeeded, partsOf, roomOnPage, runningTexts, tieOf, writingArea, type Doc, type Frame, type FreeBlock, type Id, type Op, sized, type SizedPage } from '@shellnote/core'
 import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { forgetWords } from './drawnWords.js'
-import { alsoFastened, fastenedOps, fastens, looseThings, placeFastened, thingsPut } from './fastened.js'
+import { alsoFastened, fastenedOps, fastensAll, looseThings, placeFastened, thingsPut } from './fastened.js'
 import { frameEditors, onFrameDrawn } from './frame/active.js'
 import { shownSize } from './geometry.js'
 import { drawnText } from './running.js'
@@ -49,7 +51,7 @@ export function freshIds(doc: Doc): () => Id {
  * block below it, in the same column, moves down only as far as it must,
  * keeping the gap it had, up to 5 mm; what that block then reaches moves on
  * in turn. Blocks beside the frame stay, a picture behind the text too, and so does what lies in the page's
- * bottom margin, where no text comes; nothing moves up. When the text goes on
+ * bottom margin, where no text comes; what is fastened to words goes with them, and nothing moves up. When the text goes on
  * to another page, what lay below it goes there with it, still below it. A
  * frame pushed past the foot of its page's writing area goes to a page after
  * it; anything else pushed across the page's line goes on to the next page by
@@ -73,7 +75,7 @@ export function roomOps(doc: Doc, frameId: Id, h: number, was: ReadonlyMap<Id, n
   const below = page.free
     .flatMap((id) => {
       const block = doc.block.get(id)
-      return block && 'page' in block && block.id !== frameId && !stays(block) && block.y >= foot && block.y < bottom && sideBySide(block, frame) ? [block] : []
+      return block && 'page' in block && block.id !== frameId && !stays(block) && !tieOf(block) && block.y >= foot && block.y < bottom && sideBySide(block, frame) ? [block] : []
     })
     .sort((a, b) => a.y - b.y)
   const first = below[0]
@@ -258,8 +260,9 @@ function settleText(store: EditorStore, id: Id, quiet: boolean): Id[] {
   return [...pushed]
 }
 
-/** Texts on a note's pages set right, and those they push along, each once. */
-function settlePages(store: EditorStore, ids: Iterable<Id>, quiet: boolean): void {
+/** Texts on a note's pages set right, and those they push along, each once. Returns whether any changed. */
+function settlePages(store: EditorStore, ids: Iterable<Id>, quiet: boolean): boolean {
+  const before = store.doc
   const left = [...ids]
   const met = new Set<Id>()
   for (let id = left.shift(); id !== undefined; id = left.shift()) {
@@ -267,6 +270,7 @@ function settlePages(store: EditorStore, ids: Iterable<Id>, quiet: boolean): voi
     met.add(id)
     left.push(...settleText(store, id, quiet))
   }
+  return store.doc !== before
 }
 
 /** Settle frames on a note's long page after a change: write the drawn height, and move what lies below out of the way. */
@@ -334,20 +338,20 @@ export function useOverflow(store: EditorStore | undefined): void {
 
     store.fasten = alsoFastened
     // What an older app left fastened to nothing is fastened where it lies as the note is opened, once its fonts,
-    // pictures and diagrams are drawn and nothing in it has changed size for a while.
-    let opened = false
+    // pictures and diagrams are drawn and nothing in it has changed size for a while: on pages, those near the screen,
+    // and the rest as they come there.
+    const looked = new Set<Id>()
     let opening: ReturnType<typeof setTimeout> | undefined
     const open = (): void => {
-      if (opened) return
+      if (store.doc.pages.every((id) => looked.has(id))) return
       clearTimeout(opening)
       opening = setTimeout(() => {
         if (document.fonts.status === 'loading') {
           open()
           return
         }
-        opened = true
         try {
-          store.hold(fastenedOps(store.doc, looseThings(store.doc)))
+          store.hold(fastenedOps(store.doc, looseThings(store.doc, looked)))
         } catch (error) {
           console.warn('shellnote: what lies on the page could not be fastened to its words', error)
         }
@@ -356,11 +360,9 @@ export function useOverflow(store: EditorStore | undefined): void {
 
     const run = (): void => {
       request = 0
-      const long = fastens(store.doc)
-      if (long) {
-        watch()
-        open()
-      }
+      const long = fastensAll(store.doc)
+      if (long) watch()
+      if (mayFasten(store.doc)) open()
       const was = long ? placeFastened(store) : new Map<Id, number>()
       const ids = [...frames]
       const put = [...things]
@@ -371,8 +373,11 @@ export function useOverflow(store: EditorStore | undefined): void {
       if (!long) {
         joinBefore()
         // An undo since the change: the step to join is not this change's.
-        if (lastRecorded) settlePages(store, ids, false)
-        settlePages(store, anew, true)
+        const typed = lastRecorded && ids.length > 0
+        placeFastened(store, typed)
+        const settled = typed && settlePages(store, ids, false)
+        if (settlePages(store, anew, true) || settled) placeFastened(store, typed)
+        if (lastRecorded) fasten(store, put)
         watch()
         return
       }
@@ -403,15 +408,12 @@ export function useOverflow(store: EditorStore | undefined): void {
       if (!change.recorded) {
         frames.clear()
         things.clear()
-        if (fastens(change.doc)) later()
-        else {
-          for (const id of touched) redrawn.add(id)
-          if (redrawn.size > 0) later()
-        }
+        if (!fastensAll(change.doc)) for (const id of touched) redrawn.add(id)
+        if (mayFasten(change.doc) || redrawn.size > 0) later()
         return
       }
       for (const id of touched) frames.add(id)
-      if (change.origin !== 'layout' && fastens(change.doc)) {
+      if (change.origin !== 'layout' && mayFasten(change.doc)) {
         const put = thingsPut(before, change.doc, change.changed)
         if (put.words) for (const id of put.things) things.add(id)
       }
@@ -422,7 +424,7 @@ export function useOverflow(store: EditorStore | undefined): void {
     const resized = new ResizeObserver((entries) => {
       for (const { target } of entries) {
         const id = target.closest<HTMLElement>('.nw-frame')?.dataset.id
-        if (id !== undefined && !fastens(store.doc)) redrawn.add(id)
+        if (id !== undefined && !fastensAll(store.doc)) redrawn.add(id)
       }
       later()
     })
@@ -450,11 +452,11 @@ export function useOverflow(store: EditorStore | undefined): void {
     document.fonts.addEventListener('loadingdone', fonts)
     // A text drawn as its page comes near the screen.
     const stopDrawn = onFrameDrawn((id) => {
-      if (fastens(store.doc) || !store.doc.block.has(id)) return
+      if (fastensAll(store.doc) || !store.doc.block.has(id)) return
       redrawn.add(id)
       later()
     })
-    for (const id of frameEditors.keys()) if (!fastens(store.doc) && store.doc.block.has(id)) redrawn.add(id)
+    for (const id of frameEditors.keys()) if (!fastensAll(store.doc) && store.doc.block.has(id)) redrawn.add(id)
     later()
     return () => {
       stop()

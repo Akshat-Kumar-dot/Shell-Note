@@ -1,13 +1,15 @@
 // Where a note's words lie as the browser drew them, for the things fastened to them (core's tie/): each word on its
 // line, each paragraph in its text, in 0.01 mm from the text box's top left corner. Asked for only where something is
 // fastened or is put down; what is measured inside a paragraph is kept until the paragraph changes, so that typing in
-// one costs only where the others lie now.
-import { shownWords, wordsIn, type BlockSpan, type Doc, type Frame, type Id, type TextWords, type WordBox } from '@shellnote/core'
+// one costs only where the others lie now. A text that runs on through a note's pages is measured as if its pages lay
+// one right below the other, margins and all (core's TextWords), whatever room is drawn between them.
+import { shownWords, sizedPage, wordsIn, type BlockSpan, type Doc, type Frame, type Id, type TextWords, type WordBox } from '@shellnote/core'
 import type { Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { blockLines, type Span } from './drawnLines.js'
 import { frameEditors } from './frame/active.js'
 import { editorOffset } from './frame/convert.js'
+import { rowsIn } from './running.js'
 
 /** A CSS pixel, in 0.01 mm. */
 const PX = 2540 / 96
@@ -17,6 +19,8 @@ interface Inside {
   block: unknown
   w: number
   h: number
+  /** For a block that runs on over a page's foot, how far down its text it begins and how far one page is from the next: where its lines are parted. */
+  parted: string | undefined
   lines: Span[]
   words?: WordBox[]
   letters: Map<number, { x: number; top: number; bottom: number } | undefined>
@@ -38,6 +42,13 @@ interface Drawn {
 
 /** The words of `doc` where its editors draw them now. Made for one look: nothing drawn may change while it is used. */
 export function drawnWords(doc: Doc): TextWords {
+  /** Where a block's element is on the screen, asked of the browser once: many things may hang on one paragraph. */
+  const rects = new Map<HTMLElement, DOMRect>()
+  const rectOf = (element: HTMLElement): DOMRect => {
+    let rect = rects.get(element)
+    if (!rect) rects.set(element, (rect = element.getBoundingClientRect()))
+    return rect
+  }
   /** Each text's box on the screen, and how many screen pixels a CSS pixel of it is. */
   const boxes = new Map<Id, { left: number; top: number; scale: number; holder: HTMLElement } | undefined>()
   const boxOf = (text: Id): { left: number; top: number; scale: number; holder: HTMLElement } | undefined => {
@@ -48,6 +59,25 @@ export function drawnWords(doc: Doc): TextWords {
       boxes.set(text, holder && element && box && box.width > 0 && element.offsetWidth > 0 ? { left: box.left, top: box.top, scale: box.width / element.offsetWidth, holder } : undefined)
     }
     return boxes.get(text)
+  }
+  /**
+   * How a text that runs on through pages is drawn: how far one page's lines are from the next's, and what that leaves
+   * out of a page's height; and how much further down the page than its box the drawing of it begins. In 0.01 mm.
+   */
+  const runs = new Map<Id, { pitch: number; more: number; from: number } | undefined>()
+  const runOf = (text: Frame): { pitch: number; more: number; from: number } | undefined => {
+    if (!runs.has(text.id)) {
+      const element = boxOf(text.id)?.holder.closest<HTMLElement>('.nw-frame')
+      const rows = element && rowsIn(doc, text, element)
+      const page = sizedPage(doc.page[text.page])
+      runs.set(text.id, rows && page ? { pitch: rows.pitch * rows.per, more: page.h - rows.pitch * rows.per, from: -rows.start * rows.per } : undefined)
+    }
+    return runs.get(text.id)
+  }
+  /** What is added to a height down a text as drawn, `middle` that of the line it is on, for its own measure. */
+  const downBy = (text: Frame, middle: number): number => {
+    const run = runOf(text)
+    return run ? Math.max(0, Math.floor(middle / run.pitch)) * run.more + run.from : 0
   }
   /** Where each text's blocks begin in its editor: worked out once a text, as finding one means walking to it. */
   const starts = new Map<Id, number[]>()
@@ -86,15 +116,19 @@ export function drawnWords(doc: Doc): TextWords {
   }
 
   /** What is known of the inside of a block, measured now unless it is as it was. */
-  const insideOf = (id: Id, element: HTMLElement, scale: number): Inside => {
+  const insideOf = (id: Id, text: Frame, element: HTMLElement, box: { top: number; scale: number }): Inside => {
+    const { scale } = box
     const block = doc.block.get(id)
     const w = element.offsetWidth
     const h = element.offsetHeight
+    const run = runOf(text)
+    const own = rectOf(element)
+    const rowOf = (y: number): number => Math.floor((((y - box.top) / scale) * PX) / run!.pitch)
+    const parted = run && rowOf(own.top + 1) !== rowOf(own.bottom - 1) ? `${Math.round((own.top - box.top) / scale)} ${Math.round(run.pitch)}` : undefined
     const known = inside.get(element)
-    if (known && known.block === block && known.w === w && known.h === h) return known
-    const top = element.getBoundingClientRect().top
-    const lines = blockLines(element, document.createRange()).map((line) => ({ top: (line.top - top) / scale, bottom: (line.bottom - top) / scale }))
-    const fresh: Inside = { block, w, h, lines, letters: new Map() }
+    if (known && known.block === block && known.w === w && known.h === h && known.parted === parted) return known
+    const lines = blockLines(element, document.createRange()).map((line) => ({ top: (line.top - own.top) / scale, bottom: (line.bottom - own.top) / scale }))
+    const fresh: Inside = { block, w, h, parted, lines, letters: new Map() }
     inside.set(element, fresh)
     return fresh
   }
@@ -113,7 +147,7 @@ export function drawnWords(doc: Doc): TextWords {
     } catch {
       return undefined
     }
-    const box = one.element.getBoundingClientRect()
+    const box = rectOf(one.element)
     const rect = [...range.getClientRects()].find((r) => r.width > 0) ?? range.getClientRects()[0]
     if (!rect) return undefined
     const line = lineAt(known.lines, ((rect.top + rect.bottom) / 2 - box.top) / scale)
@@ -122,15 +156,21 @@ export function drawnWords(doc: Doc): TextWords {
 
   /** A block's corner in its text box, in CSS pixels. */
   const cornerOf = (element: HTMLElement, box: { left: number; top: number; scale: number }): { left: number; top: number } => {
-    const own = element.getBoundingClientRect()
+    const own = rectOf(element)
     return { left: (own.left - box.left) / box.scale, top: (own.top - box.top) / box.scale }
   }
   const units = (px: number): number => Math.round(px * PX)
 
-  const spanOf = (id: Id, element: HTMLElement, box: { left: number; top: number; scale: number }): BlockSpan => {
-    const { lines } = insideOf(id, element, box.scale)
-    const corner = cornerOf(element, box)
-    return { id, top: units(corner.top + lines[0]!.top), bottom: units(corner.top + lines.at(-1)!.bottom) }
+  /** From a line's top to its foot, `corner` how far down the text its block begins, in the text's own measure. */
+  const lineSpan = (text: Frame, corner: number, line: { top: number; bottom: number }): Span => {
+    const by = downBy(text, units(corner + (line.top + line.bottom) / 2))
+    return { top: Math.round(units(corner + line.top) + by), bottom: Math.round(units(corner + line.bottom) + by) }
+  }
+
+  const spanOf = (id: Id, text: Frame, element: HTMLElement, box: { left: number; top: number; scale: number }): BlockSpan => {
+    const { lines } = insideOf(id, text, element, box)
+    const corner = cornerOf(element, box).top
+    return { id, top: lineSpan(text, corner, lines[0]!).top, bottom: lineSpan(text, corner, lines.at(-1)!).bottom }
   }
 
   return {
@@ -139,7 +179,7 @@ export function drawnWords(doc: Doc): TextWords {
       const box = frame && boxOf(frame.id)
       const element = frame && elementAt(frame, frame.kids.indexOf(id))
       if (!box || !element) return undefined
-      const { top, bottom } = spanOf(id, element, box)
+      const { top, bottom } = spanOf(id, frame, element, box)
       return { left: 0, top, bottom }
     },
     at: (id, char) => {
@@ -147,7 +187,7 @@ export function drawnWords(doc: Doc): TextWords {
       const one = drawn(id)
       const box = one && boxOf(one.frame.id)
       if (!one || !box || block?.type !== 'text') return undefined
-      const known = insideOf(id, one.element, box.scale)
+      const known = insideOf(id, one.frame, one.element, box)
       if (!known.letters.has(char)) {
         const words = shownWords(block)
         const at = Math.min(char, words.length)
@@ -157,20 +197,20 @@ export function drawnWords(doc: Doc): TextWords {
       }
       const letter = known.letters.get(char)!
       const corner = cornerOf(one.element, box)
-      return { x: units(corner.left + letter.x), top: units(corner.top + letter.top), bottom: units(corner.top + letter.bottom) }
+      return { x: units(corner.left + letter.x), ...lineSpan(one.frame, corner.top, letter) }
     },
     words: (id) => {
       const block = doc.block.get(id)
       const one = drawn(id)
       const box = one && boxOf(one.frame.id)
       if (!one || !box || block?.type !== 'text') return []
-      const known = insideOf(id, one.element, box.scale)
+      const known = insideOf(id, one.frame, one.element, box)
       known.words ??= wordsIn(shownWords(block)).flatMap(({ at, word }) => {
         const here = letters(one, known, at, at + word.length, box.scale)
         return here ? [{ char: at, ...here }] : []
       })
       const corner = cornerOf(one.element, box)
-      return known.words.map((word) => ({ char: word.char, left: units(corner.left + word.left), right: units(corner.left + word.right), top: units(corner.top + word.top), bottom: units(corner.top + word.bottom) }))
+      return known.words.map((word) => ({ char: word.char, left: units(corner.left + word.left), right: units(corner.left + word.right), ...lineSpan(one.frame, corner.top, word) }))
     },
     band: (text, top, bottom) => {
       const box = boxOf(text.id)
@@ -178,7 +218,9 @@ export function drawnWords(doc: Doc): TextWords {
       // The first block whose foot lies below `top`, found by halving: a long text's thousands are not measured each.
       const footOf = (index: number): number => {
         const element = elementAt(text, index)
-        return element ? ((element.getBoundingClientRect().bottom - box.top) / box.scale) * PX : -Infinity
+        if (!element) return -Infinity
+        const down = ((rectOf(element).bottom - box.top) / box.scale) * PX
+        return down + downBy(text, down - 1)
       }
       let low = 0
       let high = text.kids.length
@@ -191,7 +233,7 @@ export function drawnWords(doc: Doc): TextWords {
       for (let i = Math.max(0, low - 1); i < text.kids.length; i++) {
         const element = elementAt(text, i)
         if (!element) continue
-        const span = spanOf(text.kids[i]!, element, box)
+        const span = spanOf(text.kids[i]!, text, element, box)
         if (span.top >= bottom && i >= low) break
         out.push(span)
       }
@@ -201,7 +243,7 @@ export function drawnWords(doc: Doc): TextWords {
       const box = boxOf(text.id)
       const last = text.kids.at(-1)
       const element = elementAt(text, text.kids.length - 1)
-      return box && last !== undefined && element ? spanOf(last, element, box).bottom : text.h
+      return box && last !== undefined && element ? spanOf(last, text, element, box).bottom : text.h
     },
   }
 }

@@ -1,4 +1,4 @@
-// What is fastened to words on an endless sheet, in the editor: what moves down as a text grows moves as one; what a
+// What is fastened to words on an endless sheet and on pages, in the editor: what moves down as a text grows moves as one; what a
 // person deletes or cuts takes along what is fastened to it, what an AI takes out does not; and an older note's things
 // fastened as it is opened are no change of the note.
 import { apply, createDoc, SCHEMA_VERSION, validateDoc, type Block, type Doc, type Op, type Tie } from '@shellnote/core'
@@ -10,12 +10,14 @@ const para = (id: string, md: string, parent = 'f'): Block => ({ id, r: 0, type:
 const frame = (id: string, x: number, y: number, w: number, h: number, kids: string[], tie?: Tie): Block => ({ id, r: 0, type: 'frame', page: 'p', x, y, w, h, kids, ...(tie ? { tie } : {}) }) as Block
 const ink = (id: string, x: number, y: number, tie?: Tie, w = 1000, h = 500): Block =>
   ({ id, r: 0, type: 'ink', page: 'p', x, y, w, h, strokes: [{ pts: [0, 0, 128, w, h, 128], color: 'ink', width: 'm' }], ...(tie ? { tie } : {}) }) as Block
-const sheet = (...blocks: Block[]): Doc =>
+const note = (blocks: Block[], long: boolean): Doc =>
   validateDoc({
     v: SCHEMA_VERSION, id: 'doc', title: 'Notes', rev: 5, pages: ['p'],
-    page: { p: { id: 'p', w: 21000, h: 29700, bg: 'blank', long: true, free: blocks.filter((block) => 'page' in block).map((block) => block.id) } },
+    page: { p: { id: 'p', w: 21000, h: 29700, bg: 'blank', ...(long ? { long } : {}), free: blocks.filter((block) => 'page' in block).map((block) => block.id) } },
     block: Object.fromEntries(blocks.map((block) => [block.id, block])), asset: {}, rules: [],
   })
+const sheet = (...blocks: Block[]): Doc => note(blocks, true)
+const paged = (...blocks: Block[]): Doc => note(blocks, false)
 
 /** The text `f`, 20 mm down and 30 mm tall, of two paragraphs. */
 const text = [frame('f', 2000, 2000, 10000, 3000, ['a', 'b']), para('a', 'The quick fox runs.'), para('b', 'It is brown.')]
@@ -171,5 +173,39 @@ describe('the store', () => {
     }
     expect(store.doc.pages).toContain('p2')
     expect(warned).toHaveLength(1)
+  })
+})
+
+describe('on pages', () => {
+  const circle: Tie = { text: 'a', at: 'over', char: 10, word: 'fox', dx: -100, dy: -80 }
+  const store = (doc: Doc): EditorStore => Object.assign(new EditorStore(doc), { fasten: alsoFastened })
+
+  it('a text that grows pushes what lies under it, and never what lies over words', () => {
+    const doc = paged(...text, ink('i', 3000, 5500), ink('j', 3000, 5600, { text: 'b', at: 'over', char: 0, word: 'It', dx: 0, dy: 0 }))
+    expect(pushed(doc)).toEqual({ i: 2000 })
+  })
+
+  it('a paragraph a person takes out takes its circle; one an AI takes out leaves it on the paper', () => {
+    const doc = paged(...text, ink('i', 4000, 1900, circle), ink('j', 3000, 8000))
+    const mine = store(doc)
+    mine.apply([{ op: 'remove', id: 'a' }], { origin: 'f' })
+    expect(mine.doc.page.p!.free).toEqual(['f', 'j'])
+    const its = store(doc)
+    its.apply([{ op: 'remove', id: 'a' }], { origin: 'ai' })
+    expect(its.doc.block.get('i')).toMatchObject({ x: 4000, y: 1900 })
+    expect(its.doc.block.get('i')).not.toHaveProperty('tie')
+  })
+
+  it('cut on an endless sheet and pasted on pages, a paragraph brings what lay over its words, and not what hung beside or below it', () => {
+    const from = store(sheet(...text, ink('i', 4000, 1900, circle), ink('j', 13000, 2000, { text: 'a', at: 'beside', char: 0, word: 'The', dx: 11000, dy: 0 })))
+    withClipboard('cut')
+    from.apply([{ op: 'remove', id: 'a' }], { origin: 'f' })
+    expect(from.doc.page.p!.free).toEqual(['f'])
+    const to = store(paged(frame('g', 2000, 2000, 10000, 3000, ['z']), para('z', 'Here.', 'g')))
+    withClipboard('paste')
+    to.apply([{ op: 'add', block: para('n', 'The quick fox runs.', 'g'), at: 1 }], { origin: 'g' })
+    const [, back, ...more] = to.doc.page.p!.free
+    expect(to.doc.block.get(back!)).toMatchObject({ type: 'ink', page: 'p', tie: { ...circle, text: 'n' } })
+    expect(more).toEqual([])
   })
 })

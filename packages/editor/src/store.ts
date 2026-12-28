@@ -196,15 +196,21 @@ export class EditorStore {
       result = { doc: next.doc, inverse: [...next.inverse, ...result.inverse], changed: [...new Set([...result.changed, ...next.changed])] }
       done = [...done, ...more]
     }
-    // What the change put across a page's line goes to its place (core's settle), and what it put by words is fastened to
-    // them, in the same undo step.
-    follow(settledOps(result))
-    try {
-      if (options.origin !== 'layout' && this.fasten) follow(this.fasten(this.#doc, result.doc, result.changed, options.origin))
-    } catch (error) {
-      // The change itself stands, whatever becomes of what it would do besides.
-      console.warn('shellnote: what is fastened to words could not follow a change', error)
+    const fasten = (origin: string | undefined): void => {
+      if (options.origin === 'layout' || !this.fasten) return
+      try {
+        follow(this.fasten(this.#doc, result.doc, result.changed, origin))
+      } catch (error) {
+        // The change itself stands, whatever becomes of what it would do besides.
+        console.warn('shellnote: what is fastened to words could not follow a change', error)
+      }
     }
+    // What the change put by words is fastened to them, and what else it put across a page's line goes to its place
+    // (core's settle), where it may lie by other words: all in the same undo step.
+    fasten(options.origin)
+    const settled = settledOps(result)
+    follow(settled)
+    if (settled.length > 0) fasten('layout')
     this.#doc = result.doc
     this.#history = record(this.#history, done, result.inverse, {
       ...(options.key === undefined ? {} : { key: options.key }),
