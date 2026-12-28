@@ -1,4 +1,4 @@
-// What a thing put down or moved on a note's long page is fastened to (its `tie`), decided by where it lies and never by
+// What a thing put down or moved in a note is fastened to (its `tie`), decided by where it lies and never by
 // what it is: over words, to the first word it covers; beside a line, to that line; between two paragraphs, or close
 // under the last, to the paragraph above it. Above the first words, well below the last or far to the side, the sheet is
 // open paper: a thing there is fastened to nothing and stays where it was put.
@@ -8,12 +8,17 @@
 // that: each circle and underline goes with its own word. A text box is fastened by its top, and is no part of a
 // drawing either; nor is a picture behind the text, whatever is written over it, and it is fastened by the line it lies
 // at, so that the words run on over it as they are typed.
-import { isLong, longPageOf, tieOf, type Block, type Doc, type Frame, type FreeBlock, type Id, type SizedPage, type Tie } from '../schema/doc.js'
+//
+// On a note's pages only what lies over words is fastened; the rest of a page is paper, and what is put there stays
+// there. So does a picture behind the text: the words lie over it.
+import { longPageOf, sizedPage, tieOf, type Block, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke, type Tie } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import type { Box } from '../ink/geometry.js'
 import { JOIN_GAP } from '../ink/group.js'
+import { inkBox, strokeBox } from '../ink/hit.js'
+import { textsOn } from '../pages/run.js'
 import { sameTie } from './carry.js'
-import { tieProblem } from './check.js'
+import { tieProblem, tiesOn } from './check.js'
 import { anchorOf, type WordPlaces } from './place.js'
 import { shownWords, wordAt } from './words.js'
 
@@ -74,13 +79,19 @@ function onWord(doc: Doc, text: Id, at: 'over' | 'beside', char: number | undefi
   return { text, at, char, ...(word === undefined ? {} : { word }) }
 }
 
+/** A word of a text, and the paragraph it is in. */
+interface WordIn {
+  id: Id
+  word: WordBox
+}
+
 /**
  * The word a thing in `box` lies over, in a text's own measure: it lies level with lines of the text for at least half
  * its height, and covers words there. The line is the first it covers half of, or the one it covers most of; the word,
  * the first on that line it covers half of, or the one it covers most of: so a circle that laps into the line above,
  * or over the end of the word before, is on the word it goes round.
  */
-function overWord(doc: Doc, words: TextWords, text: Frame, box: Box): Hold | undefined {
+function wordUnder(words: TextWords, text: Frame, box: Box): WordIn | undefined {
   const reach = (word: WordBox): number => word.bottom + (word.bottom - word.top) * UNDER
   const touches = (word: WordBox, bottom: number): boolean => overlap(box.x, box.x + box.w, word.left, word.right) > 0 && box.y < bottom && box.y + box.h > word.top
   const all = words.band(text, box.y - HEAD, box.y + box.h).flatMap(({ id }) => words.words(id).map((word) => ({ id, word })))
@@ -99,8 +110,13 @@ function overWord(doc: Doc, words: TextWords, text: Frame, box: Box): Hold | und
   const covered = (line: { top: number; bottom: number }): number => overlap(box.y, box.y + box.h, line.top, line.bottom)
   const line = lines.find((one) => covered(one) * 2 >= one.bottom - one.top) ?? lines.reduce((best, one) => (covered(one) > covered(best) ? one : best))
   const across = ({ word }: (typeof touched)[number]): number => overlap(box.x, box.x + box.w, word.left, word.right)
-  const on = line.words.find((one) => across(one) * 2 >= one.word.right - one.word.left) ?? line.words.reduce((best, one) => (across(one) > across(best) ? one : best))
-  return onWord(doc, on.id, 'over', on.word.char)
+  return line.words.find((one) => across(one) * 2 >= one.word.right - one.word.left) ?? line.words.reduce((best, one) => (across(one) > across(best) ? one : best))
+}
+
+/** What a thing in `box` hangs on by the word it lies over, in a text's own measure. */
+function overWord(doc: Doc, words: TextWords, text: Frame, box: Box): Hold | undefined {
+  const on = wordUnder(words, text, box)
+  return on && onWord(doc, on.id, 'over', on.word.char)
 }
 
 /** The line, or the paragraph above it, that something in `box` lies beside or under, in a text's own measure. */
@@ -145,11 +161,55 @@ function textsFor(blocks: { get(id: Id): Block | undefined }, page: SizedPage, t
     if (block?.type !== 'frame' || id === thing || block.kids.length === 0) return []
     if (at.type !== 'frame') return [block]
     if (block.y > at.y || (block.y === at.y && block.x >= at.x)) return []
-    return tieProblem(at, { text: block.kids[0]!, at: 'below', dx: 0, dy: 0 }, blocks, true) ? [] : [block]
+    return tieProblem(at, { text: block.kids[0]!, at: 'below', dx: 0, dy: 0 }, blocks, 'all') ? [] : [block]
   })
 }
 
-const inText = (text: Frame, box: Box): Box => ({ x: box.x - text.x, y: box.y - text.y, w: box.w, h: box.h })
+/** A box on the page in a text's own measure, `down` how far down it that page begins. */
+const inText = (text: Frame, box: Box, down = 0): Box => ({ x: box.x - text.x, y: box.y + down - text.y, w: box.w, h: box.h })
+
+/**
+ * The texts with words on a page, back to front, each with how far down its own measure the page begins: 0, but for a
+ * text that runs on to it from a page before.
+ */
+export function textsAt(doc: Doc, id: Id): { text: Frame; down: number }[] {
+  const page = sizedPage(doc.page[id])
+  if (!page) return []
+  return textsOn(doc, id).flatMap(({ frame }) => (frame.kids.length === 0 ? [] : [{ text: frame, down: frame.page === id ? 0 : (doc.pages.indexOf(id) - doc.pages.indexOf(frame.page)) * page.h }]))
+}
+
+/**
+ * Whether a stroke just drawn on `block`'s page is a mark on a word of its own, and so begins a drawing of its own though
+ * it came right after that block's last stroke: it covers at least half of a word, begins and ends at that word's line,
+ * and lies on no line of words the block or its last stroke lies on. Written on beside the last stroke, level with it, it
+ * goes on from it. So each underline and circle goes with its own word, and a handwritten word stays one, dots and
+ * crossings too, as does an arrow from a word to a note beside it. Told by where it lies alone.
+ */
+export function marksOwnWord(doc: Doc, words: TextWords, block: InkBlock, stroke: Stroke): boolean {
+  const box = strokeBox(stroke)
+  const before = block.strokes.at(-1)
+  if (!before) return false
+  const inBlock = strokeBox(before)
+  const last: Box = { ...inBlock, x: inBlock.x + block.x, y: inBlock.y + block.y }
+  if (overlap(box.y, box.y + box.h, last.y, last.y + last.h) * 2 >= Math.min(box.h, last.h)) return false
+  const texts = textsAt(doc, block.page).reverse()
+  const under = (one: Box): (WordIn & { x: number }) | undefined => {
+    for (const { text, down } of texts) {
+      const on = wordUnder(words, text, inText(text, one, down))
+      if (on) return { ...on, x: text.x }
+    }
+    return undefined
+  }
+  const on = under(box)
+  if (!on) return false
+  const { left, right, top, bottom } = on.word
+  if (overlap(box.x - on.x, box.x - on.x + box.w, left, right) * 2 < right - left) return false
+  if (Math.abs(stroke.pts[1]! - stroke.pts.at(-2)!) > bottom - top) return false
+  return ![last, inkBox(block)].some((one) => {
+    const there = under(one)
+    return there?.id === on.id && there.word.top === top
+  })
+}
 
 /** What a thing in `box` hangs on: the words it lies over, or else the nearest text it lies beside or close under. */
 function holdFor(doc: Doc, words: TextWords, texts: readonly Frame[], box: Box, over: boolean): Hold | undefined {
@@ -224,15 +284,45 @@ export function drawingsOf(doc: Doc, was: ReadonlyMap<Id, number> = new Map()): 
   }
 }
 
+/** Whether anything in a note may be fastened to words: on its long page or its pages, unless it is a sketch. */
+export function mayFasten(doc: Doc): boolean {
+  return doc.kind !== 'sketch' && tiesOn(doc.page[doc.pages[0]!]) !== undefined
+}
+
+/** fastenOps on a note's pages: each thing by itself, to the word it lies over, or to nothing. */
+function overOps(doc: Doc, words: TextWords, things: Iterable<Id>): Op[] {
+  const ops: Op[] = []
+  const texts = new Map<Id, ReturnType<typeof textsAt>>()
+  for (const id of new Set(things)) {
+    const block = doc.block.get(id)
+    if (!isPiece(block)) continue
+    if (!texts.has(block.page)) texts.set(block.page, textsAt(doc, block.page).reverse())
+    let tie: Tie | undefined
+    const now = tieOf(block)
+    for (const { text, down } of isBehind(block) ? [] : texts.get(block.page)!) {
+      const box = inText(text, boxOf(block), down)
+      const hold = overWord(doc, words, text, box)
+      const anchor = hold && anchorOf({ ...hold, dx: 0, dy: 0 }, words)
+      if (!anchor) continue
+      // Held as before, it lies as far from there as it did.
+      tie = now && sameHold(hold, now) ? now : { ...hold, dx: Math.round(box.x - anchor.x), dy: Math.round(box.y - anchor.y) }
+      break
+    }
+    if (!sameTie(now, tie)) ops.push({ op: 'update', id, set: { tie: tie ?? null } })
+  }
+  return ops
+}
+
 /**
  * The operations that fasten these things, just put down or changed, and the rest of the drawings they are pieces of, to
- * the words they lie at: for each whose fastening changes, its new one. Only on a note's long page; a sketch is a drawing
- * through and through, and nothing in it is fastened. Things lie where the note says (their places worked out first),
+ * the words they lie at: for each whose fastening changes, its new one. A sketch is a drawing through and through, and
+ * nothing in it is fastened; nor is anything on a board. Things lie where the note says (their places worked out first),
  * and `words` says where the words are.
  */
 export function fastenOps(doc: Doc, words: TextWords, things: Iterable<Id>): Op[] {
+  if (!mayFasten(doc)) return []
   const page = longPageOf(doc)
-  if (!page || !isLong(page) || doc.kind === 'sketch') return []
+  if (!page) return overOps(doc, words, things)
   const texts = page.free.some((id) => doc.block.get(id)?.type === 'frame')
   const ops: Op[] = []
   // Text boxes fastened here already count for the next one: none ever goes round.

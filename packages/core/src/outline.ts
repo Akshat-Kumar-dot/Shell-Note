@@ -57,7 +57,8 @@ export function outline(doc: Doc, options: OutlineOptions = {}): string {
 
 /** One outline line for a block. */
 export function line(item: Item, words = 12, canvas?: true): string {
-  const tied = tieSaid(item.block)
+  // Listed by itself, as where its paragraph began on the page before, it says which block it is on.
+  const tied = tieSaid(item.block, item.level === 0)
   return `${'  '.repeat(item.level)}${item.block.id} ${describe(item.block, words, canvas)}${tied === undefined ? '' : ` ${tied}`}`
 }
 

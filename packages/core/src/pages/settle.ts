@@ -22,7 +22,7 @@ import { idTaken } from '../ids.js'
 import { boxOfFlat, overlaps, type Box } from '../ink/geometry.js'
 import { editInk, JOIN_GAP, shifted } from '../ink/group.js'
 import { strokeBox } from '../ink/hit.js'
-import { isEndless, longPageOf, sized, type Block, type BreakBlock, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
+import { isEndless, longPageOf, sized, tieOf, type Block, type BreakBlock, type Doc, type FreeBlock, type Id, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { sameBlock } from '../sync/diff.js'
 import { idFrom } from '../sync/merge.js'
@@ -120,7 +120,7 @@ function withTheirs(doc: Doc, page: SizedPage, seeds: readonly PlacedBlock[]): P
   const others: PlacedBlock[] = []
   for (const id of page.free) {
     const block = doc.block.get(id)
-    if (isPlacedBlock(block) && !held.has(id)) others.push(block)
+    if (isPlacedBlock(block) && !held.has(id) && !tieOf(block)) others.push(block)
   }
   for (let i = 0; i < unit.length; i++) {
     const thing = unit[i]!
@@ -177,7 +177,7 @@ function makeRoom(doc: Doc, pageId: Id, landed: readonly PlacedBlock[], top: num
   const higher: FreeBlock[] = []
   for (const id of page.free) {
     const block = doc.block.get(id)
-    if (!block || !('page' in block) || mine.has(id)) continue
+    if (!block || !('page' in block) || mine.has(id) || tieOf(block)) continue
     if (block.y + block.h > top) lower.push(block)
     else higher.push(block)
   }
@@ -399,7 +399,8 @@ export function settle(doc: Doc, touched: Iterable<Id>): Op[] {
       const wrong: PlacedBlock[] = []
       for (const id of page.free) {
         const block = work.block.get(id)
-        if (isPlacedBlock(block) && watch.has(id) && !liesInOneBand(block, page, onPaper)) wrong.push(block)
+        // What lies over words goes where they go, never by this rule.
+        if (isPlacedBlock(block) && watch.has(id) && !tieOf(block) && !liesInOneBand(block, page, onPaper)) wrong.push(block)
       }
       if (wrong.length === 0 || ++steps > MOST_STEPS) break
       const up = wrong.filter(reachesUp)

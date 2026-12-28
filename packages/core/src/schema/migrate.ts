@@ -38,6 +38,10 @@ const MIGRATIONS: Partial<Record<number, (doc: RawDoc) => RawDoc>> = {
   // Version 10 to 11 (a step's name in the code): only a new, optional field. No version 10 note holds one, and a note
   // without one is written as version 10 or lower still.
   10: (doc) => doc,
+  // Version 11 to 12 (what lies over words on pages goes with them): a field that was there already may now be held by a
+  // thing on a page of paper. Nothing on the pages of a version 11 note is fastened, so each thing lies where it lay; and
+  // a note whose pages hold none is written as version 11 or lower still.
+  11: (doc) => doc,
 }
 
 /**

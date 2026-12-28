@@ -46,7 +46,7 @@ describe('where a fastened thing lies', () => {
   ])
 
   it('is from its word, from its line at the text’s edge, or from the paragraph’s foot', () => {
-    expect(Object.fromEntries(fastenedPlaces(doc, grid(doc)))).toEqual({ over: { x: 1900, y: 2550 }, beside: { x: 10000, y: 2620 }, below: { x: 2300, y: 4200 } })
+    expect(Object.fromEntries(fastenedPlaces(doc, grid(doc)))).toEqual({ over: { page: 'p', x: 1900, y: 2550 }, beside: { page: 'p', x: 10000, y: 2620 }, below: { page: 'p', x: 2300, y: 4200 } })
   })
 
   it('goes with the words, and nothing else does', () => {
@@ -60,7 +60,7 @@ describe('where a fastened thing lies', () => {
     // Placed, there is nothing left to do; and a hair's breadth is none.
     expect(fastenedPlaces(placed, grid(typed)).size).toBe(0)
     expect(withPlaces(placed, new Map())).toBe(placed)
-    const off = withPlaces(placed, new Map([['over', { x: 2110, y: 3140 }]]))
+    const off = withPlaces(placed, new Map([['over', { page: 'p', x: 2110, y: 3140 }]]))
     expect(fastenedPlaces(off, grid(typed), 20).size).toBe(0)
   })
 
@@ -70,7 +70,7 @@ describe('where a fastened thing lies', () => {
       frame('g', 0, 0, ['c'], { text: 'a', at: 'beside', char: 10, dx: 9000, dy: 0 }), para('c', 'side note', 'g'),
       frame('f', 2000, 2000, ['a']), para('a', 'aaaa bbbb cccc'),
     ])
-    expect(Object.fromEntries(fastenedPlaces(boxed, grid(boxed)))).toEqual({ g: { x: 11000, y: 2600 }, i: { x: 11010, y: 2620 } })
+    expect(Object.fromEntries(fastenedPlaces(boxed, grid(boxed)))).toEqual({ g: { page: 'p', x: 11000, y: 2600 }, i: { page: 'p', x: 11010, y: 2620 } })
   })
 
   it('is left where the note has it when its words are not known', () => {

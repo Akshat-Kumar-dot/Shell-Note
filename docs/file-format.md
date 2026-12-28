@@ -143,9 +143,10 @@ An empty caption is removed rather than stored as `""`.
 | 9 | 23 December 2026 | A thing on an endless sheet may be fastened to a text's words, and goes where they go (`tie`, see Endless sheets). Nothing in version 8 changes meaning. |
 | 10 | 23 December 2026 | A table may hold its rows' heights and room at its left (`heights`, `left`, see Tables); a picture in a text its width and the side it stands on (`width`, `wrap`), and one on a page whether it lies under the words or stays in its place (`behind`, `fixed`, see Pictures). Nothing in version 9 changes meaning. |
 | 11 | 23 December 2026 | Canvases: a board of cards, groups and arrows (`"canvas": true`, see Canvases), with `embed` blocks for its notes and files. And a flowchart's step may hold the name it has in the flowchart's code (`name`, see Boards). Nothing in version 10 changes meaning. |
+| 12 | 28 December 2026 | On a note's pages too, what lies over words may be fastened to them (`tie`, see Things fastened to words). Nothing in version 11 changes meaning. |
 | 2 | 10 October 2026 | Words may be underlined, `[words]{.underline}`; written small below or above the line, `H[2]{.sub}O`, `x[2]{.sup}`; or given a size or font of their own, `[words]{size=l}`, `[words]{font=lora}` (Pandoc's span form). A table may hold its column widths, its width and its look (`cols`, `width`, `look`). |
 
-Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for one with something fastened to words, 10 only for one with the table and picture fields of version 10, 11 only for a board whose steps have names of their own; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
+Opening a file of an older version moves it to the current one in memory (`migrate` in [packages/core/src/schema/migrate.ts](../packages/core/src/schema/migrate.ts)). A note is saved as the lowest version from 6 that holds everything in it (`writtenVersion` in [packages/core/src/schema/doc.ts](../packages/core/src/schema/doc.ts)): 7 only for a board with areas, 8 only for a note with an endless sheet, its page breaks or room above a block, 9 only for an endless sheet with something fastened to words, 10 only for one with the table and picture fields of version 10, 11 only for a canvas or a board whose steps have names of their own, 12 only for a note of pages with something fastened to words; so an app of version 6 on another device still opens every other note. From 1 to 2, text that only looked like one of the new spans, which version 1 read as plain text, is written again with its brackets escaped, so it still reads as text; all other text keeps its exact form. An app refuses a file of a newer version than its own, saying to update the app.
 
 ## Words on a block
 
@@ -187,7 +188,7 @@ A picture (an `image` block) shows an asset (`asset`), with a hidden description
 | `width` | In a frame | Its width as a share of the frame's, in thousandths, from 50 to 1000. Missing: its own size, at most as wide as the frame. |
 | `wrap` | In a frame | `left` or `right`: the side it stands on, with the words after it running beside it. Missing: on a line of its own. |
 | `behind` | On a page | Present and `true` when it is drawn under the words. |
-| `fixed` | On a page | Present and `true` when it stays in its place on an endless sheet: it is fastened to no words, so it has no `tie`. |
+| `fixed` | On a page | Present and `true` when it stays in its place on the page: it is fastened to no words, so it has no `tie`. |
 
 Moved from a frame to a page, a picture leaves `width` and `wrap` behind; moved into a frame, `behind` and `fixed`.
 
@@ -276,7 +277,11 @@ A `break` block starts a new page at its height, on paper of another size or sty
 
 A break shows nothing on the sheet. It lies across it at its height (`x` 0, `h` 0), so it moves down with what lies below a text that grows. `above`, on a block in a frame, is room kept above that block, as where a page's foot was when a note's pages were joined into one sheet.
 
-A thing on the sheet may be fastened to the words it was put at, and then goes where they go: handwriting, a picture, a formula, a diagram or another text. Its `tie` says to what, and where it lies from there:
+A note of pages becomes one sheet with its pages one below another and nothing on them moved: the empty margins between two pages go, a text that ran from one page to the next becomes one text, and a page that began afresh starts with a break (`joinPages`). A sheet made pages again is cut as it prints (`splitLong`): what lies over words stays fastened to them, and what lay beside or below them is fastened to nothing any more. Either is one change of the note.
+
+## Things fastened to words
+
+A thing on an endless sheet may be fastened to the words it was put at, and then goes where they go: handwriting, a picture, a formula, a diagram or another text. On a note's pages only what lies over words is, and never a text or a picture under the words; everything else there stays where it was put. On a board and in a sketch, nothing is. Its `tie` says to what, and where it lies from there:
 
 ```json
 "k1": {"id":"k1","r":9,"type":"ink","page":"p1","x":5210,"y":3180,"w":1900,"h":700,"strokes":[…],"tie":{"text":"t3","at":"over","char":10,"word":"fox","dx":-150,"dy":-60}}
@@ -284,17 +289,17 @@ A thing on the sheet may be fastened to the words it was put at, and then goes w
 
 | Field | What it is |
 |---|---|
-| `text` | The block it is fastened to, one in a frame on the same sheet: a paragraph, or a table, a picture, a formula or a diagram there. |
-| `at` | `over`: on a word. `beside`: level with a line, at any distance from it. `below`: under the paragraph. |
+| `text` | The block it is fastened to, one in a frame on the same sheet, or on pages in any frame: a paragraph, or a table, a picture, a formula or a diagram there. |
+| `at` | `over`: on a word. `beside`: level with a line, at any distance from it. `below`: under the paragraph. On pages, `over` only. |
 | `char` | Not with `below`. The letter its word begins with, counted from 0 in the paragraph's words as they are shown, with no Markdown marks. |
 | `word` | Not with `below`. The word itself, at most its first 40 letters, to find it again when two devices changed the note apart. |
 | `dx`, `dy` | Where its top left corner lies from there: `dx` from the word's left edge (`over`) or from the text's left edge, `dy` from the top of the line, or from the paragraph's foot (`below`). |
 
 A fastened thing's `x` and `y` are where that came to on the device that last wrote the note. Each app that draws the note works them out again from its own words (`fastenedPlaces` in [packages/core/src/tie/place.ts](../packages/core/src/tie/place.ts)), so a circle round a word is round it on every device, whatever its fonts; two notes that differ only there are the same note. Whatever reads a note without drawing it may take `x` and `y` as they stand.
 
-The fastening follows its letter as the note changes (`carried` in [packages/core/src/tie/carry.ts](../packages/core/src/tie/carry.ts)): it goes along when letters are typed before it, to the new paragraph when its own is split, and stays between the letters left when its word is taken out. When its paragraph is taken out it is fastened to the nearest words left in that text, and to nothing when none are left. A text fastened to words is never fastened, in the end, to its own.
+On pages its `page` is the one its word is on. When the word goes to another page, so does the thing: that is a change of the note, made with the one that moved the word (`pageOps` there). A thing moved to another page by itself is fastened to nothing.
 
-A note of pages becomes one sheet with its pages one below another and nothing on them moved: the empty margins between two pages go, a text that ran from one page to the next becomes one text, and a page that began afresh starts with a break (`joinPages`). A sheet made pages again is cut as it prints (`splitLong`), and nothing on it is fastened any more. Either is one change of the note.
+The fastening follows its letter as the note changes (`carried` in [packages/core/src/tie/carry.ts](../packages/core/src/tie/carry.ts)): it goes along when letters are typed before it, to the new paragraph when its own is split, and stays between the letters left when its word is taken out. When its paragraph is taken out it is fastened to the nearest words left in that text, and to nothing when none are left; on pages, to nothing at once. A text fastened to words is never fastened, in the end, to its own.
 
 ## Ink
 

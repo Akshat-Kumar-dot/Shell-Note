@@ -21,7 +21,7 @@ export function tieSaid(block: Block, named = false): string | undefined {
   return `${tie.at === 'over' ? 'over' : 'beside the line of'} ${quoted(tie.word)}${named ? ` in ${tie.text}` : ''}`
 }
 
-/** What lies on a page, in order: what is fastened to nothing, and by each block of a text, what is fastened to it. */
+/** What lies on a page, in order: what is fastened to nothing there, and by each block of a text, what is fastened to it. */
 export interface Placed {
   loose: FreeBlock[]
   by: ReadonlyMap<Id, FreeBlock[]>
@@ -30,14 +30,15 @@ export interface Placed {
 /** Top to bottom, then left to right. Blocks at the same spot keep their stacking order (sort is stable). */
 const down = (a: FreeBlock, b: FreeBlock): number => a.y - b.y || a.x - b.x
 
-export function placedOn(doc: Doc, page: SizedPage): Placed {
+/** `here`: whether a block of a text is read on this page. What is fastened to one read on another page is loose on its own. */
+export function placedOn(doc: Doc, page: SizedPage, here: (text: Id) => boolean): Placed {
   const loose: FreeBlock[] = []
   const by = new Map<Id, FreeBlock[]>()
   for (const id of page.free) {
     const block = doc.block.get(id) as FreeBlock | undefined
     if (!block) continue
     const text = tieOf(block)?.text
-    if (text === undefined || !doc.block.has(text)) loose.push(block)
+    if (text === undefined || !here(text)) loose.push(block)
     else if (by.has(text)) by.get(text)!.push(block)
     else by.set(text, [block])
   }

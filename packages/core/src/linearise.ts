@@ -45,7 +45,11 @@ function* onPage(doc: Doc, page: Page, board: (doc: Doc, page: Extract<Page, { e
     yield* reading(doc, page, board(doc, page))
     return
   }
-  const { loose, by } = placedOn(doc, page)
+  const { loose, by } = placedOn(doc, page, (id) => {
+    const text = doc.block.get(id)
+    const frame = text && 'parent' in text ? doc.block.get(text.parent) : undefined
+    return frame?.type === 'frame' && (running?.get(frame.id)?.get(id) ?? frame.page) === page.id
+  })
   // A text running on to this page takes its place among what lies here by where it goes on: the top of the writing area.
   const on = [...(running?.keys() ?? [])].flatMap((id) => {
     const frame = doc.block.get(id) as Frame

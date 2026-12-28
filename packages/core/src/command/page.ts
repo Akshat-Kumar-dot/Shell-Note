@@ -88,10 +88,10 @@ function whatOf(block: Block, doc?: Doc): string {
   }
 }
 
-/** One block as a line: its id, what it is, its words, what it is fastened to, its box. */
-function lineOf(doc: Doc, block: Block, boxes: Boxes | undefined): string {
+/** One block as a line: its id, what it is, its words, what it is fastened to (`alone`, not listed under it, by its id), its box. */
+function lineOf(doc: Doc, block: Block, boxes: Boxes | undefined, alone = false): string {
   const box = boxOf(block, boxes)
-  const tied = tieSaid(block)
+  const tied = tieSaid(block, alone)
   return `${block.id} · ${whatOf(block, doc)}${tied === undefined ? '' : ` · ${tied}`}${box ? ` · ${boxWords(box)}` : ''}`
 }
 
@@ -128,7 +128,7 @@ export function blocksList(doc: Doc, only?: number, boxes?: Boxes): string {
         const from = doc.pages.indexOf((doc.block.get(block.parent) as Frame).page) + 1
         out.push(`${'  '.repeat(level)}${block.parent} · text frame, goes on here from page ${from}`)
       }
-      out.push(`${'  '.repeat(level + 1)}${lineOf(doc, block, boxes)}`)
+      out.push(`${'  '.repeat(level + 1)}${lineOf(doc, block, boxes, level === 0)}`)
     }
   })
   return out.join('\n')

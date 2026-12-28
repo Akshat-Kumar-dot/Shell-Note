@@ -3,7 +3,7 @@
 // flows in its frame, which widens or narrows with the column. Ink, pictures, formulas and diagrams are scaled down
 // when the writing area shrinks, never up. Then whatever lies across a page's line moves on (settle.ts).
 import { apply } from '../apply.js'
-import { isEndless, type Clip, type Doc, type FreeBlock, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
+import { isEndless, tieOf, type Clip, type Doc, type FreeBlock, type InkBlock, type SizedPage, type Stroke } from '../schema/doc.js'
 import type { Op } from '../schema/ops.js'
 import { marginOf, settle } from './settle.js'
 
@@ -88,14 +88,18 @@ export function resizeOps(doc: Doc, size: { w: number; h: number }): Op[] {
       }
       const w = Math.max(1, Math.round(block.w * s))
       const h = Math.max(1, Math.round(block.h * s))
+      // Fastened to words, it lies by them wherever they flow, as far from them as it is made smaller.
+      const held = tieOf(block)
+      const tie = held && { ...held, dx: Math.round(held.dx * s), dy: Math.round(held.dy * s) }
       if (block.type === 'ink' && s !== 1) {
         const strokes = block.strokes.map((stroke) => scaledStroke(stroke, s))
-        const ink: InkBlock = { ...block, x: x(block.x), y: y(block.y), w, h, strokes }
+        const ink: InkBlock = { ...block, x: x(block.x), y: y(block.y), w, h, strokes, ...(tie ? { tie } : {}) }
         // Written again at its place in the page's order: its strokes scaled about its corner.
         ops.push({ op: 'remove', id: block.id }, { op: 'add', block: ink, at: index })
         return
       }
       ops.push({ op: 'move', id: block.id, to: { page: id, x: x(block.x), y: y(block.y), w, h } })
+      if (tie) ops.push({ op: 'update', id: block.id, set: { tie } })
     })
     clips.forEach((clip, i) => {
       if (clip.page === id) clips[i] = { ...clip, x: x(clip.x), y: y(clip.y) }

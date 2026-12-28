@@ -17,7 +17,7 @@ const tied = apply(long, [add(ink('i1', { tie: over }))]).doc
 
 describe('file format version 9', () => {
   it('is the version, and opens a version 8 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(11)
+    expect(SCHEMA_VERSION).toBe(12)
     expect(parseDoc({ ...asJson(long), v: 8 })).toEqual(long)
     expect(parseDoc({ ...asJson(PHYSICS), v: 8 })).toEqual(PHYSICS)
   })
@@ -40,9 +40,6 @@ describe('file format version 9', () => {
     // A text box fastened to its own words, and two each fastened to the other's.
     const boxOf = (id: string, text: string): Block => ({ ...(json.block[id] as Block), tie: { text, at: 'below', dx: 0, dy: 0 } }) as Block
     expect(problems(boxOf('fa', 'p1'))[0]).toMatch(/block fa is fastened to p1, and so, in the end, to itself/u)
-    const paged = asJson(MIXED)
-    const onPage = { ...paged.page, w1: { ...paged.page.w1!, free: [...paged.page.w1!.free, 'i1'] } }
-    expect(structureProblems({ ...paged, page: onPage, block: { ...paged.block, i1: ink('i1', { page: 'w1', tie: over }) } })).toEqual(['block i1 is fastened to p1, and it does not lie on a long page'])
     // Below a paragraph, no letter.
     expect(() => validateDoc({ ...json, block: { ...json.block, i1: ink('i1', { tie: { ...over, at: 'below' } }) } })).toThrow(/leave out char and word/u)
   })
@@ -51,7 +48,6 @@ describe('file format version 9', () => {
     expectError(() => apply(long, [add(ink('i1', { tie: { ...over, text: 'gone' } }))]), 'unknown_id', /by its id/u)
     expectError(() => apply(long, [add(ink('i1', { tie: { ...over, text: 'fa' } }))]), 'bad_ref', /not to the frame/u)
     expectError(() => apply(long, [{ op: 'update', id: 'fa', set: { tie: { text: 'p1', at: 'below', dx: 0, dy: 0 } } }]), 'bad_ref', /not fastened to it/u)
-    expectError(() => apply(MIXED, [add(ink('i1', { page: 'w1', tie: over }))]), 'wrong_type', /leave tie out/u)
     expectError(() => apply(long, [{ op: 'update', id: 'p1', set: { tie: over } }]), 'bad_field', /stays in its text already/u)
     // A page break lies across the sheet; a board's node stays where it is put.
     expect(() => apply(long, [{ op: 'update', id: 'w2', set: { tie: over } }])).toThrow()

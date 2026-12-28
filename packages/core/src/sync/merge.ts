@@ -17,7 +17,7 @@
 // versions merge into the same note wherever it is done.
 import { assetOf, holdsInk, isEndless, isLinked, isLong, linksOf, MAX_LINKS, tieOf, type Block, type Doc, type Frame, type Id, type Link, type Page, type SizedPage, type Tie } from '../schema/doc.js'
 import { carried } from '../tie/carry.js'
-import { tieProblem } from '../tie/check.js'
+import { tieProblem, tiesOn } from '../tie/check.js'
 import { MARGIN } from '../units.js'
 import { has } from '../util.js'
 import { same, sameBlock, stable } from './diff.js'
@@ -208,11 +208,12 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
       const tie = side.tie as Tie | undefined
       // Fastened where it lay, as a note is by being opened, it was not moved: a move on the other side stands.
       const stayed = tie && fb && fb.tie === undefined && side.page === fb.page && side.x === fb.x && side.y === fb.y
-      return tie && !stayed ? [side.page, tie.text, tie.at, tie.dx, tie.dy] : [side.page, side.x, side.y, side.parent]
+      return tie && !stayed ? ['tied', tie.text, tie.at, tie.dx, tie.dy] : [side.page, side.x, side.y, side.parent]
     }
     const moved = three(place(fw), place(fl), b && place(b), b !== undefined)
-    // Moved by neither, it takes the fastening either gave it.
-    const alike = same(place(fw), place(fl)) && fw.tie === undefined && fl.tie !== undefined
+    // Moved by neither, it takes the fastening either gave it; and lies on the page its word went to on either.
+    const together = same(place(fw), place(fl))
+    const alike = together && fl.tie !== undefined && (fw.tie === undefined || (fb !== undefined && fw.page === fb.page && fl.page !== fb.page))
     const from = !alike && (moved.clash || same(moved.value, place(fw))) ? fw : fl
     if (from.tie !== undefined) tiedIn.set(w.id, from === fw ? W : L)
     for (const key of [...PLACE, ...SIZE]) delete out[key]
@@ -360,7 +361,13 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
 
   // Pages: one only one side has stays when that side made it, or something on it stays.
   const used = new Set<Id>()
-  for (const kept of Object.values(block)) if ('page' in kept) used.add(kept.page)
+  // On pages, what is fastened to words goes where they are, so it keeps no page: on one that goes, it comes to its text's.
+  const textPage = (kept: Block): Id | undefined => {
+    const text = has(block, tieOf(kept)?.text ?? '') ? block[tieOf(kept)!.text] : undefined
+    const frame = text && 'parent' in text ? block[text.parent] : undefined
+    return frame && 'page' in frame ? frame.page : undefined
+  }
+  for (const kept of Object.values(block)) if ('page' in kept && (textPage(kept) === undefined || kept.page === textPage(kept))) used.add(kept.page)
   const page: Record<Id, Page> = {}
   const keepPage = (id: Id, side: Doc): boolean => used.has(id) || !(base ? has(base.page, id) : side.block.list().some((b) => 'page' in b && b.page === id))
   for (const id of new Set([...W.pages, ...L.pages])) {
@@ -383,6 +390,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
   }
   // A note keeps a page: the first side's first, should every page have gone.
   if (Object.keys(page).length === 0) page[W.pages[0]!] = { ...W.page[W.pages[0]!]!, free: [] }
+  for (const kept of Object.values(block)) if ('page' in kept && !has(page, kept.page)) block[kept.id] = { ...kept, page: textPage(kept)! }
   const pages = orderOf(W.pages, L.pages, base?.pages, new Set(Object.keys(page)))
   keepLongRules(page, pages, block)
 
@@ -449,7 +457,7 @@ export function merge(mine: Doc, theirs: Doc, options: MergeOptions): Merged {
     const tie = tieOf(thing)
     if (!tie || !('page' in thing)) continue
     let next = carried(tie, tiedIn.get(id) ?? W, blocks)
-    if (next && tieProblem(thing, next, blocks, isLong(page[thing.page]))) next = undefined
+    if (next && tieProblem(thing, next, blocks, tiesOn(page[thing.page]))) next = undefined
     if (next === tie) continue
     const out: Fields = { ...thing, tie: next }
     if (!next) delete out.tie

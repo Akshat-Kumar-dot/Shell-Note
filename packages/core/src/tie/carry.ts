@@ -153,7 +153,8 @@ export function carried(tie: Tie, before: Doc, after: After): Tie | undefined {
     const at = foundAgain(shownWords(block), tie.word, char ?? 0)
     if (at !== undefined) return putOn(tie, block, at)
   }
-  return nearest(tie, before, after, frame)
+  // On pages, what lies over no words stays where it lies on the paper.
+  return longPageOf(before) ? nearest(tie, before, after, frame) : undefined
 }
 
 /**
@@ -184,7 +185,6 @@ function went(before: Doc, after: After, id: Id, cut: boolean): boolean {
  */
 export function wentWith(before: Doc, after: Doc, changed: Iterable<Id>, cut = false): Map<Id, FastenedBlock[]> {
   const gone = new Map<Id, FastenedBlock[]>()
-  if (!longPageOf(before)) return gone
   for (const id of changed) {
     const block = before.block.get(id)
     if (!block || !('parent' in block)) continue

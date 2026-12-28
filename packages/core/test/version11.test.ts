@@ -11,7 +11,7 @@ const nameOf = (doc: Doc, id: string): unknown => (doc.block.get(id) as { name?:
 
 describe('file format version 11', () => {
   it('is the version, and opens a version 10 note unchanged but for its version', () => {
-    expect(SCHEMA_VERSION).toBe(11)
+    expect(SCHEMA_VERSION).toBe(12)
     for (const note of [PHYSICS, MIXED, BOARD]) expect(parseDoc({ ...asJson(note), v: 10 })).toEqual(note)
   })
 

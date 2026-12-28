@@ -92,9 +92,10 @@ export function splitLong(doc: Doc, lines: TextLines): Doc {
     if (!isPlacedBlock(block)) continue
     const i = overOn.get(id) ?? pageOf(bodyOf(block).y)
     free.get(ids[i]!)!.push(id)
-    // On pages nothing is fastened to words: each thing lies on its page.
+    // On pages only what lies over words is fastened to them: anything else lies on its page.
     const moved = { ...block, page: ids[i]!, x: across(block.x), y: down(i, block.y), w: size(block.w), h: size(block.h) } as Exclude<FastenedBlock, { type: 'frame' }>
-    delete moved.tie
+    if (moved.tie?.at === 'over') moved.tie = { ...moved.tie, dx: Math.round(moved.tie.dx * fit), dy: Math.round(moved.tie.dy * fit) }
+    else delete moved.tie
     if (moved.type === 'ink' && fit !== 1) moved.strokes = moved.strokes.map((stroke) => scaledStroke(stroke, fit))
     blocks.push(moved)
   }

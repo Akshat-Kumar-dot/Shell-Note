@@ -4,7 +4,7 @@
 // another program) and backs the property tests.
 import { Blocks } from '../blocks.js'
 import { assetOf, holdsInk, isEndless, isLinked, isLong, linksOf, tieOf, type Block, type Doc, type PlainDoc } from '../schema/doc.js'
-import { tieProblem } from '../tie/check.js'
+import { tieProblem, tiesOn } from '../tie/check.js'
 import { has } from '../util.js'
 
 const MAX_PROBLEMS = 50
@@ -127,9 +127,9 @@ export function structureProblems(note: Doc | PlainDoc): string[] {
     }
   }
 
-  // A thing fastened to words (version 9) lies on the long page with the text it names, and never goes round.
+  // A thing fastened to words (version 9) lies on the long page with the text it names, or on pages over its words (version 12), and never goes round.
   for (const block of doc.block.list()) {
-    const wrong = tieOf(block) && 'page' in block ? tieProblem(block, tieOf(block)!, doc.block, onLong(block.page)) : undefined
+    const wrong = tieOf(block) && 'page' in block ? tieProblem(block, tieOf(block)!, doc.block, tiesOn(has(doc.page, block.page) ? doc.page[block.page] : undefined)) : undefined
     if (wrong) problem(`block ${block.id} is fastened to ${tieOf(block)!.text}, ${wrong.what}`)
   }
 

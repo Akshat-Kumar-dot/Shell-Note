@@ -20,8 +20,9 @@ import { isWellFormed } from '../util.js'
  * Version 10, 23 December 2026: a table's row heights and the room at its left; a picture's width in a text and the side
  * it stands on there, and on a page a picture under the words, or one that stays in its place.
  * Version 11, 23 December 2026: the name a board's step has in its flowchart's code.
+ * Version 12, 28 December 2026: what lies over words on a note's pages fastened to them, as on a long page.
  */
-export const SCHEMA_VERSION = 11
+export const SCHEMA_VERSION = 12
 
 /**
  * The most blocks a note holds. Every block of a note is checked as it is opened, so a file with very many (a small
@@ -163,7 +164,8 @@ const child = { parent: Id, above: Len.optional() }
 
 /**
  * What a thing on a note's long page is fastened to (version 9): a paragraph of a text there, or a table, a picture, a
- * formula or a diagram in one, and where it lies from it. It lies over a word, beside a line, or below the paragraph;
+ * formula or a diagram in one, and where it lies from it. It lies over a word, beside a line, or below the paragraph; on
+ * a note's pages (version 12), over a word only, and on the page the word is on, whichever page its text begins on.
  * `char` is the letter the word begins with, counted in the words as they are shown, and `word` the word itself, to
  * find it again when both are changed apart. `dx` is how far right it lies from the word (over) or from the text's left
  * edge (beside, below); `dy`, how far down from the top of the line, or from the paragraph's foot (below). Its `x` and
@@ -181,7 +183,7 @@ export const Tie = z
   })
   .refine((tie) => tie.at !== 'below' || (tie.char === undefined && tie.word === undefined), { error: 'Below a paragraph, a thing hangs on no letter: leave out char and word.' })
 export type Tie = z.infer<typeof Tie>
-/** Fastened to a text's words, on a note's long page (version 9). */
+/** Fastened to a text's words, on a note's long page (version 9) or, over them, on its pages (version 12). */
 const fastened = { tie: Tie.optional() }
 
 /** The paper a page is drawn on. */
@@ -775,14 +777,25 @@ function needsTen(block: Block): boolean {
  * everything in it. Version 7 adds only a board's areas, and version 8 only a note's long page, its page breaks and the
  * room above a block, so a note with none of these is written as version 6, and an app of version 6 on another device
  * still opens it; version 9 adds only what is fastened to words, and version 10 only a table's row heights and room at its
- * left, and how a picture lies in its text or under it; and version 11 only canvases, and the names of a board's steps. Read again, it is brought up to the current version as any older note is.
+ * left, and how a picture lies in its text or under it; version 11 only canvases, and the names of a board's steps; and
+ * version 12 only what is fastened to words on pages. Read again, it is brought up to the current version as any older note is.
  */
 export function writtenVersion(doc: Doc | PlainDoc): number {
-  let version = doc.canvas ? 11 : doc.pages.some((id) => isLong(doc.page[id])) ? 8 : 6
-  if (doc.block instanceof Blocks) for (const list of doc.block.lists()) version = Math.max(version, listVersion(list))
+  const long = doc.pages.some((id) => isLong(doc.page[id]))
+  let version = doc.canvas ? 11 : long ? 8 : 6
   // eslint-disable-next-line no-restricted-syntax -- a note as data: its blocks one plain object
-  else for (const block of Object.values(doc.block)) version = Math.max(version, blockVersion(block))
+  const lists = doc.block instanceof Blocks ? doc.block.lists() : [Object.values(doc.block)]
+  for (const list of lists) {
+    const held = heldIn(list)
+    version = Math.max(version, held.version, held.tied && !long ? 12 : 0)
+  }
   return version
+}
+
+/** Whether anything in a note is fastened to words. */
+export function holdsTies(blocks: Blocks): boolean {
+  for (const list of blocks.lists()) if (heldIn(list).tied) return true
+  return false
 }
 
 /** The lowest version that holds a block. */
@@ -794,15 +807,20 @@ function blockVersion(block: Block): number {
   return block.type === 'area' ? 7 : 6
 }
 
-/** The same for one of the lists a note's blocks are kept in, looked at once: a list never changes. */
-const versions = new WeakMap<readonly (Block | undefined)[], number>()
-function listVersion(list: readonly (Block | undefined)[]): number {
-  let version = versions.get(list)
-  if (version === undefined) {
-    version = list.reduce((most, block) => (block === undefined ? most : Math.max(most, blockVersion(block))), 6)
-    versions.set(list, version)
+/** The same for one of the lists a note's blocks are kept in, and whether anything in it is fastened to words, looked at once: a list never changes. */
+const versions = new WeakMap<readonly (Block | undefined)[], { version: number; tied: boolean }>()
+function heldIn(list: readonly (Block | undefined)[]): { version: number; tied: boolean } {
+  let held = versions.get(list)
+  if (!held) {
+    held = { version: 6, tied: false }
+    for (const block of list) {
+      if (block === undefined) continue
+      held.version = Math.max(held.version, blockVersion(block))
+      held.tied ||= tieOf(block) !== undefined
+    }
+    versions.set(list, held)
   }
-  return version
+  return held
 }
 
 /** A note as it is written, as data: `writtenVersion` its version, its blocks one plain object, the rest as it is. */

@@ -4,10 +4,10 @@
 import { Draft } from './draft.js'
 import { idTaken } from './ids.js'
 import { heightsKept } from './rows.js'
-import { assetOf, BLOCK_SHAPES, DocFields, holdsInk, isEndless, isLinked, isLong, linksOf, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type SizedPage, type Tie } from './schema/doc.js'
+import { assetOf, BLOCK_SHAPES, DocFields, holdsInk, holdsTies, isEndless, isLinked, isLong, linksOf, longPageOf, MAX_BLOCKS, tieOf, type Block, type BlockType, type Doc, type Frame, type FreeBlock, type Id, type InkBlock, type SizedPage, type Tie } from './schema/doc.js'
 import { checkOp, type MoveTo, type Op, type OpOf } from './schema/ops.js'
 import { carried, sameTie } from './tie/carry.js'
-import { tieProblem } from './tie/check.js'
+import { tieProblem, tiesOn } from './tie/check.js'
 import { has, isWellFormed, splitsCharacter } from './util.js'
 import { CONTENT_FIELDS, checkContent, type ContentField, type ContentValidators } from './validate/content.js'
 import { ValidationError, type ErrorCode } from './validate/errors.js'
@@ -409,7 +409,8 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
   const index = indexIn(draft, block)
   const shapes = BLOCK_SHAPES[block.type]
   const to = op.to
-  // Fastened to words, a thing moved lies as much further from them; its undo gives back exactly how far it lay.
+  // Fastened to words, a thing moved lies as much further from them, and one put on another page lies there by itself; its
+  // undo gives back exactly how far it lay.
   const tie = tieOf(block)
   const back: Op[] = [{ op: 'move', id: block.id, to: before }, ...(tie ? [{ op: 'update', id: block.id, set: { tie } } as const] : [])]
 
@@ -442,7 +443,7 @@ function move(draft: Draft, op: OpOf<'move'>): Op[] {
     if (!draft.page(to.page)) missing('page', to.page)
     // What a block has only in a frame (room above it; a picture's width and side there) it leaves there, and its undo gives it back.
     const { rest, left } = 'parent' in block ? without(block, ['above', ...(block.type === 'image' ? PICTURE_IN_TEXT : [])]) : { rest: block, left: undefined }
-    const further = tie && 'page' in block ? { ...tie, dx: tie.dx + to.x - block.x, dy: tie.dy + to.y - block.y } : undefined
+    const further = tie && 'page' in block && block.page === to.page ? { ...tie, dx: tie.dx + to.x - block.x, dy: tie.dy + to.y - block.y } : undefined
     const moved = checkedPlace(placed(tie ? retied(rest, further) : rest, { page: to.page, x: to.x, y: to.y, w, h }))
     detach(draft, block, index)
     const page = draft.page(to.page)!
@@ -725,8 +726,8 @@ function checkBoard(draft: Draft): void {
  */
 function carryFastened(draft: Draft): Op[] {
   const undo: Op[] = []
-  // Only a note of one long page has things fastened: the others are not looked through.
-  const long = longPageOf(draft.base) !== undefined
+  const long = longPageOf(draft.base)
+  const any = holdsTies(draft.base.block)
   const seen = new Set<Id>()
   const look = (id: Id): void => {
     if (seen.has(id)) return
@@ -736,7 +737,7 @@ function carryFastened(draft: Draft): Op[] {
     if (!tie || !thing || !('page' in thing)) return
     const said = draft.fastened.has(id)
     let next = said ? tie : carried(tie, draft.base, { get: (block) => draft.block(block) })
-    const wrong = next && tieProblem(thing, next, { get: (block) => draft.block(block) }, isLong(draft.page(thing.page)))
+    const wrong = next && tieProblem(thing, next, { get: (block) => draft.block(block) }, tiesOn(draft.page(thing.page)))
     if (wrong && said) fail(wrong.code, `Block ${id} is fastened to ${tie.text}, ${wrong.what}. ${wrong.fix}`, { got: tie.text })
     if (wrong) next = undefined
     if (next !== tie) draft.putBlock(retied(thing, next))
@@ -746,10 +747,11 @@ function carryFastened(draft: Draft): Op[] {
   }
   for (const id of [...draft.changed]) {
     if (tieOf(draft.block(id))) look(id)
-    if (!long) continue
+    // With nothing fastened before, only what the change itself fastens is to be looked at.
+    if (!any) continue
     const page = draft.page(id)
-    // Pages again: nothing is fastened on them.
-    if (page && !isLong(page)) for (const lying of page.free) look(lying)
+    // Pages again: only what lies over words is fastened on them.
+    if (page && long?.id === id && !isLong(page)) for (const lying of page.free) look(lying)
     else if (!page) for (const thing of draft.fastenedTo(id)) look(thing)
   }
   return undo
