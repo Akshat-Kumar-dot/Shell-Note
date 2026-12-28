@@ -43,6 +43,7 @@ import {
   isLong,
   isWriting,
   LEAST_STEP,
+  marksOwnWord,
   newId,
   newStepOp,
   NORMAL_PRESSURE,
@@ -78,6 +79,7 @@ import {
   type Doc,
   type Edges,
   type Id,
+  type InkBlock,
   type InkRef,
   type LastStroke,
   type PenExample,
@@ -92,6 +94,7 @@ import {
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { clampZoom, px, shownSize } from '../geometry.js'
 import { caretAt, onWords } from '../caret.js'
+import { drawnWords } from '../drawnWords.js'
 import { sheetAt as pressedSheet } from '../running.js'
 import { inDesktopApp } from '../host.js'
 import { INK_TOOLS, isInkTool, type EditorStore, type Tool } from '../store.js'
@@ -1104,10 +1107,13 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
       // cut there, or kept on another page, is kept as it lies, its parts in one undo step, with no correction.
       const paper = board ? undefined : paperOf(doc, d.sheet, stroke, desk.current)
       const parts = paper ? clipStroke(paper.stroke, paper.edges) : [stroke]
+      // A mark on words other than the last stroke's goes with its own: on a note, where what lies over words goes with them.
+      const apartFrom = (one: Stroke): ((block: InkBlock) => boolean) | undefined =>
+        board || doc.kind === 'sketch' ? undefined : (block) => marksOwnWord(store.doc, drawnWords(store.doc), block, one)
       if (paper && (parts.length !== 1 || parts[0] !== stroke)) {
         let first = true
         for (const part of parts) {
-          const one = placeStroke(store.doc, paper.sheet.id, part, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)) })
+          const one = placeStroke(store.doc, paper.sheet.id, part, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)), apart: apartFrom(part) })
           if (!apply([...(first ? (beside?.ops ?? []) : []), ...one.ops], !first)) break
           if (first && beside?.pm.place && d.moment) keepWords(store, beside.pm.m, d.moment.window, beside.pm.place)
           first = false
@@ -1115,7 +1121,7 @@ export function PenLayer({ store, desk, zoom, onZoom, board }: PenLayerProps) {
         }
         return clearSoon()
       }
-      const placed = placeStroke(doc, d.sheet.id, stroke, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)), on })
+      const placed = placeStroke(doc, d.sheet.id, stroke, { now: d.started, last: last.current, newId: () => newId((id) => idTaken(store.doc, id)), on, apart: apartFrom(stroke) })
       if (!apply([...(beside?.ops ?? []), ...placed.ops])) return clear()
       if (beside?.pm.place && d.moment) keepWords(store, beside.pm.m, d.moment.window, beside.pm.place)
       last.current = { block: placed.block, at: event.timeStamp }

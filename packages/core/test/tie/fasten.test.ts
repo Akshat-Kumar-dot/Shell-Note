@@ -1,7 +1,7 @@
 // What a thing put down is fastened to: decided by where it lies, on a sheet whose words are set in letters 2 mm wide, on
 // lines of 6 mm that hold 40 letters, in a text 80 mm wide that begins 20 mm from the sheet's corner.
 import { describe, expect, it } from 'vitest'
-import { apply, drawingsOf, fastenedPlaces, fastenOps, SCHEMA_VERSION, sameContent, structureProblems, validateDoc, withPlaces, withTies, wordsIn, type Block, type Doc, type Frame, type Op, type TextWords, type Tie } from '../../src/index.js'
+import { apply, drawingsOf, fastenedPlaces, fastenOps, marksOwnWord, placeStroke, SCHEMA_VERSION, sameContent, structureProblems, validateDoc, withPlaces, withTies, wordsIn, type Block, type Doc, type Frame, type LastStroke, type Op, type Stroke, type TextWords, type Tie } from '../../src/index.js'
 
 const para = (id: string, md: string, parent = 'f'): Block => ({ id, r: 0, type: 'text', parent, role: 'p', indent: 0, md }) as Block
 const frame = (id: string, x: number, y: number, kids: string[], h = 3000, w = 8000): Block => ({ id, r: 0, type: 'frame', page: 'p', x, y, w, h, kids }) as Block
@@ -208,5 +208,61 @@ describe('an older note, opened', () => {
     const ops: Op[] = [{ op: 'add', block: para('n', 'new first line'), at: 0 }]
     const typed = apply(held, ops).doc
     expect(withPlaces(typed, fastenedPlaces(typed, grid(typed, GAP))).block.get('i')).toMatchObject({ x: 5100, y: 2500 })
+  })
+})
+
+describe('a stroke drawn right after another', () => {
+  /** Strokes drawn on that sheet one after another, 300 ms between them, each through (x, y) points: how many drawings they come to. */
+  const drawings = (...strokes: number[][]): number[][] => {
+    let doc = note(text)
+    let last: LastStroke | undefined
+    let count = 0
+    strokes.forEach((points, i) => {
+      const stroke: Stroke = { pts: points.flatMap((n, k) => (k % 2 === 1 ? [n, 128] : [n])), color: 'ink', width: 'm' }
+      const placed = placeStroke(doc, 'p', stroke, { now: i * 500, last, newId: () => `k${count++}`, apart: (block) => marksOwnWord(doc, grid(doc, GAP), block, stroke) })
+      doc = apply(doc, placed.ops).doc
+      last = { block: placed.block, at: i * 500 + 200 }
+    })
+    return doc.block.list().flatMap((block) => (block.type === 'ink' ? [block.strokes.map((stroke) => stroke.pts.length / 3)] : []))
+  }
+  /** A ring round a box, begun at its top. */
+  const ring = (x: number, y: number, w: number, h: number): number[] =>
+    Array.from({ length: 25 }, (_, i) => (i / 24) * 2 * Math.PI).flatMap((turn) => [Math.round(x + w / 2 + (Math.sin(turn) * w) / 2), Math.round(y + h / 2 - (Math.cos(turn) * h) / 2)])
+  // "fox", on the first line; "second" is on the third, 32 to 38 mm down; "dog" begins the second.
+  const FOX = ring(5100, 1900, 900, 800)
+
+  it('is a drawing of its own when it marks a word on another line', () => {
+    expect(drawings(FOX, [2000, 3850, 2600, 3860, 3200, 3850])).toHaveLength(2)
+    expect(drawings(FOX, ring(1950, 2500, 700, 800))).toHaveLength(2)
+    expect(drawings([2000, 2560, 2600, 2560], [2000, 3160, 2600, 3160])).toHaveLength(2)
+    // A ring round words of two lines, then one of a third.
+    expect(drawings(ring(1900, 1900, 5000, 1400), [2000, 3850, 3200, 3850])).toHaveLength(2)
+  })
+
+  it('goes on from the last one on the same line, on one word or two', () => {
+    expect(drawings(FOX, [5200, 2580, 5800, 2580])).toHaveLength(1)
+    expect(drawings([5200, 2560, 5800, 2560], [5200, 2680, 5800, 2680])).toHaveLength(1)
+    expect(drawings(FOX, ring(2800, 1900, 1200, 800))).toHaveLength(1)
+  })
+
+  it('goes on from a ring round words of several lines, drawn inside it', () => {
+    expect(drawings(ring(1900, 1900, 5000, 2100), [2000, 3150, 2600, 3150])).toHaveLength(1)
+  })
+
+  it('goes on from the last one where it lies on no word: a note beside the text, an arrow to it and its head', () => {
+    const letters = [0, 1, 2, 3].map((i) => [10200 + i * 300, 2100, 10300 + i * 300, 2400, 10400 + i * 300, 2100])
+    expect(drawings(FOX, [6000, 2300, 8000, 2700, 10100, 2300], [9900, 2200, 10100, 2300, 9900, 2400], ...letters)).toHaveLength(1)
+    // From the ring down to a word two lines below.
+    expect(drawings(FOX, [5400, 2700, 4000, 3300, 2500, 3500])).toHaveLength(1)
+  })
+
+  it('never pulls handwriting written over the words apart, its dots and crossings too', () => {
+    // Between the first line and the second, reaching into both, over short words: "it is", the dots last.
+    const row = [
+      [4000, 2450, 4000, 2800], [4200, 2350, 4200, 2800], [4600, 2500, 4600, 2800], [4900, 2500, 4800, 2600, 4950, 2700, 4800, 2800],
+      [4100, 2480, 4350, 2480], [4000, 2360, 4010, 2360], [4600, 2380, 4610, 2380],
+    ]
+    expect(drawings(...row)).toHaveLength(1)
+    expect(drawings(row[0]!, [4000, 2950, 4100, 3000, 4000, 2700, 4300, 2600])).toHaveLength(1)
   })
 })

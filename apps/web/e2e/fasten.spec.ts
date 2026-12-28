@@ -1,16 +1,10 @@
 // On an endless sheet, what is drawn at words goes where they go: a circle round a word stays round it as lines are typed
 // above, a tick stays by its line, a drawing under a paragraph comes down and up with it; and Undo puts all of it back.
 import { expect, test, type Page } from './fixtures.js'
+import { draw, from, inkAt, near, ring, ties, wordAt, type Rect } from './marks.js'
 import { chooseTool, paper } from './shell.js'
 
 test.use({ viewport: { width: 1280, height: 1000 } })
-
-interface Rect {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
 
 /** A sheet with these paragraphs and nothing else on it, made in the sample note's place. */
 async function sheetOf(page: Page, paragraphs: readonly string[]): Promise<void> {
@@ -29,56 +23,6 @@ async function sheetOf(page: Page, paragraphs: readonly string[]): Promise<void>
   }, paragraphs)
   await expect(page.locator('.nw-page .nw-text')).toHaveCount(paragraphs.length)
   await page.waitForTimeout(100)
-}
-
-/** Where a word stands on the screen: the first time it comes in the text. */
-const wordAt = (page: Page, word: string): Promise<Rect> =>
-  page.evaluate((find) => {
-    const walker = document.createTreeWalker(document.querySelector('.nw-page')!, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent!.indexOf(find)
-      if (at === -1) continue
-      const range = document.createRange()
-      range.setStart(node, at)
-      range.setEnd(node, at + find.length)
-      const { left, top, right, bottom } = range.getBoundingClientRect()
-      return { left, top, right, bottom }
-    }
-    throw new Error(`no ${find} on the page`)
-  }, word)
-
-/** Where the note's ink blocks are drawn on the screen, the first drawn first. */
-const inkAt = (page: Page): Promise<Rect[]> =>
-  page.evaluate(() =>
-    window.__shellnote!.doc.block.list().filter((block) => block.type === 'ink').map((block) => {
-      const { left, top, right, bottom } = document.querySelector(`.nw-ink[data-id="${block.id}"] g`)!.getBoundingClientRect()
-      return { left, top, right, bottom }
-    }),
-  )
-
-const ties = (page: Page): Promise<unknown[]> => page.evaluate(() => window.__shellnote!.doc.block.list().filter((block) => block.type === 'ink').map((block) => (block as { tie?: unknown }).tie))
-
-/** Drawn with the mouse through these points of the screen. */
-async function draw(page: Page, points: readonly { x: number; y: number }[]): Promise<void> {
-  await page.mouse.move(points[0]!.x, points[0]!.y)
-  await page.mouse.down()
-  for (const point of points.slice(1)) await page.mouse.move(point.x, point.y)
-  await page.mouse.up()
-}
-
-/** A ring drawn by hand round a box on the screen, wobbling so that it stays handwriting. */
-const ring = (box: Rect, pad = 6): { x: number; y: number }[] =>
-  Array.from({ length: 41 }, (_, i) => {
-    const angle = (i / 40) * 2 * Math.PI * 1.02
-    const wobble = 1 + 0.06 * Math.sin(i * 1.3)
-    return { x: (box.left + box.right) / 2 + ((box.right - box.left) / 2 + pad) * wobble * Math.cos(angle), y: (box.top + box.bottom) / 2 + ((box.bottom - box.top) / 2 + pad / 2) * wobble * Math.sin(angle) }
-  })
-
-/** How far a mark lies from a word: across and down, in screen pixels. */
-const from = (mark: Rect, word: Rect): { x: number; y: number } => ({ x: mark.left - word.left, y: mark.top - word.top })
-
-async function near(page: Page, word: string, was: { x: number; y: number }, index = 0): Promise<void> {
-  await expect.poll(async () => Math.round(Math.max(Math.abs(from((await inkAt(page))[index]!, await wordAt(page, word)).x - was.x), Math.abs(from((await inkAt(page))[index]!, await wordAt(page, word)).y - was.y)))).toBeLessThanOrEqual(1)
 }
 
 const LINES = ['Buy milk and bread on the way home.', 'Call the plumber on Thursday about the kitchen tap, before noon if that is possible, since he leaves early and the shop is closed.', 'Post the letter.']
@@ -113,6 +57,30 @@ test('a circle round a word stays round it as words are typed before it and line
   for (let i = 0; i < 12 && (await page.evaluate(() => window.__shellnote!.doc.block.has('t0') && document.querySelectorAll('.nw-text').length > 3)); i++) await page.keyboard.press('Control+z')
   await near(page, 'Thursday', was)
   expect((await ties(page))[0]).toMatchObject({ text: 't1', char: 20 })
+})
+
+test('an underline drawn right after a circle goes with its own word, and a second stroke at one word with the first', async ({ page }) => {
+  await sheetOf(page, ['Leave before the moon is up.', 'Bring the blanket and the lamp.', 'Post the letter.'])
+  await chooseTool(page, 'pen')
+  await draw(page, ring(await wordAt(page, 'moon')))
+  const blanket = await wordAt(page, 'blanket')
+  const under = (y: number): { x: number; y: number }[] => Array.from({ length: 9 }, (_, i) => ({ x: blanket.left + (i / 8) * (blanket.right - blanket.left), y: blanket.bottom + y + (i % 2) }))
+  await draw(page, under(0))
+  await draw(page, under(4))
+  await expect.poll(() => ties(page)).toEqual([expect.objectContaining({ text: 't0', word: 'moon' }), expect.objectContaining({ text: 't1', at: 'over', word: 'blanket' })])
+  const was = [from((await inkAt(page))[0]!, await wordAt(page, 'moon')), from((await inkAt(page))[1]!, blanket)] as const
+
+  await chooseTool(page, 'type')
+  await page.locator('[data-id="t0"]').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Then walk to the shore.')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Take the long way.')
+  await page.locator('[data-id="t1"]').click()
+  await page.keyboard.press('Home')
+  await page.keyboard.type('Then: ')
+  await near(page, 'moon', was[0], 0)
+  await near(page, 'blanket', was[1], 1)
 })
 
 test('a paragraph moved up or down with the keys takes its circle along, and Undo brings both back', async ({ page }) => {
