@@ -5,13 +5,15 @@
 // the place this panel keeps for them (beside.ts) unless the person took them out into panels of their own. Docked or
 // floating like the other panels; the part open is each person's own, kept in their browser. A program's part is the
 // person's alone: its buttons call no command.
+import type { Media } from '@shellnote/core'
 import { AppWindow, MonitorPlay, Play, Sparkles, Timer } from 'lucide-react'
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { commands } from '../commands/index.js'
 import { programHost } from '../program/host.js'
 import { ProgramWords } from '../program/ProgramWords.js'
 import { programShown } from '../program/state.js'
 import type { EditorStore } from '../store.js'
+import { AddVideo, AddVideoProblem, useAddVideo } from '../video/AddVideo.js'
 import { videoShown } from '../video/state.js'
 import { VideoButton } from '../video/VideoButton.js'
 import type { AiHost } from '../ai/AiLayer.js'
@@ -58,6 +60,8 @@ export function SidePanel({ store, parts }: { store: EditorStore; parts?: SidePa
   const part: 'video' | 'web' | 'program' = tab === 'web' ? 'web' : tab === 'program' && host ? 'program' : 'video'
   // The place kept for what is shown inside: the video, or a program's window.
   const slotFor: Inside | undefined = ai ? undefined : part === 'video' && shown !== undefined && saved.beside.video ? 'video' : part === 'program' && program && saved.beside.program ? 'program' : undefined
+  /** The Video button's menu is open: its box for a link is the one on screen. */
+  const [menuOpen, setMenuOpen] = useState(false)
   const section = useRef<HTMLElement>(null)
   const slot = useRef<HTMLDivElement>(null)
 
@@ -127,7 +131,7 @@ export function SidePanel({ store, parts }: { store: EditorStore; parts?: SidePa
             {chip}
           </span>
         ) : null}
-        {!ai && part === 'video' ? <VideoButton store={store} /> : null}
+        {!ai && part === 'video' ? <VideoButton store={store} onOpen={setMenuOpen} /> : null}
       </PanelBar>
       {ai ? null : (
         <div className="sh-seg sh-panel-seg" role="radiogroup" aria-label="Beside the note">
@@ -154,21 +158,7 @@ export function SidePanel({ store, parts }: { store: EditorStore; parts?: SidePa
         </p>
       ) : null}
       {!ai && part === 'video' && shown === undefined ? (
-        <div className="sh-panel-note" role="group" aria-label="The note's videos">
-          {media.length === 0 ? (
-            <p>No video yet.</p>
-          ) : (
-            <>
-              <p>None is shown. This note's videos:</p>
-              {media.map((item) => (
-                <button key={item.id} type="button" className="sh-item" data-command="video.show" onClick={() => commands.tap('video.show', { video: item.id })}>
-                  <Play size={15} strokeWidth={1.75} aria-hidden />
-                  {nameOf(item)}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
+        <NoVideo store={store} media={media} adding={!menuOpen} />
       ) : null}
       {tabs.length > 0 ? (
         <div className="sh-panel-tabs" role="tablist" aria-label={`${name}: its parts`}>
@@ -184,6 +174,32 @@ export function SidePanel({ store, parts }: { store: EditorStore; parts?: SidePa
         {body}
       </div>
     </section>
+  )
+}
+
+/** The Video part with none shown: the note's videos to choose from, and a box to add one. */
+function NoVideo({ store, media, adding }: { store: EditorStore; media: readonly Media[]; adding: boolean }) {
+  const add = useAddVideo(store)
+  return (
+    <div className="sh-panel-note sh-no-video" role="group" aria-label="The note's videos">
+      {media.length > 0 ? (
+        <div>
+          <p>None is shown. This note's videos:</p>
+          {media.map((item) => (
+            <button key={item.id} type="button" className="sh-item" data-command="video.show" onClick={() => commands.tap('video.show', { video: item.id })}>
+              <Play size={15} strokeWidth={1.75} aria-hidden />
+              {nameOf(item)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {adding ? (
+        <>
+          <AddVideo adding={add} />
+          <AddVideoProblem adding={add} />
+        </>
+      ) : null}
+    </div>
   )
 }
 

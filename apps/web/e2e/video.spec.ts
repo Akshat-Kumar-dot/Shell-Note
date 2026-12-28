@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import type { SizedPage } from '@shellnote/core'
 import { expect, inApp, test, type Page } from './fixtures.js'
 import { player, standInForYouTube } from './youtube.js'
-import { chooseTool, expectVideoAt, openPart, openVideoMenu, videoPlace } from './shell.js'
+import { chooseTool, expectVideoAt, openBeside, openPart, openVideoMenu, videoPlace } from './shell.js'
 
 test.use({ viewport: { width: 1280, height: 900 } })
 
@@ -183,6 +183,40 @@ test('a link that is not YouTube says so and adds nothing', async ({ page }) => 
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('not a YouTube link')
   expect(await media(page)).toBeUndefined()
+})
+
+test('with no video shown, the Video part itself takes a link or a file; its menu open, one box at a time', async ({ page }) => {
+  await openNote(page)
+  const panel = await openBeside(page, 'video')
+  const part = panel.getByRole('group', { name: "The note's videos" })
+  const link = part.getByLabel('YouTube link')
+
+  // Another link says so there and adds nothing, and what was typed stays to be mended.
+  await link.fill('https://example.com/watch?v=aircAruvnKk')
+  await part.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(part.getByRole('alert')).toContainText('not a YouTube link')
+  expect(await media(page)).toBeUndefined()
+
+  // The Video button's menu has the same box: only the menu's is on screen while it is open.
+  await panel.getByRole('button', { name: 'Video', exact: true }).click()
+  await expect(page.getByLabel('YouTube link')).toHaveCount(1)
+  await expect(link).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(link).toHaveValue('https://example.com/watch?v=aircAruvnKk')
+
+  await link.fill('https://youtu.be/aircAruvnKk')
+  await link.press('Enter')
+  await expect(page.locator('.nw-video-player')).toBeVisible()
+  await expect(part).toHaveCount(0)
+
+  // The video put away: the note's videos to choose from, and a file added under them.
+  await page.getByRole('button', { name: 'Close the video' }).click()
+  await expect(part.getByRole('button')).toHaveText([/YouTube|./u, 'Add', 'Add a video file (MP4, WebM)'])
+  const chooser = page.waitForEvent('filechooser')
+  await part.getByRole('button', { name: 'Add a video file (MP4, WebM)' }).click()
+  await (await chooser).setFiles({ name: 'my lecture.webm', mimeType: 'video/webm', buffer: WEBM })
+  await expect(page.locator('.nw-video-file video')).toBeVisible()
+  expect(await media(page)).toHaveLength(2)
 })
 
 test('a video file of ones own is kept with the note and plays in the panel; its edge drags, kept; taken out, its bytes go, and undo brings both back', async ({ page }) => {

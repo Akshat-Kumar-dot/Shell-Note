@@ -740,6 +740,15 @@
 .sh-panel-note p {
   margin: 0 0 8px;
 }
+.sh-no-video {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sh-no-video .nw-video-problem {
+  margin: 0;
+  padding: 0;
+}
 .sh-link {
   padding: 0;
   border: 0;
