@@ -16,6 +16,7 @@ All notable changes to ShellNote are listed here. The format follows
 
 - The app in the browser is at [shellnote.app/app](https://shellnote.app/app/). Your notes are there as before, and old
   links and bookmarks open the same note.
+- Beside a note with no video shown, the Video part itself has the box for a YouTube link and the button for a video file.
 
 ### Fixed
 
