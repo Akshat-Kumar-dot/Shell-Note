@@ -1,19 +1,18 @@
 // The Video button on the app's bar: a YouTube link pasted, or a
 // video file of the person's own added to the note (their own screen recording, say), or the note itself recorded as
 // it is written; the note's videos listed, each shown in the panel or taken out of the note.
-import { idTaken, newId, type Media, type Op } from '@shellnote/core'
+import type { Media } from '@shellnote/core'
 import { Circle, Clapperboard, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { VIDEO_TYPES } from '../assets.js'
-import { commands, NOT_YOUTUBE } from '../commands/index.js'
+import { commands } from '../commands/index.js'
 import { deskOf } from '../desks.js'
 import { useDismiss } from '../dismiss.js'
 import { placeMenu } from '../popover.js'
 import type { EditorStore } from '../store.js'
+import { AddVideo, AddVideoProblem, useAddVideo } from './AddVideo.js'
 import { recording, recordingSupport, recordNote } from './record.js'
 import { timesShown, videoShown } from './state.js'
 import { timeText } from './VideoMarks.js'
-import { youTubeId } from './youtube.js'
 
 const keepFocus = (event: MouseEvent): void => event.preventDefault()
 
@@ -22,58 +21,22 @@ function sizeText(bytes: number): string {
   return bytes >= 2 ** 20 ? `${(bytes / 2 ** 20).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
-export function VideoButton({ store }: { store: EditorStore }) {
+/** `onOpen`: told as the menu opens and closes. */
+export function VideoButton({ store, onOpen }: { store: EditorStore; onOpen?: (open: boolean) => void }) {
   // The note's videos alone: a key typed does not draw the button again.
   const list = useSyncExternalStore(store.subscribe, () => store.doc.media)
   const shown = useSyncExternalStore(videoShown.subscribe, videoShown.snapshot)
   const times = useSyncExternalStore(timesShown.subscribe, timesShown.snapshot)
   const [open, setOpen] = useState(false)
-  const [link, setLink] = useState('')
-  const [problem, setProblem] = useState<string>()
-  const [busy, setBusy] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, root, close)
   const media = list ?? []
-  const fresh = (): string => newId((candidate) => idTaken(store.doc, candidate))
-
-  /** A YouTube link (video.add): an empty box or another link says so here, as before. */
-  const addLink = (): void => {
-    if (!youTubeId(link)) {
-      setProblem(NOT_YOUTUBE)
-      return
-    }
-    try {
-      commands.do('video.add', { link })
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : NOT_YOUTUBE)
-      return
-    }
-    setLink('')
-    setProblem(undefined)
-    setOpen(false)
-  }
-
-  /** A video file into the note; shown in the panel unless it is a recording just made, which leaves the panel be. */
-  const addFile = async (file: File, show = true): Promise<void> => {
-    setBusy(true)
-    try {
-      const added = await store.assets.addVideo(file)
-      const id = fresh()
-      const ops: Op[] = []
-      if (!store.doc.asset[added.hash]) ops.push({ op: 'asset', hash: added.hash, meta: added.meta })
-      ops.push({ op: 'update', id: store.doc.id, set: { media: [...(store.doc.media ?? []), { id, kind: 'file', asset: added.hash, name: file.name }] } })
-      store.apply(ops, { origin: 'toolbar' })
-      if (show) videoShown.set(id)
-      setProblem(undefined)
-      setOpen(false)
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'This video could not be added.')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const adding = useAddVideo(store, close)
+  useEffect(() => {
+    onOpen?.(open)
+    return () => onOpen?.(false)
+  }, [open, onOpen])
 
   // Recording the note as it is written.
   const now = useSyncExternalStore(recording.subscribe, recording.snapshot)
@@ -91,10 +54,10 @@ export function VideoButton({ store }: { store: EditorStore }) {
     if (!desk) return
     setOpen(false)
     try {
-      await recordNote(desk, (video) => void addFile(video, false))
-      setProblem(undefined)
+      await recordNote(desk, (video) => void adding.addFile(video, false))
+      adding.setProblem(undefined)
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Recording did not start.')
+      adding.setProblem(error instanceof Error ? error.message : 'Recording did not start.')
       setOpen(true)
     }
   }
@@ -115,33 +78,7 @@ export function VideoButton({ store }: { store: EditorStore }) {
       </button>
       {open ? (
         <div ref={placeMenu} className="nw-popover nw-video-menu" role="dialog" aria-label="Videos">
-          <form
-            className="nw-video-link"
-            onSubmit={(event) => {
-              event.preventDefault()
-              addLink()
-            }}
-          >
-            <input aria-label="YouTube link" data-command="video.add" placeholder="Paste a YouTube link" value={link} onChange={(event) => setLink(event.target.value)} />
-            <button type="submit" className="nw-video-add" data-command="video.add">
-              Add
-            </button>
-          </form>
-          <button type="button" className="nw-video-add" disabled={busy} onClick={() => picker.current?.click()}>
-            {busy ? 'Adding…' : 'Add a video file (MP4, WebM)'}
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            accept={VIDEO_TYPES.join(',')}
-            aria-label="Video file"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void addFile(file)
-            }}
-          />
+          <AddVideo adding={adding} />
           <button type="button" className="nw-video-add" disabled={!support.ok || now !== undefined} title={support.ok ? 'Records the note, pages and pen, as you write: no sound, and never a video beside it' : support.why} onClick={() => void record()}>
             <Circle size={11} aria-hidden fill="currentColor" className="nw-record-dot" /> Record this note as you write
           </button>
@@ -149,11 +86,7 @@ export function VideoButton({ store }: { store: EditorStore }) {
           <label className="nw-video-switch">
             <input type="checkbox" checked={times} data-command="video.times" onChange={(event) => commands.tap('video.times', { on: event.target.checked })} /> Show when each line was written (⏱)
           </label>
-          {problem ? (
-            <p className="nw-video-problem" role="alert">
-              {problem}
-            </p>
-          ) : null}
+          <AddVideoProblem adding={adding} />
           {media.length > 0 ? (
             <ul className="nw-video-list" aria-label="This note's videos">
               {media.map((item) => {
